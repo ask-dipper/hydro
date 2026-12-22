@@ -6,7 +6,7 @@ You describe something in a file, like "suggest ad budget changes every Monday",
 
 > **Status:** just started. The only command so far is `dipper version`. See the [roadmap](ROADMAP.md).
 
-## What we won't bend on
+## Key principles
 
 1. **Dipper is a CLI.** If the CLI can't do it, it doesn't exist.
 2. **It's for the person running the business,** not only engineers and analysts.
