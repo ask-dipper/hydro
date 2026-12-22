@@ -2,17 +2,28 @@
 package connectors
 
 import (
+	"context"
 	"fmt"
 	"maps"
 	"slices"
 	"strings"
 
 	"github.com/ask-dipper/dipper/connectors/shopify"
+	"github.com/ask-dipper/dipper/internal/query"
 )
 
-// Setup describes one simulated account. The CLI owns credential handling.
+// Live authorizes one read-only session. Never serialize the returned reader.
+type Live interface {
+	ConfigureLive(address string)
+	ValidateLiveQuery(context.Context, query.Request) error
+	OpenLive(context.Context, string) (query.Source, error)
+}
+
+// Setup describes one account. The CLI owns credential handling.
 type Setup interface {
 	Prompt() string
+	Simulated() bool
+	Kind() string
 	Configure(address string)
 	Validate() error
 	Address() string

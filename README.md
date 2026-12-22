@@ -4,7 +4,7 @@ Dipper helps people run their business. It pulls in their data, does work with i
 
 You describe something in a file, like "suggest ad budget changes every Monday", and it becomes a command. You, a schedule or an AI can run it. If it wants to change something in the real world, Dipper checks that it's allowed, asks you if needed, does it, and writes down what happened.
 
-> **Status:** just started. Dipper can suggest changes, block the ones over your limits and make the ones you approve, but only to files standing in for real systems. You can also [connect a simulated Shopify store](examples/README.md#connect-a-simulated-store) and [query it](examples/README.md#query-a-simulated-store). Try the [examples](examples/README.md) or see the [roadmap](ROADMAP.md).
+> **Status:** just started. Dipper can suggest changes, block the ones over your limits and make the ones you approve, but only to files standing in for real systems. You can also [connect a simulated Shopify store](examples/README.md#connect-a-simulated-store) and [query it](examples/README.md#query-a-simulated-store). There’s an [experimental read-only Shopify connection](connectors/shopify/README.md) for shop details and current inventory. Try the [examples](examples/README.md) or see the [roadmap](ROADMAP.md).
 
 ## Key principles
 

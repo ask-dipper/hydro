@@ -1,6 +1,6 @@
 # Connectors and the first read-only shop
 
-**Status:** draft. Setup, offline listing and [read-only queries](../../examples/README.md#query-a-simulated-store) work with simulated stores only. The routine and live account steps are proposed.
+**Status:** draft. Setup, offline listing and [read-only queries](../../examples/README.md#query-a-simulated-store) work with simulated stores only. Live verification and current inventory are [experimental](../../connectors/shopify/README.md). Live sales and routine inputs are proposed.
 
 ## Problem
 
@@ -27,22 +27,23 @@ A connector can support reads, actions or both. Supporting an operation never gr
 
 ### 1. Connect a shop
 
-Start with the [simulated store exercise](../../examples/README.md#connect-a-simulated-store). Demo files require `simulation: true`. The CLI accepts only the two example stores and their public demo values. It uses the operating system's credential store, separate from any future live credentials. No Shopify requests are made.
+Start with the [simulated store exercise](../../examples/README.md#connect-a-simulated-store). By default the CLI uses two example stores, public demo tokens and `simulation: true`. Demo setup makes no Shopify requests.
 
-The intended live flow, from an empty private folder with no separate setup command:
+The live path requires an explicit choice, made in a private folder:
 
 ```text
-$ dipper connect shopify
-Store domain: example-shop.myshopify.com
+$ dipper connect shopify --live
+Live account domain: your-store.myshopify.com
+Live read-only access: your-store.myshopify.com. Token used once, never saved.
 Access token: [hidden]
-Verified: Example Shop
-Read: products, inventory, orders
+Verified (live): Your Store
+Read: products, inventory
 Write: none
 Saved connections/shopify.yaml
 
 $ dipper connections
-NAME     TYPE     ACCOUNT       ACCESS     LAST VERIFIED
-shopify  shopify  Example Shop  Read-only  Just now
+NAME  TYPE  ACCOUNT OR FILE  LAST VERIFIED ACCESS
+shopify  shopify (live)  Your Store  Read-only
 ```
 
 The first command verifies the account and permissions, then shows what was saved. The second lists configured connections, including file connections, without contacting outside systems. It distinguishes last verified access from current availability.
@@ -51,13 +52,14 @@ The file is the source of truth for configuration. For example:
 
 ```yaml
 type: shopify
-store: example-shop.myshopify.com
-reads: [products, inventory, orders]
+simulation: false
+store: your-store.myshopify.com
+reads: [products, inventory]
 ```
 
-The filename gives the connection its name. The default is `shopify`. Support named connections from day one: `dipper connect shopify --name outlet` creates `connections/outlet.yaml`, and `dipper query outlet --file shop.graphql` reads only that store. Names must be unique across connector types. Reusing a name for a different store or connector fails and leaves the original untouched. A person may edit the file or write it by hand. Running `dipper connect shopify` again offers to verify the existing settings or replace the credential. It never silently overwrites a file, broadens access or changes accounts.
+The filename gives the connection its name. The default is `shopify`. Support named connections from day one: `dipper connect shopify --name outlet` creates `connections/outlet.yaml`, and `dipper query outlet --file shop.graphql` reads only that store. Names must be unique across connector types. Reusing a name for a different store or connector fails and leaves the original untouched. A person may edit the file or write it by hand. Running `dipper connect shopify` again offers to verify or replace the demo credential. Live connections require `--live` to reverify. It never silently overwrites a file, broadens access or changes accounts.
 
-- Store credentials outside the workspace in protected storage, bound to the workspace, connection and verified account. Never put them in arguments, files in Git, logs, errors, routine input or AI context.
+- Only demo credentials persist in protected storage. For live access, keep the verified identity there, bound to the workspace and connection. Until credentials can be isolated from routine processes, prompt for a live token on each command and discard it afterwards. Never put them in arguments, files in Git, logs, errors, routine input or AI context.
 - A copied workspace needs its own authorization. Editing the domain cannot redirect an existing token. Validate the destination before sending credentials.
 - For this trial, refuse write-capable credentials, missing or unverifiable permissions and unverified stores. Explain how to correct the problem. If secure storage is unavailable, stop. A failed setup leaves no usable partial connection and preserves any previous working setup.
 - An unsupported connector name lists the supported choices. Dipper never downloads a connector or loads connector code from the workspace.

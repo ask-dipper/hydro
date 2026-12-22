@@ -66,22 +66,31 @@ func (e Env) runQuery(ctx context.Context, name, file string, request query.Requ
 		return err
 	}
 	request.Text = string(text)
-	setup, account, err := e.querySource(w, connection)
+	setup, err := querySetup(w, connection)
 	if err != nil {
 		return err
 	}
-	reader, ok := setup.(query.Reader)
-	if !ok {
-		return errors.New("this connection does not support direct queries")
+	if !setup.Simulated() {
+		live, ok := setup.(connectors.Live)
+		if !ok {
+			return errors.New("this connector does not support live access")
+		}
+		if err := live.ValidateLiveQuery(ctx, request); err != nil {
+			return err
+		}
 	}
-	result, err := reader.Read(ctx, request)
+	source, err := e.authorizeQuery(ctx, connection, setup)
+	if err != nil {
+		return err
+	}
+	result, err := source.Read(ctx, request)
 	if err != nil {
 		return err
 	}
 	// A revision describes the definition, not the date parameters or result.
-	revision := sha256.Sum256([]byte(connection + "\x00" + setup.Address() + "\x00" + request.Text))
+	revision := sha256.Sum256([]byte(connection + "\x00" + setup.Address() + "\x00" + source.ID + "\x00" + request.Text))
 	output := queryAnswer{
-		Connection: connection, Account: account, Simulation: true,
+		Connection: connection, Account: source.Name, Simulation: setup.Simulated(),
 		Revision: fmt.Sprintf("%x", revision), ObservedAt: time.Now().UTC(),
 		From: request.From, To: request.To, Result: result,
 	}
@@ -90,41 +99,57 @@ func (e Env) runQuery(ctx context.Context, name, file string, request query.Requ
 	return encoder.Encode(output)
 }
 
-func (e Env) querySource(w workspace.Workspace, name string) (connectors.Setup, string, error) {
+func querySetup(w workspace.Workspace, name string) (connectors.Setup, error) {
 	kind, err := w.ConnectionType(name)
 	if err != nil {
-		return nil, "", err
+		return nil, err
 	}
 	if kind == "json-file" {
-		return nil, "", errors.New("local file connections do not support direct queries")
+		return nil, errors.New("local file connections do not support direct queries")
 	}
 	setup, err := connectors.New(kind)
 	if err != nil {
-		return nil, "", err
+		return nil, err
 	}
 	if err := w.ReadConnection(name, setup); err != nil {
-		return nil, "", err
+		return nil, err
 	}
-	if err := setup.Validate(); err != nil {
-		return nil, "", err
-	}
+	return setup, setup.Validate()
+}
+
+func (e Env) authorizeQuery(ctx context.Context, name string, setup connectors.Setup) (query.Source, error) {
 	id, err := credentialID(e.Dir, name)
 	if err != nil {
-		return nil, "", err
+		return query.Source{}, err
+	}
+	kind := setup.Kind()
+	if !setup.Simulated() {
+		b, err := liveBinding(id)
+		if err != nil {
+			return query.Source{}, err
+		}
+		if !b.matches(kind, setup) {
+			return query.Source{}, fmt.Errorf("no verified access for this account; run dipper connect %s --live --name %s", kind, name)
+		}
+		return e.openLive(ctx, setup, b)
 	}
 	saved, err := savedCredential(id)
 	if err != nil {
-		return nil, "", err
+		return query.Source{}, err
 	}
 	if saved.Type != kind || saved.Address != setup.Address() {
-		return nil, "", fmt.Errorf("no verified access for this account; run dipper connect %s --name %s", kind, name)
+		return query.Source{}, fmt.Errorf("no verified access for this account; run dipper connect %s --name %s", kind, name)
 	}
 	account, err := setup.CheckAccess(saved.Token)
 	if err != nil {
-		return nil, "", err
+		return query.Source{}, err
 	}
 	if account != saved.Account {
-		return nil, "", errors.New("the verified account has changed")
+		return query.Source{}, errors.New("the verified account has changed")
 	}
-	return setup, account, nil
+	reader, ok := setup.(query.Reader)
+	if !ok {
+		return query.Source{}, errors.New("this connection does not support direct queries")
+	}
+	return query.Source{Name: account, Reader: reader}, nil
 }

@@ -45,7 +45,7 @@ For the second store use `outlet.myshopify.com` and `demo-outlet`. Run `dipper c
 
 Try running `dipper connect shopify` again. Choose `r` and try `demo-write` to see Dipper refuse write access. Run it once more and choose `v` to verify the original still works.
 
-There is no live Shopify access yet. The simulation tests the setup flow, not isolation from scripts running as your user.
+This simulation is offline. The [live, read-only Shopify trial](../connectors/shopify/README.md) uses a separate workspace and requires an explicit choice.
 
 ## Query a simulated store
 

@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bufio"
+	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
@@ -58,7 +59,9 @@ func savedCredential(id string) (demoCredential, error) {
 	return saved, nil
 }
 
-func (e Env) connect(kind, name string) error {
+const connectUsage = "Usage: dipper connect <type> [--live] [--name <name>]"
+
+func (e Env) connect(ctx context.Context, kind, name string, live bool) error {
 	setup, err := connectors.New(kind)
 	if err != nil {
 		return err
@@ -89,11 +92,14 @@ func (e Env) connect(kind, name string) error {
 			return err
 		}
 	}
-	if !isTerminal(e.Stdin) || !isTerminal(e.Stderr) {
+	if !fresh && setup.Simulated() == live {
+		return errors.New("connection mode differs; use --live for a live connection, or choose a different --name")
+	}
+	if e.Stdin == nil || !isTerminal(e.Stdin) || !isTerminal(e.Stderr) {
 		return errors.New("connect needs a terminal; never pass credentials as arguments")
 	}
 	tty := e.Stderr
-	_, _ = fmt.Fprintln(tty, "Simulation only. Never enter real store credentials.")
+
 	in := bufio.NewReader(e.Stdin)
 	ask := func(prompt string) (string, error) {
 		_, _ = fmt.Fprint(tty, prompt)
@@ -103,6 +109,24 @@ func (e Env) connect(kind, name string) error {
 		}
 		return strings.TrimSpace(line), nil
 	}
+	if live {
+		if fresh {
+			liveSetup, ok := setup.(connectors.Live)
+			if !ok {
+				return errors.New("this connector does not support live access")
+			}
+			address, err := ask("Live account domain: ")
+			if err != nil {
+				return err
+			}
+			liveSetup.ConfigureLive(address)
+			if err := setup.Validate(); err != nil {
+				return err
+			}
+		}
+		return e.connectLive(ctx, kind, name, path, setup, fresh)
+	}
+	_, _ = fmt.Fprintln(tty, "Simulation only. Never enter real store credentials.")
 	if fresh {
 		address, err := ask(setup.Prompt())
 		if err != nil {
@@ -139,7 +163,7 @@ func (e Env) connect(kind, name string) error {
 		}
 	}
 	if token == "" {
-		token, err = e.readDemoToken(setup.DemoToken())
+		token, err = e.readToken(fmt.Sprintf("Demo token (type %s): ", setup.DemoToken()))
 		if err != nil {
 			return err
 		}
@@ -173,7 +197,7 @@ func (e Env) connect(kind, name string) error {
 }
 
 // Turn off echo before displaying the prompt, even for fast paste.
-func (e Env) readDemoToken(hint string) (string, error) {
+func (e Env) readToken(prompt string) (string, error) {
 	fd := int(e.Stdin.Fd())
 	state, err := term.MakeRaw(fd)
 	if err != nil {
@@ -185,7 +209,7 @@ func (e Env) readDemoToken(hint string) (string, error) {
 		io.Writer
 	}{e.Stdin, e.Stderr}
 	tty := term.NewTerminal(stream, "")
-	token, err := tty.ReadPassword(fmt.Sprintf("Demo token (type %s): ", hint))
+	token, err := tty.ReadPassword(prompt)
 	if err != nil {
 		return "", errors.New("setup cancelled")
 	}
@@ -227,7 +251,7 @@ func (e Env) connections() error {
 		e.printf("No connections in this folder. Use dipper connect <type> to add one.\n")
 		return nil
 	}
-	e.printf("NAME  TYPE  ACCOUNT OR FILE  LAST VERIFIED ACCESS  LAST PULL\n")
+	e.printf("NAME  TYPE  ACCOUNT OR FILE  LAST VERIFIED ACCESS\n")
 	var problems error
 	for _, name := range names {
 		if err := e.showConnection(w, name); err != nil {
@@ -251,7 +275,7 @@ func (e Env) showConnection(w workspace.Workspace, name string) error {
 		if len(c.Actions) > 0 {
 			access = "Local actions"
 		}
-		e.printf("%s  %s  %s  %s  -\n", name, kind, c.File, access)
+		e.printf("%s  %s  %s  %s\n", name, kind, c.File, access)
 		return nil
 	}
 	setup, err := connectors.New(kind)
@@ -268,6 +292,17 @@ func (e Env) showConnection(w workspace.Workspace, name string) error {
 	if err != nil {
 		return err
 	}
+	if !setup.Simulated() {
+		b, err := liveBinding(id)
+		account, access := setup.Address(), "Not verified"
+		if err != nil {
+			access = "Storage unavailable"
+		} else if b.matches(kind, setup) {
+			account, access = b.Account, "Read-only"
+		}
+		e.printf("%s  %s (live)  %s  %s\n", name, kind, account, access)
+		return err
+	}
 	saved, err := savedCredential(id)
 	account, access := setup.Address(), "Not verified"
 	if err != nil {
@@ -275,6 +310,6 @@ func (e Env) showConnection(w workspace.Workspace, name string) error {
 	} else if saved.Type == kind && saved.Address == setup.Address() {
 		account, access = saved.Account, "Read-only"
 	}
-	e.printf("%s  %s (simulation)  %s  %s  Never\n", name, kind, account, access)
+	e.printf("%s  %s (simulation)  %s  %s\n", name, kind, account, access)
 	return err
 }

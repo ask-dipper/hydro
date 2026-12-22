@@ -1,12 +1,13 @@
-// Package shopify simulates account verification. It never contacts a store.
+// Package shopify provides simulated and live read-only store access.
 package shopify
 
 import (
 	"errors"
+	"regexp"
 	"slices"
 )
 
-// Config identifies a demo store and the data it may read.
+// Config identifies a store and the data it may read.
 type Config struct {
 	Type       string   `yaml:"type"`
 	Simulation bool     `yaml:"simulation"`
@@ -15,6 +16,12 @@ type Config struct {
 }
 
 var required = []string{"products", "inventory", "orders"}
+
+// Kind names the connector.
+func (c *Config) Kind() string { return c.Type }
+
+// Simulated distinguishes a demo from a live account.
+func (c *Config) Simulated() bool { return c.Simulation }
 
 // Prompt lists the supported demo accounts.
 func (*Config) Prompt() string {
@@ -32,10 +39,26 @@ func (c *Config) Configure(domain string) {
 	*c = Config{Type: "shopify", Simulation: true, Store: domain, Reads: slices.Clone(required)}
 }
 
-// Validate refuses live accounts and unsupported access.
+var storeDomain = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.myshopify\.com$`)
+
+// ConfigureLive requests only the resources supported by live queries.
+func (c *Config) ConfigureLive(domain string) {
+	*c = Config{Type: "shopify", Store: domain, Reads: []string{"products", "inventory"}}
+}
+
+// Validate restricts live traffic to a single canonical Shopify hostname.
 func (c *Config) Validate() error {
-	if c.Type != "shopify" || !c.Simulation {
-		return errors.New("only simulated Shopify connections are supported; set simulation: true")
+	if c.Type != "shopify" {
+		return errors.New("expected a Shopify connection")
+	}
+	if !c.Simulation {
+		if !storeDomain.MatchString(c.Store) || c.Store == "example-shop.myshopify.com" || c.Store == "outlet.myshopify.com" {
+			return errors.New("use your store's lowercase myshopify.com domain without a scheme, path or port")
+		}
+		if len(c.Reads) != 2 || !slices.Contains(c.Reads, "products") || !slices.Contains(c.Reads, "inventory") {
+			return errors.New("live reads must be [products, inventory]")
+		}
+		return nil
 	}
 	if c.Store != "example-shop.myshopify.com" && c.Store != "outlet.myshopify.com" {
 		return errors.New("use example-shop.myshopify.com or outlet.myshopify.com, not a real store")
@@ -63,6 +86,9 @@ func (c *Config) DemoToken() string {
 func (c *Config) CheckAccess(token string) (string, error) {
 	if err := c.Validate(); err != nil {
 		return "", err
+	}
+	if !c.Simulation {
+		return "", errors.New("live access needs separate authorization")
 	}
 	switch token {
 	case "demo-write":

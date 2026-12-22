@@ -31,11 +31,17 @@ func TestConnect(t *testing.T) {
 		defer func() { _ = master.Close() }()
 		var out, diagnostics bytes.Buffer
 		env := cli.Env{Dir: dir, Stdin: tty, Stdout: &out, Stderr: tty}
-		if strings.HasPrefix(command, "query ") {
+		if len(answers) == 0 && strings.HasPrefix(command, "query ") {
 			env.Stderr = &diagnostics
 		}
 		done := make(chan int, 1)
-		go func() { code := env.Run(strings.Fields(command)); _ = tty.Close(); done <- code }()
+		defer func() { _ = tty.Close() }()
+		go func() {
+			code := env.Run(strings.Fields(command))
+			// Closing the PTY immediately can discard unread diagnostics on macOS.
+			_, _ = tty.Write([]byte{0x04})
+			done <- code
+		}()
 		timer := time.AfterFunc(5*time.Second, func() { _ = master.Close(); _ = tty.Close() })
 		defer timer.Stop()
 		var screen strings.Builder
@@ -43,7 +49,7 @@ func TestConnect(t *testing.T) {
 		for {
 			n, err := master.Read(buf)
 			screen.Write(buf[:n])
-			if err != nil {
+			if err != nil || strings.HasSuffix(screen.String(), "\x04") {
 				break
 			}
 			if len(answers) > 0 && strings.HasSuffix(screen.String(), ": ") {
@@ -92,6 +98,7 @@ func TestConnect(t *testing.T) {
 	run(0, "Example Outlet", cmd+" --name outlet", "outlet.myshopify.com", "demo-outlet")
 	run(0, "Example Outlet  Read-only", "connections")
 	testQueries(t, dir)
+	testLive(t, dir, run)
 	if read() != original {
 		t.Fatal("settings overwritten")
 	}

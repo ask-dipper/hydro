@@ -28,6 +28,12 @@ func (r Request) Validate() error {
 	return nil
 }
 
+// Source binds an authorized reader to the account verified for this command.
+type Source struct {
+	ID, Name string
+	Reader
+}
+
 // Reader returns a complete result or an error. It must refuse writes.
 type Reader interface {
 	Read(context.Context, Request) (Result, error)

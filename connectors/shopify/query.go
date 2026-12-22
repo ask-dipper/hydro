@@ -19,10 +19,13 @@ type Query {
  variants: [Variant!]!
  sales(from: String!, to: String!): [Sale!]!
 }
+type Sale { date: String!, variantId: String!, fulfilled: Int!, returned: Int! }
+` + sharedTypes
+
+const sharedTypes = `
 type Shop { name: String!, myshopifyDomain: String!, ianaTimezone: String! }
 type Variant { id: String!, title: String!, tracked: Boolean!, inventory: [Level!]! }
 type Level { locationId: String!, available: Int! }
-type Sale { date: String!, variantId: String!, fulfilled: Int!, returned: Int! }
 `
 
 type (
@@ -85,6 +88,9 @@ func (d *demo) Sales(ctx context.Context, args struct{ From, To string }) ([]sal
 
 // Read executes a single GraphQL operation against the simulated store.
 func (c *Config) Read(ctx context.Context, r query.Request) (query.Result, error) {
+	if !c.Simulation {
+		return query.Result{}, errors.New("live queries need a verified session")
+	}
 	if err := c.Validate(); err != nil {
 		return query.Result{}, err
 	}

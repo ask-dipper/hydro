@@ -16,7 +16,8 @@ import (
 const usage = `Usage: dipper <command>
 
 Commands:
-  connect <type> [--name <name>]     Set up a simulated read-only connection
+  connect <type> [--name <name>]     Set up read-only access (simulation)
+                                     Add --live for a real account
   connections                        List connections offline
   query <name> [--file <path>]       Run a saved query or query a connection
                                      Optional period: --from <date> --to <date>
@@ -51,14 +52,22 @@ func (e Env) Run(args []string) int {
 	case "query":
 		return e.query(ctx, args)
 	case "connect":
-		if len(args) != 1 && (len(args) != 3 || args[1] != "--name") {
-			return e.misused("Usage: dipper connect <type> [--name <name>]")
+		if len(args) == 0 {
+			return e.misused(connectUsage)
 		}
-		connection := args[0]
-		if len(args) == 3 {
-			connection = args[2]
+		connection, live, named := args[0], false, false
+		for i := 1; i < len(args); i++ {
+			switch {
+			case args[i] == "--live" && !live:
+				live = true
+			case args[i] == "--name" && !named && i+1 < len(args):
+				i++
+				connection, named = args[i], true
+			default:
+				return e.misused(connectUsage)
+			}
 		}
-		return e.result(e.connect(args[0], connection))
+		return e.result(e.connect(ctx, args[0], connection, live))
 	case "approve":
 		id, ok := number(args)
 		if !ok || len(args) != 1 {
