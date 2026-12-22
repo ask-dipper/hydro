@@ -5,6 +5,8 @@ exec dipper connections
 stdout 'No connections'
 ! exec dipper connect
 stderr 'Usage: dipper connect'
+! exec dipper connect shopify --reads products
+stderr 'Usage: dipper connect'
 ! exec dipper connect unknown
 stderr 'Available: shopify'
 ! exec dipper connect shopify --name ../outside

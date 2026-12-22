@@ -59,9 +59,9 @@ func savedCredential(id string) (demoCredential, error) {
 	return saved, nil
 }
 
-const connectUsage = "Usage: dipper connect <type> [--live] [--name <name>]"
+const connectUsage = "Usage: dipper connect <type> [--live] [--name <name>] [--reads <list>]"
 
-func (e Env) connect(ctx context.Context, kind, name string, live bool) error {
+func (e Env) connect(ctx context.Context, kind, name string, live bool, reads []string) error {
 	setup, err := connectors.New(kind)
 	if err != nil {
 		return err
@@ -78,6 +78,9 @@ func (e Env) connect(ctx context.Context, kind, name string, live bool) error {
 		return err
 	}
 	if !fresh {
+		if len(reads) > 0 {
+			return errors.New("--reads only applies to a new connection; choose a different --name")
+		}
 		current, err := w.ConnectionType(name)
 		if err != nil {
 			return err
@@ -119,7 +122,7 @@ func (e Env) connect(ctx context.Context, kind, name string, live bool) error {
 			if err != nil {
 				return err
 			}
-			liveSetup.ConfigureLive(address)
+			liveSetup.ConfigureLive(address, reads)
 			if err := setup.Validate(); err != nil {
 				return err
 			}

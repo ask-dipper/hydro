@@ -1,0 +1,31 @@
+{
+  "data": {
+    "parent": {
+      "id": "refund2",
+      "items": {
+        "nodes": [
+          {
+            "id": "cancel",
+            "restockType": "CANCEL",
+            "quantity": 1,
+            "lineItem": {
+              "id": "item2"
+            }
+          },
+          {
+            "id": "financial",
+            "restockType": "NO_RESTOCK",
+            "quantity": 5,
+            "lineItem": {
+              "id": "item2"
+            }
+          }
+        ],
+        "pageInfo": {
+          "hasNextPage": false,
+          "endCursor": null
+        }
+      }
+    }
+  }
+}

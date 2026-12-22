@@ -1,6 +1,6 @@
 # Connectors and the first read-only shop
 
-**Status:** draft. Setup, offline listing and [read-only queries](../../examples/README.md#query-a-simulated-store) work with simulated stores only. Live verification and current inventory are [experimental](../../connectors/shopify/README.md). Live sales and routine inputs are proposed.
+**Status:** draft. Setup, offline listing and [read-only queries](../../examples/README.md#query-a-simulated-store) work with simulated stores. Live verification, current inventory and sales are [experimental](../../connectors/shopify/README.md). Routine inputs are proposed.
 
 ## Problem
 
@@ -34,7 +34,7 @@ The live path requires an explicit choice, made in a private folder:
 ```text
 $ dipper connect shopify --live
 Live account domain: your-store.myshopify.com
-Live read-only access: your-store.myshopify.com. Token used once, never saved.
+Live read-only access: your-store.myshopify.com (products, inventory). Token used once, never saved.
 Access token: [hidden]
 Verified (live): Your Store
 Read: products, inventory
@@ -70,6 +70,8 @@ The filename gives the connection its name. The default is `shopify`. Support na
 dipper query shopify --file queries/sales.graphql --from 2026-05-01 --to 2026-05-08
 dipper query reorder-inputs --from 2026-05-01 --to 2026-05-08
 ```
+
+Live sales require explicit access to orders. On a new connection, choose `dipper connect shopify --live --reads products,inventory,orders`. Reverify after any edit to `reads`. The default remains store details and inventory only.
 
 The first command runs a read-only GraphQL query for seven complete store days. The second uses a shared definition in `queries/` that combines sales for the period with current availability. Both follow the [data spec](003-data.md). Try them against a simulated service before the private trial.
 

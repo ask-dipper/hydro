@@ -1,0 +1,33 @@
+{
+  "data": {
+    "parent": {
+      "id": "shipment1",
+      "items": {
+        "nodes": [
+          {
+            "id": "line2",
+            "quantity": 7,
+            "lineItem": {
+              "id": "item3",
+              "variant": {
+                "id": "v2"
+              }
+            }
+          },
+          {
+            "id": "line3",
+            "quantity": 5,
+            "lineItem": {
+              "id": "item4",
+              "variant": null
+            }
+          }
+        ],
+        "pageInfo": {
+          "hasNextPage": false,
+          "endCursor": null
+        }
+      }
+    }
+  }
+}

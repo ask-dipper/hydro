@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/zalando/go-keyring"
@@ -19,7 +20,10 @@ import (
 // same user could otherwise retrieve a live token from the login keychain.
 const liveService = "Dipper verified live accounts"
 
-type binding struct{ Type, Address, ID, Account string }
+type binding struct {
+	Type, Address, ID, Account string
+	Reads                      []string
+}
 
 func liveBinding(key string) (binding, error) {
 	var b binding
@@ -34,7 +38,7 @@ func liveBinding(key string) (binding, error) {
 }
 
 func (b binding) matches(kind string, setup connectors.Setup) bool {
-	return b.ID != "" && b.Type == kind && b.Address == setup.Address()
+	return b.ID != "" && b.Type == kind && b.Address == setup.Address() && slices.Equal(b.Reads, setup.Resources())
 }
 
 func (e Env) openLive(ctx context.Context, setup connectors.Setup, b binding) (query.Source, error) {
@@ -45,7 +49,7 @@ func (e Env) openLive(ctx context.Context, setup connectors.Setup, b binding) (q
 	if e.Stdin == nil || !isTerminal(e.Stdin) || !isTerminal(e.Stderr) {
 		return query.Source{}, errors.New("live access requires an interactive terminal")
 	}
-	_, _ = fmt.Fprintf(e.Stderr, "Live read-only access: %s. Token used once, never saved.\n", clean(setup.Address()))
+	_, _ = fmt.Fprintf(e.Stderr, "Live read-only access: %s (%s). Token used once, never saved.\n", clean(setup.Address()), clean(strings.Join(setup.Resources(), ", ")))
 	token, err := e.readToken("Access token: ")
 	if err != nil {
 		return query.Source{}, err
@@ -69,14 +73,14 @@ func (e Env) connectLive(ctx context.Context, kind, name, path string, setup con
 	if err != nil {
 		return err
 	}
-	if b.ID != "" && !b.matches(kind, setup) {
+	if b.ID != "" && (b.Type != kind || b.Address != setup.Address()) {
 		return errors.New("this name is already bound to another live account; choose another --name")
 	}
 	source, err := e.openLive(ctx, setup, b)
 	if err != nil {
 		return err
 	}
-	data, err := json.Marshal(binding{kind, setup.Address(), source.ID, source.Name})
+	data, err := json.Marshal(binding{kind, setup.Address(), source.ID, source.Name, setup.Resources()})
 	if err != nil {
 		return err
 	}

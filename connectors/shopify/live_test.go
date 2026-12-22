@@ -39,7 +39,7 @@ func TestRejectInvalidStoreBeforeSending(t *testing.T) {
 	})
 	for _, host := range []string{"other.example", "https://abc.myshopify.com", "x.y.myshopify.com", "x.myshopify.com:443", "a@x.myshopify.com", "x.myshopify.com/", "-x.myshopify.com", "outlet.myshopify.com"} {
 		var c Config
-		c.ConfigureLive(host)
+		c.ConfigureLive(host, nil)
 		if _, err := c.OpenLive(t.Context(), "dummy"); err == nil {
 			t.Errorf("accepted %s", host)
 		}
@@ -79,7 +79,7 @@ func TestRefuseRedirectsAndFailedVerification(t *testing.T) {
 				return r, nil
 			})
 			var c Config
-			c.ConfigureLive("test.myshopify.com")
+			c.ConfigureLive("test.myshopify.com", nil)
 			if _, err := c.OpenLive(t.Context(), "sensitive"); err == nil || strings.Contains(err.Error(), "sensitive") || calls != 1 {
 				t.Fatalf("calls %d, error %v", calls, err)
 			}

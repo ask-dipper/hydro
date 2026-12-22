@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"strconv"
+	"strings"
 
 	"github.com/ask-dipper/dipper/internal/workspace"
 )
@@ -17,7 +18,7 @@ const usage = `Usage: dipper <command>
 
 Commands:
   connect <type> [--name <name>]     Set up read-only access (simulation)
-                                     Add --live for a real account
+                                     Add --live [--reads <list>] for a real account
   connections                        List connections offline
   query <name> [--file <path>]       Run a saved query or query a connection
                                      Optional period: --from <date> --to <date>
@@ -56,10 +57,14 @@ func (e Env) Run(args []string) int {
 			return e.misused(connectUsage)
 		}
 		connection, live, named := args[0], false, false
+		var reads []string
 		for i := 1; i < len(args); i++ {
 			switch {
 			case args[i] == "--live" && !live:
 				live = true
+			case args[i] == "--reads" && reads == nil && i+1 < len(args):
+				i++
+				reads = strings.Split(args[i], ",")
 			case args[i] == "--name" && !named && i+1 < len(args):
 				i++
 				connection, named = args[i], true
@@ -67,7 +72,10 @@ func (e Env) Run(args []string) int {
 				return e.misused(connectUsage)
 			}
 		}
-		return e.result(e.connect(ctx, args[0], connection, live))
+		if reads != nil && !live {
+			return e.misused(connectUsage)
+		}
+		return e.result(e.connect(ctx, args[0], connection, live, reads))
 	case "approve":
 		id, ok := number(args)
 		if !ok || len(args) != 1 {

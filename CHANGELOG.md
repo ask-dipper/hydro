@@ -6,6 +6,8 @@ Changes a user would notice. The format follows [Keep a Changelog](https://keepa
 
 ### Added
 
+- A live Shopify connection can opt into daily fulfilled and returned units by variant with `--reads products,inventory,orders`.
+
 - `dipper connect shopify --live` verifies a read-only store for direct and saved queries about the store and current inventory. The [live trial](connectors/shopify/README.md) prompts for access on each command.
 
 - `dipper query` runs read-only GraphQL files or saved queries against the simulated stores without storing results. [Try a date range](examples/README.md#query-a-simulated-store).

@@ -42,8 +42,11 @@ func (c *Config) Configure(domain string) {
 var storeDomain = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.myshopify\.com$`)
 
 // ConfigureLive requests only the resources supported by live queries.
-func (c *Config) ConfigureLive(domain string) {
-	*c = Config{Type: "shopify", Store: domain, Reads: []string{"products", "inventory"}}
+func (c *Config) ConfigureLive(domain string, resources []string) {
+	if len(resources) == 0 {
+		resources = []string{"products", "inventory"}
+	}
+	*c = Config{Type: "shopify", Store: domain, Reads: slices.Clone(resources)}
 }
 
 // Validate restricts live traffic to a single canonical Shopify hostname.
@@ -55,8 +58,12 @@ func (c *Config) Validate() error {
 		if !storeDomain.MatchString(c.Store) || c.Store == "example-shop.myshopify.com" || c.Store == "outlet.myshopify.com" {
 			return errors.New("use your store's lowercase myshopify.com domain without a scheme, path or port")
 		}
-		if len(c.Reads) != 2 || !slices.Contains(c.Reads, "products") || !slices.Contains(c.Reads, "inventory") {
-			return errors.New("live reads must be [products, inventory]")
+		count := 2
+		if c.salesEnabled() {
+			count++
+		}
+		if len(c.Reads) != count || !slices.Contains(c.Reads, "products") || !slices.Contains(c.Reads, "inventory") {
+			return errors.New("live reads must be products,inventory or products,inventory,orders")
 		}
 		return nil
 	}
@@ -73,6 +80,8 @@ func (c *Config) Validate() error {
 	}
 	return nil
 }
+
+func (c *Config) salesEnabled() bool { return slices.Contains(c.Reads, "orders") }
 
 // DemoToken gives the user a public test value to type.
 func (c *Config) DemoToken() string {

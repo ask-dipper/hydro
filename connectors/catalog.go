@@ -14,7 +14,7 @@ import (
 
 // Live authorizes one read-only session. Never serialize the returned reader.
 type Live interface {
-	ConfigureLive(address string)
+	ConfigureLive(address string, resources []string)
 	ValidateLiveQuery(context.Context, query.Request) error
 	OpenLive(context.Context, string) (query.Source, error)
 }

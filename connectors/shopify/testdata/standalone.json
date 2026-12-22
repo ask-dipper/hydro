@@ -1,0 +1,24 @@
+{
+  "data": {
+    "parent": {
+      "id": "refund2",
+      "return": null,
+      "items": {
+        "nodes": [
+          {
+            "id": "restock",
+            "restockType": "RETURN",
+            "quantity": 2,
+            "lineItem": {
+              "id": "item2"
+            }
+          }
+        ],
+        "pageInfo": {
+          "hasNextPage": true,
+          "endCursor": "cursor5"
+        }
+      }
+    }
+  }
+}

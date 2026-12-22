@@ -1,0 +1,54 @@
+{
+  "data": {
+    "orders": {
+      "nodes": [
+        {
+          "id": "order2",
+          "createdAt": "2026-05-02T05:59:59Z",
+          "test": false,
+          "cancelledAt": null,
+          "fulfillmentsCount": {
+            "count": 4,
+            "precision": "EXACT"
+          },
+          "fulfillments": [
+            {
+              "id": "shipment3",
+              "status": "SUCCESS",
+              "fulfillmentLineItems": {
+                "nodes": [
+                  {
+                    "id": "line4",
+                    "quantity": 14,
+                    "lineItem": {
+                      "id": "item2",
+                      "variant": {
+                        "id": "v1"
+                      }
+                    }
+                  }
+                ],
+                "pageInfo": {
+                  "hasNextPage": false,
+                  "endCursor": null
+                }
+              }
+            }
+          ],
+          "refunds": [{"id": "refund2"}],
+          "returns": {
+            "nodes": [],
+            "pageInfo": {
+              "hasNextPage": false,
+              "endCursor": null
+            }
+          }
+        }
+      ],
+      "pageInfo": {
+        "hasNextPage": false,
+        "endCursor": null
+      }
+    }
+  }
+}

@@ -11,16 +11,18 @@ import (
 	"github.com/ask-dipper/dipper/internal/query"
 )
 
-// This is the demo service's schema, not the Shopify Admin API. There is no
-// mutation or subscription root. The executor only sees the public fixture.
-const demoSchema = `
-type Query {
+// Dipper exposes the same small schema for both stores. Only the connector's
+// own read-only Admin API documents are ever sent to Shopify.
+const (
+	basicSchema = `type Query {shop: Shop!, variants: [Variant!]!}` + sharedTypes
+	salesSchema = `type Query {
  shop: Shop!
  variants: [Variant!]!
  sales(from: String!, to: String!): [Sale!]!
 }
 type Sale { date: String!, variantId: String!, fulfilled: Int!, returned: Int! }
 ` + sharedTypes
+)
 
 const sharedTypes = `
 type Shop { name: String!, myshopifyDomain: String!, ianaTimezone: String! }
@@ -48,24 +50,88 @@ type (
 	}
 )
 
-type demo struct {
+type selection struct {
 	Shop       shop
-	Variants   []variant
+	variants   func() ([]variant, error)
+	sales      func() ([]sale, error)
 	request    query.Request
-	page       func(int) ([]sale, error)
 	usedPeriod atomic.Bool
 }
 
-// Sales reports quantities for the order date in the store's calendar. Pages
-// are ordered, disjoint and end with an empty page.
-func (d *demo) Sales(ctx context.Context, args struct{ From, To string }) ([]sale, error) {
-	if args.From == "" || args.From != d.request.From || args.To != d.request.To {
+// Variants reads current levels, independently of the sales period.
+func (s *selection) Variants() ([]variant, error) { return s.variants() }
+
+// Sales only accepts the effective dates declared by the caller.
+func (s *selection) Sales(args struct{ From, To string }) ([]sale, error) {
+	if args.From == "" || args.From != s.request.From || args.To != s.request.To {
 		return nil, errors.New("sales must use the requested --from and --to dates")
 	}
-	if args.From < "2026-05-01" || args.To > "2026-06-01" {
+	s.usedPeriod.Store(true)
+	return s.sales()
+}
+
+func validateDocument(ctx context.Context, r query.Request, sales bool) error {
+	d := selection{variants: func() ([]variant, error) { return nil, nil }, sales: func() ([]sale, error) { return nil, nil }}
+	_, err := d.execute(ctx, r, sales)
+	return err
+}
+
+func (s *selection) execute(ctx context.Context, r query.Request, sales bool) (query.Result, error) {
+	if err := r.Validate(); err != nil {
+		return query.Result{}, err
+	}
+	s.request = r
+	document := basicSchema
+	if sales {
+		document = salesSchema
+	} else if r.From != "" {
+		return query.Result{}, errors.New("live sales periods need a connection with orders access")
+	}
+	schema, err := graphql.ParseSchema(document, s, graphql.UseFieldResolvers(), graphql.MaxDepth(8), graphql.MaxQueryLength(65536), graphql.MaxSelections(500))
+	if err != nil {
+		return query.Result{}, err
+	}
+	vars := map[string]any{}
+	if r.From != "" {
+		vars["from"], vars["to"] = r.From, r.To
+	}
+	response := schema.Exec(ctx, r.Text, "", vars)
+	// GraphQL allows partial success. Dipper never publishes partial answers.
+	if len(response.Errors) > 0 {
+		return query.Result{}, fmt.Errorf("read-only GraphQL query failed: %s", response.Errors[0].Message)
+	}
+	if r.From != "" && !s.usedPeriod.Load() {
+		return query.Result{}, errors.New("this query did not use the requested sales period; omit --from and --to")
+	}
+	return query.Result{TimeZone: s.Shop.IanaTimezone, Data: response.Data}, nil
+}
+
+type demo struct {
+	Shop     shop
+	Variants []variant
+	page     func(int) ([]sale, error)
+}
+
+// Read executes a single GraphQL operation against the simulated store.
+func (c *Config) Read(ctx context.Context, r query.Request) (query.Result, error) {
+	if !c.Simulation {
+		return query.Result{}, errors.New("live queries need a verified session")
+	}
+	if err := c.Validate(); err != nil {
+		return query.Result{}, err
+	}
+	return storeData(c.Store).execute(ctx, r)
+}
+
+func (d *demo) execute(ctx context.Context, r query.Request) (query.Result, error) {
+	s := selection{Shop: d.Shop, variants: func() ([]variant, error) { return d.Variants, nil }, sales: func() ([]sale, error) { return d.sales(ctx, r) }}
+	return s.execute(ctx, r, true)
+}
+
+func (d *demo) sales(ctx context.Context, r query.Request) ([]sale, error) {
+	if r.From < "2026-05-01" || r.To > "2026-06-01" {
 		return nil, errors.New("demo sales cover May 2026 only; try --from 2026-05-01 --to 2026-05-08")
 	}
-	d.usedPeriod.Store(true)
 	var rows []sale
 	for index := 0; ; index++ {
 		if err := ctx.Err(); err != nil {
@@ -79,47 +145,11 @@ func (d *demo) Sales(ctx context.Context, args struct{ From, To string }) ([]sal
 			return rows, nil
 		}
 		for _, row := range page {
-			if row.Date >= args.From && row.Date < args.To {
+			if row.Date >= r.From && row.Date < r.To {
 				rows = append(rows, row)
 			}
 		}
 	}
-}
-
-// Read executes a single GraphQL operation against the simulated store.
-func (c *Config) Read(ctx context.Context, r query.Request) (query.Result, error) {
-	if !c.Simulation {
-		return query.Result{}, errors.New("live queries need a verified session")
-	}
-	if err := c.Validate(); err != nil {
-		return query.Result{}, err
-	}
-	if err := r.Validate(); err != nil {
-		return query.Result{}, err
-	}
-	d := storeData(c.Store)
-	return d.execute(ctx, r)
-}
-
-func (d *demo) execute(ctx context.Context, r query.Request) (query.Result, error) {
-	d.request = r
-	schema, err := graphql.ParseSchema(demoSchema, d, graphql.UseFieldResolvers(), graphql.MaxDepth(8), graphql.MaxQueryLength(65536), graphql.MaxSelections(500))
-	if err != nil {
-		return query.Result{}, err
-	}
-	vars := map[string]any{}
-	if r.From != "" {
-		vars["from"], vars["to"] = r.From, r.To
-	}
-	response := schema.Exec(ctx, r.Text, "", vars)
-	// GraphQL allows partial success. Dipper never publishes partial answers.
-	if len(response.Errors) != 0 {
-		return query.Result{}, fmt.Errorf("read-only GraphQL query failed: %s", response.Errors[0].Message)
-	}
-	if r.From != "" && !d.usedPeriod.Load() {
-		return query.Result{}, errors.New("this query did not use the requested sales period; omit --from and --to")
-	}
-	return query.Result{TimeZone: d.Shop.IanaTimezone, Data: response.Data}, nil
 }
 
 func storeData(domain string) *demo {

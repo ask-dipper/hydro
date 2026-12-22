@@ -1,0 +1,39 @@
+{
+  "data": {
+    "parent": {
+      "id": "return1",
+      "items": {
+        "nodes": [
+          {
+            "id": "reverse2",
+            "lineItems": {
+              "nodes": [
+                {
+                  "id": "rline3",
+                  "fulfillmentLineItem": {
+                    "id": "line2"
+                  },
+                  "dispositions": [
+                    {
+                      "id": "rline3-0",
+                      "type": "PROCESSING_REQUIRED",
+                      "quantity": 2
+                    }
+                  ]
+                }
+              ],
+              "pageInfo": {
+                "hasNextPage": false,
+                "endCursor": null
+              }
+            }
+          }
+        ],
+        "pageInfo": {
+          "hasNextPage": false,
+          "endCursor": null
+        }
+      }
+    }
+  }
+}

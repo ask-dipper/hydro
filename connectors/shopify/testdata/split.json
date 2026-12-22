@@ -1,0 +1,47 @@
+{
+  "data": {
+    "order": {
+      "id": "order2",
+      "fulfillmentsCount": {
+        "count": 4,
+        "precision": "EXACT"
+      },
+      "fulfillments": [
+        {
+          "id": "shipment3",
+          "status": "SUCCESS",
+          "fulfillmentLineItems": {
+            "nodes": [
+              {
+                "id": "line4",
+                "quantity": 14,
+                "lineItem": {
+                  "id": "item2",
+                  "variant": {
+                    "id": "v1"
+                  }
+                }
+              }
+            ],
+            "pageInfo": {
+              "hasNextPage": false,
+              "endCursor": null
+            }
+          }
+        },
+        {
+          "id": "bad",
+          "status": "FAILURE"
+        },
+        {
+          "id": "bad2",
+          "status": "PENDING"
+        },
+        {
+          "id": "bad3",
+          "status": "ERROR"
+        }
+      ]
+    }
+  }
+}

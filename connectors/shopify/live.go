@@ -15,8 +15,6 @@ import (
 	"sync"
 	"time"
 
-	graphql "github.com/graph-gophers/graphql-go"
-
 	"github.com/ask-dipper/dipper/internal/query"
 )
 
@@ -172,62 +170,39 @@ func (c *Config) OpenLive(ctx context.Context, token string) (query.Source, erro
 		}
 		granted[scope.Handle] = true
 	}
-	for _, required := range []string{"read_products", "read_inventory", "read_locations"} {
+	scopes := []string{"read_products", "read_inventory", "read_locations"}
+	if c.salesEnabled() {
+		scopes = append(scopes, "read_orders", "read_returns")
+	}
+	for _, required := range scopes {
 		if !granted[required] {
 			return query.Source{}, fmt.Errorf("missing Shopify permission %s", required)
 		}
 	}
-	reader := &liveStore{Shop: shop{s.Name, s.MyshopifyDomain, s.IanaTimezone}, api: api}
+	reader := &liveStore{Shop: shop{s.Name, s.MyshopifyDomain, s.IanaTimezone}, api: api, sales: c.salesEnabled(), allOrders: granted["read_all_orders"]}
 	return query.Source{ID: s.ID, Name: s.Name, Reader: reader}, nil
 }
 
 type liveStore struct {
-	Shop shop
-	api  admin
+	Shop             shop
+	api              admin
+	sales, allOrders bool
 }
 
-type liveQuery struct {
-	Shop shop
-	load func() ([]variant, error)
-}
-
-// Variants fetches inventory only if the caller selected it.
-func (r *liveQuery) Variants() ([]variant, error) { return r.load() }
-
-func liveSchema(resolver *liveQuery) (*graphql.Schema, error) {
-	return graphql.ParseSchema(`type Query { shop: Shop!, variants: [Variant!]! }`+sharedTypes, resolver, graphql.UseFieldResolvers(), graphql.MaxDepth(8), graphql.MaxQueryLength(65536), graphql.MaxSelections(500))
-}
-
-// ValidateLiveQuery checks the entire local document before prompting for access.
-func (*Config) ValidateLiveQuery(ctx context.Context, r query.Request) error {
-	if r.From != "" || r.To != "" {
-		return errors.New("live sales periods are not supported yet; query shop or variants without dates")
-	}
-	// A dry run also rejects ambiguous operations and missing variables.
-	schema, err := liveSchema(&liveQuery{load: func() ([]variant, error) { return nil, nil }})
-	if err != nil {
-		return err
-	}
-	if problems := schema.Exec(ctx, r.Text, "", nil).Errors; len(problems) > 0 {
-		return fmt.Errorf("read-only GraphQL query failed: %s", problems[0].Message)
-	}
-	return nil
+// ValidateLiveQuery rejects invalid requests before prompting for access.
+// Execute with empty local resolvers to catch missing variables and ambiguous
+// operations as well as errors in the document.
+func (c *Config) ValidateLiveQuery(ctx context.Context, r query.Request) error {
+	return validateDocument(ctx, r, c.salesEnabled())
 }
 
 func (s *liveStore) Read(ctx context.Context, r query.Request) (query.Result, error) {
-	if r.From != "" || r.To != "" {
-		return query.Result{}, errors.New("live sales periods are not supported yet; query shop or variants without dates")
-	}
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	defer cancel()
-	resolver := &liveQuery{Shop: s.Shop, load: sync.OnceValues(func() ([]variant, error) { return s.api.variants(ctx) })}
-	schema, err := liveSchema(resolver)
-	if err != nil {
-		return query.Result{}, err
+	d := &selection{
+		Shop:     s.Shop,
+		variants: sync.OnceValues(func() ([]variant, error) { return s.api.variants(ctx) }),
+		sales:    sync.OnceValues(func() ([]sale, error) { return s.orders(ctx, r) }),
 	}
-	response := schema.Exec(ctx, r.Text, "", nil)
-	if len(response.Errors) != 0 {
-		return query.Result{}, fmt.Errorf("read-only GraphQL query failed: %s", response.Errors[0].Message)
-	}
-	return query.Result{TimeZone: s.Shop.IanaTimezone, Data: response.Data}, nil
+	return d.execute(ctx, r, s.sales)
 }
