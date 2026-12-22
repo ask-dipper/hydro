@@ -306,6 +306,26 @@ Try `sync bills` in the builder, or `sync spending` in the shop. After connectin
 
 Use this only on a private computer with data you control. These are ordinary local files, not encrypted archives. Keep the source readable and the definition in place to reopen a version. Dipper checks access again, but anyone who can read the files directly can bypass the CLI. Dipper refuses to sync live services.
 
+## Compare two versions
+
+After the café refreshes above, ask what changed:
+
+```sh
+../../bin/dipper data shelf --compare 1 2
+../../bin/dipper data shelf --compare 1 2 --values
+```
+
+The first command counts changes without displaying any rows. The second shows the identifiers of records on just one side and the changed fields of records that match. In this case:
+
+```text
+Changed: {"name":"Oat Milk"}
+  on_shelf: 10 → 6
+```
+
+Choose the older version first. Dipper uses the sync key, so moving a row doesn't count as a change. It compares values exactly, including how numbers were written. `10` and `10.00` differ. An absent field differs from `null`. Adding dates to a report can add rows without any new activity. Dipper shows the periods rather than assuming a record was created or deleted.
+
+Both versions must still be available to you. No refresh runs. You can compare two explicit versions even after a later refresh failed. Treat the output of `--values` like the source data.
+
 ## Fill in earlier days
 
 In a fresh copy of the shop with the simulated store connected, start with the last part of May. Then fill in the first week and recheck a few days in the middle:

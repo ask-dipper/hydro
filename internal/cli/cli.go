@@ -28,6 +28,8 @@ Commands:
                                      Dated sync: --from <date> --to <date>
   syncs [name]                       Show refreshes and retained versions
   data <name> [--version <number>]   Read a stored version
+  data <name> --compare <old> <new>  Compare two stored versions
+                                     Add --values for keys and changed fields
   model <name> [--allow-python]      Calculate a shared result
                                      Only allow Python code you trust
   models                             List models without reading data
@@ -46,7 +48,12 @@ Commands:
 `
 
 // builtin commands always win, so routines can't use their names.
-var builtin = map[string]bool{"validate": true, "lesson": true, "lessons": true, "follow-up": true, "model": true, "models": true, "sync": true, "syncs": true, "data": true, "check": true, "history": true, "query": true, "connect": true, "connections": true, "approvals": true, "approve": true, "reject": true, "help": true, "version": true}
+var builtin = map[string]bool{
+	"validate": true, "connect": true, "connections": true, "query": true,
+	"sync": true, "syncs": true, "data": true, "model": true, "models": true,
+	"check": true, "history": true, "follow-up": true, "lesson": true, "lessons": true,
+	"approvals": true, "approve": true, "reject": true, "help": true, "version": true,
+}
 
 // Env is what a command runs with.
 type Env struct {

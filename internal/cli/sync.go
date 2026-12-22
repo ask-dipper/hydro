@@ -221,7 +221,10 @@ func extendHistory(ctx context.Context, store *state.Store, current dataset.Snap
 }
 
 func (e Env) data(ctx context.Context, args []string) int {
-	const usage = "Use dipper data <name> [--version <number>]"
+	if len(args) >= 2 && args[1] == "--compare" {
+		return e.compare(ctx, args)
+	}
+	const usage = "Use dipper data <name> [--version <number>] or dipper data <name> --compare <older> <newer> [--values]"
 	var version int64
 	if len(args) == 3 && args[1] == "--version" {
 		var ok bool
@@ -242,8 +245,19 @@ func (e Env) data(ctx context.Context, args []string) int {
 }
 
 func (e Env) readVersion(ctx context.Context, name string, version int64) (dataset.Snapshot, error) {
+	one, err := e.readVersions(ctx, name, version)
+	if err != nil {
+		return dataset.Snapshot{}, err
+	}
+	return one[0], nil
+}
+
+// Authorize all requested versions under the same definition. A caller
+// comparing versions reads the newer one first. Retention only removes a
+// prefix, so finding the older one last also confirms both are still kept.
+func (e Env) readVersions(ctx context.Context, name string, versions ...int64) ([]dataset.Snapshot, error) {
 	w := workspace.Workspace{Dir: e.Dir}
-	var result dataset.Snapshot
+	var result []dataset.Snapshot
 	def, err := w.Sync(name)
 	if err != nil {
 		return result, err
@@ -256,17 +270,22 @@ func (e Env) readVersion(ctx context.Context, name string, version int64) (datas
 		if store == nil {
 			return fmt.Errorf("no stored data; run dipper sync %s", name)
 		}
-		snapshot, err := store.Snapshot(ctx, syncInfo(name, def, source.identity), version)
-		if err != nil {
-			return err
-		}
-		if def.RequireRows {
-			if err := snapshot.CheckNonempty(); err != nil {
+		for _, version := range versions {
+			snapshot, err := store.Snapshot(ctx, syncInfo(name, def, source.identity), version)
+			if err != nil {
 				return err
 			}
+			if def.RequireRows {
+				if err := snapshot.CheckNonempty(); err != nil {
+					return err
+				}
+			}
+			result = append(result, snapshot)
 		}
-		result = snapshot
 		return nil
 	})
-	return result, err
+	if err != nil {
+		return nil, err
+	}
+	return result, nil
 }

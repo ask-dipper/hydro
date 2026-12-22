@@ -20,6 +20,8 @@ Changes a user would notice. The format follows [Keep a Changelog](https://keepa
 
 ### Added
 
+- `dipper data shelf --compare 1 2` counts changes between two saved versions. Add `--values` to see identifiers and changed fields.
+
 - A sync can keep only the fields you name, check their types and refuse an empty refresh. The café example keeps shelf counts without copying costs. Use a new sync name when changing the fields kept.
 
 - Put `notes:` on an action to share item advice across routines. Dipper shows notes beside blocked changes too and asks for a fresh suggestion if that item's advice changes. Notes must be UTF-8 files of at most 1 MiB inside the workspace's own `notes/` folder.

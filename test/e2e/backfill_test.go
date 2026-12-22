@@ -67,6 +67,11 @@ func testBackfill(t *testing.T, dir string) {
 		t.Fatal("failed fill changed earlier version")
 	}
 	run(0, "sync period --from 2026-05-01 --to 2026-05-08", "version 2: 4 records", "Coverage: 2026-05-01 to 2026-05-31")
+	summary := run(0, "data period --compare 1 2", "1 unchanged", "Only in version 2: 3", "The periods differ", "2026-05-08 to 2026-05-31", "2026-05-01 to 2026-05-31")
+	if strings.Contains(summary, "variantId") {
+		t.Fatal("summary included a record")
+	}
+	run(0, "data period --compare 1 2 --values", `Only in version 2: {"date":"2026-05-01","variantId":"v1"}`)
 	full := data("data sales --version 1")
 	if data("data period") != full {
 		t.Fatal("backfill differs from full refresh")
@@ -133,6 +138,7 @@ output:
 	write("models/chosen.sql", "SELECT date, variantId FROM periods ORDER BY date,variantId")
 	run(1, "data selected", "2026-05-11 to 2026-05-13", "refresh")
 	run(1, "data selected --version 3", "2026-05-11 to 2026-05-13")
+	run(1, "data selected --compare 1 3 --values", "2026-05-11 to 2026-05-13")
 	run(1, "model chosen", "2026-05-11 to 2026-05-13")
 	run(1, "sync selected --from 2026-05-08 --to 2026-05-12", "2026-05-12 to 2026-05-13")
 	run(0, "sync selected --from 2026-05-08 --to 2026-05-13", "version 4: 4 records")
