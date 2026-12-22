@@ -6,6 +6,8 @@ Changes a user would notice. The format follows [Keep a Changelog](https://keepa
 
 ### Fixed
 
+- Routine inputs, file destinations and proposals now refuse repeated JSON field names. A script must use exact proposal field names. A missing list cannot be represented by `null`.
+
 - Direct file routines no longer inherit the full environment, print diagnostics beside an approval or echo the run command in errors. Failed file scripts can still show a short, quoted explanation.
 
 - File-based suggestions now check the whole input at approval, including for additions. Independent suggestions from one run can still be approved together. Older waiting suggestions without file fingerprints need a fresh run.

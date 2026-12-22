@@ -4,15 +4,15 @@ package routine
 import (
 	"bytes"
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
-	"io"
 	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/ask-dipper/dipper/internal/item"
@@ -205,19 +205,40 @@ func (d excerpt) detail() string {
 	return strings.TrimSpace(string(d))
 }
 
+// Describe the part of the answer to fix, not the decoder's Go types.
+func answerError(err error) error {
+	problem, ok := errors.AsType[*json.SemanticError](err)
+	if !ok {
+		return err
+	}
+	field := problem.JSONPointer
+	if errors.Is(err, json.ErrUnknownName) {
+		location := "in the script's answer"
+		if parent := field.Parent(); parent.Parent() == "/proposals" {
+			if index, err := strconv.Atoi(parent.LastToken()); err == nil {
+				location = fmt.Sprintf("in proposal %d", index+1)
+			}
+		}
+		return fmt.Errorf("unexpected field %q %s; check its spelling and capitalization", field.LastToken(), location)
+	}
+	if field == "" {
+		return errors.New("the answer must be an object")
+	}
+	return fmt.Errorf("wrong kind of value at %q", field)
+}
+
 func parse(out []byte) ([]Proposal, []string, error) {
 	var answer struct {
 		Skipped   []string    `json:"skipped"`
 		Proposals *[]Proposal `json:"proposals"`
 	}
-	dec := json.NewDecoder(bytes.NewReader(out))
-	dec.UseNumber()
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&answer); err != nil {
-		return nil, nil, fmt.Errorf("expected JSON with a list of proposals: %w", err)
-	}
-	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
-		return nil, nil, errors.New("expected nothing after the JSON")
+	// Strict, case-sensitive field names prevent two possible readings of a
+	// proposal. Keep original numeric spellings inside set for exact limits.
+	values := json.UnmarshalFunc(func(raw []byte, fields *item.Item) error {
+		return item.Decode(raw, fields)
+	})
+	if err := json.Unmarshal(out, &answer, json.RejectUnknownMembers(true), json.WithUnmarshalers(values)); err != nil {
+		return nil, nil, fmt.Errorf("expected JSON with a list of proposals: %w", answerError(err))
 	}
 	if answer.Proposals == nil {
 		return nil, nil, errors.New(`"proposals" is missing`)

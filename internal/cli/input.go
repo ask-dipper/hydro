@@ -40,6 +40,9 @@ func (e Env) readInput(ctx context.Context, input workspace.Input) ([]byte, quer
 		if err != nil {
 			return nil, empty, err
 		}
+		if !answer.Data.IsValid() {
+			return nil, empty, fmt.Errorf("%s: expected valid JSON without repeated field names", input.Reads)
+		}
 		proof := answer.Evidence(input.Reads)
 		proof.File = true
 		return answer.Data, proof, nil

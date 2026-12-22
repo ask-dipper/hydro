@@ -67,6 +67,11 @@ func (c Collection) index(list []item.Item) (map[string]item.Item, error) {
 }
 
 func (c Collection) list(raw []byte) ([]item.Item, error) {
+	// A different reader might use the first of two values rather
+	// than the last. Check even fields the edit itself leaves alone.
+	if !json.RawMessage(raw).IsValid() {
+		return nil, fmt.Errorf("%s: expected valid JSON without repeated field names", c.Path)
+	}
 	var file map[string]json.RawMessage
 	if err := item.Decode(raw, &file); err != nil {
 		return nil, fmt.Errorf("%s: %w", c.Path, err)
@@ -77,6 +82,9 @@ func (c Collection) list(raw []byte) ([]item.Item, error) {
 	}
 	if err := item.Decode(file[c.Name], &list); err != nil {
 		return nil, fmt.Errorf("%s: %q: %w", c.Path, c.Name, err)
+	}
+	if list == nil {
+		return nil, fmt.Errorf("%s: %q must be a list; use [] for an empty list", c.Path, c.Name)
 	}
 	return list, nil
 }

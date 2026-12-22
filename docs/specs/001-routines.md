@@ -95,6 +95,8 @@ A routine takes one input. `reads` passes the contents of a regular workspace fi
 }]}
 ```
 
+Use one valid JSON value per file or answer, with no repeated field names, including inside an item. The script must spell proposal fields exactly as shown above. A repeated value could be read differently by the script, Dipper and the system receiving the change. Stop before a decision instead of choosing one. A destination list must be an array, even when empty (`[]`).
+
 **Notes** are advice for the person deciding. Text under an item's name is shown beside its proposals. Only limits are enforced.
 
 ### What you see

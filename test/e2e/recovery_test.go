@@ -121,6 +121,7 @@ func TestInterruptedChange(t *testing.T) {
 				if phase == "before" {
 					run(0, "was not made", "check", "1")
 					run(0, "Result: Failed (checked by", "history", "1")
+					run(1, "already approved, but the change failed", "approve", "1")
 					run(1, "#1: Failed", "follow-up", "1", "--actual", "later")
 				} else {
 					run(0, "was made", "check", "1")

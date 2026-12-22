@@ -70,15 +70,11 @@ stderr '#2 was replaced by a later run'
 cp twice.json things.json
 cp twice-answer.json answer.json
 rm .dipper
-exec dipper tidy
-! exec dipper approve 1
-stderr '"size" is there twice'
+! exec dipper tidy
+stderr 'valid JSON without repeated field names'
+! stdout .
 cmp things.json twice.json
-! exec dipper approve 1
-stderr 'already approved, but the change failed'
-exec dipper history 1
-stdout 'Result: Failed'
-stdout 'Because: .*"size" is there twice'
+! exists .dipper
 
 # A link is followed, so the real file changes.
 mkdir real
@@ -86,7 +82,7 @@ cp before.json real/things.json
 rm things.json
 symlink things.json -> real/things.json
 exec dipper tidy
-exec dipper approve 2
+exec dipper approve 1
 grep '"One", "size": 110' real/things.json
 
 # A link out of the workspace isn't.
