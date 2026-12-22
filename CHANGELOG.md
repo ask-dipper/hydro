@@ -6,6 +6,8 @@ Changes a user would notice. The format follows [Keep a Changelog](https://keepa
 
 ### Added
 
+- Models can reuse other models. The shop’s `sales-report` adds item names to `net-units` using one shared query answer.
+
 - A routine can use `model: days-left` or another shared calculation. Dipper shows the inputs and rechecks each one at approval.
 
 - `dipper models` lists shared calculations. `dipper model <name>` runs read-only SQL over local files, saved queries or stored versions, checking the fields and showing the sources.

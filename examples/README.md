@@ -157,7 +157,7 @@ In `playground/cafe`, try:
 
 At last week's pace, the café has two whole days of oat milk and 15 days of paper cups. Change `on_shelf` for the oat milk from 10 to 20 and run the model again. The answer is five days. Nothing is stored. Restore the count before trying the other café examples.
 
-- In the simulated shop, `model net-units` runs the saved query and reports **30** blue mugs (`v1`) and **7** tea towels (`v2`) after physical returns.
+- In the simulated shop, `model net-units` runs the saved query and reports **30** blue mugs (`v1`) and **7** tea towels (`v2`) after physical returns. Try `model sales-report` for the same calculation with the current names attached. It shares a single query answer with `net-units`.
 - In the builder, `sync bills` and then `model over-quote` shows that INV-106 came in $60 above its quote. The model requires a copy no older than 24 hours.
 
 These are [SQL models](../docs/models.md). The YAML files say which inputs and fields to use. The SQL files say how to calculate the answers. Dipper checks the result and shows the source and read time for each input.

@@ -133,8 +133,8 @@ func testLive(t *testing.T, dir string, run func(int, string, string, ...string)
 	for name, data := range map[string]string{
 		"connections/basis.yaml": "type: json-file\nfile: basis.json\n",
 		"basis.json":             `{"rows":[{"value":1}]}`,
-		"models/count.yaml": `description: Reuse an answer
-file: count.sql
+		"models/current.yaml": `description: Read two sources
+file: current.sql
 inputs:
   basis:
     reads: basis
@@ -143,6 +143,21 @@ inputs:
   first:
     query: latest
     collection: variants
+    fields: { id: text }
+output:
+  fields: { id: text }
+  key: [id]
+`,
+		"models/current.sql": "SELECT id FROM first CROSS JOIN basis WHERE value>0",
+		"models/count.yaml": `description: Reuse an answer
+file: count.sql
+inputs:
+  basis:
+    reads: basis
+    collection: rows
+    fields: { value: integer }
+  first:
+    model: current
     fields: { id: text }
   second:
     query: latest
@@ -176,6 +191,9 @@ raw=sys.stdin.read()
 assert "unique-secret" not in raw + str(os.environ) and "PRIVATE_ENV" not in os.environ
 report=json.loads(raw)
 assert len(report["inputs"]) == 3
+child = report["inputs"][1]["calculation"]
+assert child["model"] == "current" and "data" not in child
+assert child["inputs"][1]["observedAt"] == report["inputs"][2]["observedAt"]
 json.dump({"proposals":[{"name":"summary","set":{"value":report["data"][0]["n"]},"reason":"summary","expected":"counted"}]},sys.stdout)
 `,
 		"routines/check-count.yaml": "description: Read the count\nquery: latest\nproposes: records.save\nrun: python3 check.py\n",

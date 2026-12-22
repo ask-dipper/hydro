@@ -3,13 +3,10 @@ package cli
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 	"reflect"
-	"slices"
 	"time"
 
 	"github.com/ask-dipper/dipper/internal/dataset"
@@ -20,24 +17,29 @@ import (
 )
 
 type modelReport struct {
+	modelDetails
+	Data []item.Item `json:"data"`
+}
+
+type modelDetails struct {
 	Model       string        `json:"model"`
 	Description string        `json:"description"`
 	Revision    string        `json:"revision"`
 	ComputedAt  time.Time     `json:"computedAt"`
 	Inputs      []modelSource `json:"inputs"`
-	Data        []item.Item   `json:"data"`
 }
 
 type modelSource struct {
-	query.Observation
-	Table      string         `json:"table"`
-	Collection string         `json:"collection"`
-	Query      string         `json:"query,omitempty"`
-	Sync       string         `json:"sync,omitempty"`
-	Version    int64          `json:"version,omitempty"`
-	Latest     bool           `json:"latest,omitempty"`
-	MaxAge     string         `json:"maxAge,omitempty"`
-	Coverage   []dataset.Span `json:"coverage,omitempty"`
+	*query.Observation
+	Calculation *modelDetails  `json:"calculation,omitempty"`
+	Table       string         `json:"table"`
+	Collection  string         `json:"collection,omitempty"`
+	Query       string         `json:"query,omitempty"`
+	Sync        string         `json:"sync,omitempty"`
+	Version     int64          `json:"version,omitempty"`
+	Latest      bool           `json:"latest,omitempty"`
+	MaxAge      string         `json:"maxAge,omitempty"`
+	Coverage    []dataset.Span `json:"coverage,omitempty"`
 
 	// Used for proposal evidence only. Not part of the command result.
 	digest string
@@ -51,15 +53,30 @@ func (r modelReport) evidence() (query.Evidence, error) {
 	}
 	answer := query.Answer{Revision: r.Revision, ObservedAt: r.ComputedAt, Data: result}
 	proof := answer.Evidence(r.Model)
-	for _, input := range r.Inputs {
-		name := input.Query
-		if input.Sync != "" {
-			name = input.Sync
-		}
-		source := query.Evidence{Observation: input.Observation, Name: name, Digest: input.digest, Stored: input.stored}
-		proof.Inputs = append(proof.Inputs, query.Dependency{Table: input.Table, Collection: input.Collection, Source: source})
-	}
+	proof.Inputs = r.dependencies()
 	return proof, nil
+}
+
+func (d modelDetails) dependencies() []query.Dependency {
+	inputs := make([]query.Dependency, 0, len(d.Inputs))
+	for _, input := range d.Inputs {
+		source := query.Evidence{Digest: input.digest}
+		if child := input.Calculation; child != nil {
+			source.Name = child.Model
+			source.Revision = child.Revision
+			source.ObservedAt = child.ComputedAt
+			source.Inputs = child.dependencies()
+		} else {
+			source.Name = input.Query
+			if input.Sync != "" {
+				source.Name = input.Sync
+			}
+			source.Observation = *input.Observation
+			source.Stored = input.stored
+		}
+		inputs = append(inputs, query.Dependency{Table: input.Table, Collection: input.Collection, Source: source})
+	}
+	return inputs
 }
 
 func (e Env) models(ctx context.Context) error {
@@ -73,14 +90,11 @@ func (e Env) models(ctx context.Context) error {
 		return nil
 	}
 	for _, name := range names {
-		def, program, err := w.Model(name)
+		steps, err := w.Calculation(ctx, name)
 		if err != nil {
 			return err
 		}
-		if err := program.Check(ctx); err != nil {
-			return fmt.Errorf("model %s: %w", name, err)
-		}
-		e.printf("%s  %s\n", name, def.Description)
+		e.printf("%s  %s\n", name, steps[len(steps)-1].Definition.Description)
 	}
 	return nil
 }
@@ -102,77 +116,6 @@ type reading struct {
 	source  modelSource
 	data    json.RawMessage
 	recheck func() (json.RawMessage, error)
-}
-
-func (e Env) calculate(ctx context.Context, name string) (modelReport, error) {
-	var empty modelReport
-	w := workspace.Workspace{Dir: e.Dir}
-	def, program, err := w.Model(name)
-	if err != nil {
-		return empty, err
-	}
-	if err := program.Check(ctx); err != nil {
-		return empty, fmt.Errorf("model %s: %w", name, err)
-	}
-	definition, err := json.Marshal([]any{def, program.SQL})
-	if err != nil {
-		return empty, err
-	}
-	report := modelReport{Model: name, Description: def.Description, Revision: fmt.Sprintf("%x", sha256.Sum256(definition))}
-	// A saved query may provide several tables. Read it only once for this
-	// calculation so those tables use the same answer and prompt only once.
-	cache := map[workspace.Input]reading{}
-	for _, name := range slices.Sorted(maps.Keys(def.Inputs)) {
-		input := def.Inputs[name]
-		result, ok := cache[input.Input]
-		if !ok {
-			result, err = e.modelReading(ctx, input.Input)
-			if err != nil {
-				return empty, fmt.Errorf("input %s: %w", name, err)
-			}
-			cache[input.Input] = result
-		}
-		source := result.source
-		source.Table = name
-		if input.Collection != "" {
-			source.Collection = input.Collection
-		}
-		table := program.Inputs[name]
-		table.Rows, err = dataset.Rows(result.data, source.Collection)
-		if err != nil {
-			return empty, fmt.Errorf("input %s: %w", name, err)
-		}
-		program.Inputs[name] = table
-		report.Inputs = append(report.Inputs, source)
-	}
-	report.Data, err = program.Run(ctx)
-	if err != nil {
-		return empty, fmt.Errorf("model %s: %w", name, err)
-	}
-	for i, source := range report.Inputs {
-		digest, err := program.Inputs[source.Table].Fingerprint()
-		if err != nil {
-			return empty, err
-		}
-		report.Inputs[i].digest = digest
-	}
-	for input, result := range cache {
-		fresh, err := result.recheck()
-		if err != nil {
-			return empty, fmt.Errorf("input from %s: %w", result.source.Connection, err)
-		}
-		if fresh != nil && !bytes.Equal(result.data, fresh) {
-			if err := report.checkFields(def, input, fresh); err != nil {
-				return empty, err
-			}
-		}
-	}
-	latest, check, err := w.Model(name)
-	if err != nil || !reflect.DeepEqual(def, latest) || program.SQL != check.SQL {
-		return empty, errors.New("the model changed during the calculation; run again")
-	}
-	report.ComputedAt = time.Now().UTC()
-	return report, nil
 }
 
 // An earlier file may change while other sources are being read. Check
@@ -203,7 +146,7 @@ func (e Env) modelReading(ctx context.Context, input workspace.Input) (reading, 
 		if err != nil {
 			return empty, err
 		}
-		source := modelSource{Observation: snapshot.Observation, Collection: snapshot.Collection, Query: snapshot.Query, Sync: snapshot.Sync, Version: stored.Number, Latest: stored.Latest, Coverage: snapshot.Coverage, stored: stored}
+		source := modelSource{Observation: &snapshot.Observation, Collection: snapshot.Collection, Query: snapshot.Query, Sync: snapshot.Sync, Version: stored.Number, Latest: stored.Latest, Coverage: snapshot.Coverage, stored: stored}
 		if stored.MaxAge != 0 {
 			source.MaxAge = stored.AgeLimit()
 		}
@@ -230,7 +173,7 @@ func (e Env) modelReading(ctx context.Context, input workspace.Input) (reading, 
 		if err != nil {
 			return empty, err
 		}
-		return reading{source: modelSource{Observation: answer.Observation, Query: input.Query}, data: answer.Data, recheck: func() (json.RawMessage, error) { return nil, plan.verify() }}, nil
+		return reading{source: modelSource{Observation: &answer.Observation, Query: input.Query}, data: answer.Data, recheck: func() (json.RawMessage, error) { return nil, plan.verify() }}, nil
 	default:
 		source, err := e.localSource(ctx, input.Reads, "")
 		if err != nil {
@@ -240,7 +183,7 @@ func (e Env) modelReading(ctx context.Context, input workspace.Input) (reading, 
 		if err != nil {
 			return empty, err
 		}
-		return reading{source: modelSource{Observation: answer.Observation}, data: answer.Data, recheck: func() (json.RawMessage, error) {
+		return reading{source: modelSource{Observation: &answer.Observation}, data: answer.Data, recheck: func() (json.RawMessage, error) {
 			latest, err := e.localSource(ctx, input.Reads, "")
 			if err != nil || latest.identity != source.identity {
 				return nil, errors.New("the input file connection changed during the calculation")

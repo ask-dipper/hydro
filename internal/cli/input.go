@@ -120,7 +120,11 @@ func (e Env) showEvidence(input query.Evidence) {
 	if len(input.Inputs) > 0 {
 		e.printf("  Model: %s, revision %.12s, calculated %s\n", input.Name, input.Revision, displayTime(input.ObservedAt.Format(time.RFC3339)))
 		for _, part := range input.Inputs {
-			e.printf("  Input: %s (%s)\n", part.Table, part.Collection)
+			kind := part.Collection
+			if len(part.Source.Inputs) > 0 {
+				kind = "model"
+			}
+			e.printf("  Input: %s (%s)\n", part.Table, kind)
 			e.showEvidence(part.Source)
 		}
 		return

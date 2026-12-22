@@ -72,7 +72,7 @@ A definition in `syncs/` names the source, selection, destination and retention 
 
 ### Model once, reuse across routines
 
-**Available now:** [read-only SQL calculations](../models.md) over one or more named inputs. List and check definitions with `dipper models`. Each calculation declares fields and types, a unique result key and optional nonempty checks. Only selected fields enter the calculation. Invalid SQL is refused before reading data. A calculation never returns partial results, persists the answer or silently reruns a sync. [Routines can use a model](../models.md#feed-a-routine). At approval, recompute the result and verify every contributing input, including stored versions and age limits. Changed selected values matter even when the result happens to be the same.
+**Available now:** [read-only SQL calculations](../models.md) over one or more named inputs, including [other models](../models.md#build-on-a-calculation). A shared source or calculation is read once within a run. List and check definitions with `dipper models`. Each calculation declares fields and types, a unique result key and optional nonempty checks. Only selected fields enter the calculation. Invalid SQL is refused before reading data. A calculation never returns partial results, persists the answer or silently reruns a sync. [Routines can use a model](../models.md#feed-a-routine). At approval, recompute the result and verify every contributing input, including stored versions and age limits. Changed selected values matter even when the result happens to be the same.
 
 **Target behaviour across sources:**
 

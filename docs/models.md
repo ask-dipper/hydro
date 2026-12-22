@@ -43,9 +43,26 @@ Each entry in `inputs` names one SQL table. Use short names with letters, digits
 | Workspace file | `reads: stock`, `collection: products` | A list in a `json-file` connection |
 | [Saved query](../examples/online-shop/models/net-units.yaml) | `query: reorder-inputs`, `collection: sales`, `last_complete_days: 30` | A fresh answer, with an optional period in the source's time zone |
 | [Stored copy](../examples/builder/models/over-quote.yaml) | `sync: bills`, `version: latest`, `max_age: 24h` | A recent version of the list chosen by the sync |
+| [Another model](../examples/online-shop/models/sales-report.yaml) | `model: net-units` | The checked result of that calculation |
 | Specific copy | `sync: bills`, `version: 1` | Exactly that retained version, with an optional age limit |
 
 A live saved query prompts for read access as usual. Two tables using the same query and period share one answer for this calculation. Nothing caches it between commands. Stored copies follow the [same freshness and access rules as routines](../examples/README.md#replay-a-version).
+
+## Build on a calculation
+
+The shop's [sales report](../examples/online-shop/models/sales-report.yaml) has two tables. One uses the [net-units calculation](../examples/online-shop/models/net-units.yaml) and one uses the list of current names. Its SQL joins them. It doesn't have to know what counts as a return.
+
+```yaml
+inputs:
+  totals:
+    model: net-units
+    fields: { variant: text, net_units: integer }
+    key: [variant]
+```
+
+Choose the fields needed by the next calculation. Their types must match the earlier result. Dipper checks these contracts, all SQL statements and any circular references before opening a source. A calculation can use up to 16 different models, eight levels deep and 64 total input references, including repeated ones.
+
+A shared model runs once per command. Identical query inputs share one answer across the whole calculation. The report includes each nested calculation's definition revision, time and sources, without including its intermediate rows. Changing an earlier definition changes every dependent revision. A routine rechecks the whole chain at approval.
 
 ## Check the answer
 

@@ -1,0 +1,149 @@
+# Check the whole calculation, including field types, before reading data.
+exec dipper models
+stdout 'total  Combine the two tables'
+! exists .dipper
+cp models/base.yaml original
+cp circular models/base.yaml
+! exec dipper model total
+stderr 'circular model input: total -> base -> total'
+! stdout .
+cp wrong-schema models/base.yaml
+! exec dipper model total
+stderr 'base must provide field n as integer'
+! stdout .
+cp original models/base.yaml
+! exec dipper model total
+stderr 'no stored data'
+! exists .dipper
+
+# Two uses of one child. Show the lineage without including the child rows.
+exec dipper sync readings
+exec dipper model total
+stdout '"total": 7'
+stdout '"calculation":'
+stdout '"model": "base"'
+stdout '"version": 1'
+! stdout 'not-for-display'
+cp stdout before
+exec dipper record
+stdout '#1 entry'
+stdout 'Input: left_table \(model\)'
+stdout 'Model: base, revision'
+stdout 'Sync: readings, version 1 \(latest\)'
+! grep 'not-for-display' .dipper/state.db
+exec dipper record
+stdout '#1 entry'
+
+# A change to the shared definition affects the calling calculation even
+# when neither the source values nor the final result changed.
+cp changed.sql models/base.sql
+exec dipper model total
+stdout '"total": 7'
+cp stdout after
+exec python3 compare.py
+! exec dipper approve 1
+stderr 'input changed'
+exec dipper record
+stdout '#2 entry'
+exec dipper sync readings
+! exec dipper approve 2
+stderr 'input changed'
+! grep 'entry' result.json
+exec dipper record
+stdout '#3 entry'
+exec dipper approve 3
+grep '"total": 7' result.json
+exec dipper history 3
+stdout 'Model: total'
+stdout 'Model: base'
+stdout 'Sync: readings, version 2'
+stdout 'Result: Made'
+-- observations.json --
+{"rows":[{"id":"not-for-display","n":7}]}
+-- connections/source.yaml --
+type: json-file
+file: observations.json
+-- syncs/readings.yaml --
+reads: source
+collection: rows
+key: [id]
+destination: local
+-- models/base.yaml --
+description: A shared list
+file: base.sql
+inputs:
+  observations:
+    sync: readings
+    version: latest
+    max_age: 1h
+    fields: { id: text, n: integer }
+output:
+  fields: { id: text, n: integer }
+  key: [id]
+-- models/base.sql --
+SELECT id, n FROM observations
+-- changed.sql --
+SELECT id, n+0 AS n FROM observations
+-- circular --
+description: Circular calculation
+file: base.sql
+inputs:
+  observations:
+    model: total
+    fields: { id: text, n: integer }
+output:
+  fields: { id: text, n: integer }
+  key: [id]
+-- wrong-schema --
+description: Changed kind
+file: base.sql
+inputs:
+  observations:
+    sync: readings
+    version: 1
+    fields: { id: text, n: text }
+output:
+  fields: { id: text, n: text }
+  key: [id]
+-- models/total.yaml --
+description: Combine the two tables
+file: total.sql
+inputs:
+  left_table:
+    model: base
+    fields: { id: text, n: integer }
+  right_table:
+    model: base
+    fields: { id: text }
+output:
+  fields: { label: text, total: integer }
+  key: [label]
+-- models/total.sql --
+SELECT 'sum' AS label, SUM(a.n) AS total FROM left_table a JOIN right_table b USING (id)
+-- connections/destination.yaml --
+type: json-file
+file: result.json
+actions:
+  add-up:
+    add: results
+    sets: [total]
+-- result.json --
+{"results":[]}
+-- routines/record.yaml --
+description: Record the number
+model: total
+proposes: destination.add-up
+run: python3 record.py
+-- routines/record.py --
+import sys, json
+report=json.load(sys.stdin)
+assert 'not-for-display' not in str(report)
+value=report['data'][0]['total']
+json.dump({'proposals':[{'name':'entry','set':{'total':value},'reason':'computed','expected':'available'}]},sys.stdout)
+-- compare.py --
+import json
+with open('before') as f, open('after') as g:
+    a, b = json.load(f), json.load(g)
+assert a['revision'] != b['revision']
+assert a['inputs'][0]['calculation']['computedAt'] == a['inputs'][1]['calculation']['computedAt']
+assert a['data'] == b['data']

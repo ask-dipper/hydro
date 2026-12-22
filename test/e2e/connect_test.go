@@ -118,6 +118,8 @@ func TestConnect(t *testing.T) {
 	}
 	run(0, `"net_units": 30`, "model net-units")
 	run(0, `"net_units": 7`, "model net-units")
+	run(0, `"title": "Blue mug, 12 oz"`, "model sales-report")
+	run(0, `"net_units": 30`, "model sales-report")
 	run(0, `"from": "2026-05-01"`, "model net-units")
 	demoDir := dir
 	dir = t.TempDir()
