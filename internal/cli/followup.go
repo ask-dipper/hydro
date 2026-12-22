@@ -119,11 +119,15 @@ func (e Env) showReports(r state.Record) {
 		e.printf("  No follow-up yet. Use dipper follow-up %d --actual \"what you saw\".\n", r.ID)
 		return
 	}
-	for _, f := range r.Reports {
+	for i, f := range r.Reports {
 		e.printf("  Report %d by %s at %s\n", f.Number, f.ReportedBy, displayTime(f.ReportedAt))
 		e.printf("    Actual: %s\n", f.Actual)
 		if f.Source != "" {
 			e.printf("    Source: %s\n", f.Source)
 		}
+		if f.Lesson.Text != "" {
+			e.showLesson(f.Lesson, i < len(r.Reports)-1)
+		}
 	}
+	e.printf("  Review the lesson for next time: dipper lesson %d\n", r.ID)
 }

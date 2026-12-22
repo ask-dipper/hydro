@@ -33,6 +33,9 @@ Commands:
   history [number]                   See what happened and why
   follow-up [number]                 Compare expectations with later reports
                                      Add --actual <text> [--source <text>]
+  lesson <number>                    Review advice from a follow-up
+                                     --accept <report> [--text <text>] or --retire <report>
+  lessons                            List active lessons
   approvals                          List the changes waiting for you
   approve <number>                   Approve a change and make it
   reject <number> [--reason <text>]  Say no to a change
@@ -41,7 +44,7 @@ Commands:
 `
 
 // builtin commands always win, so routines can't use their names.
-var builtin = map[string]bool{"follow-up": true, "model": true, "models": true, "sync": true, "syncs": true, "data": true, "check": true, "history": true, "query": true, "connect": true, "connections": true, "approvals": true, "approve": true, "reject": true, "help": true, "version": true}
+var builtin = map[string]bool{"lesson": true, "lessons": true, "follow-up": true, "model": true, "models": true, "sync": true, "syncs": true, "data": true, "check": true, "history": true, "query": true, "connect": true, "connections": true, "approvals": true, "approve": true, "reject": true, "help": true, "version": true}
 
 // Env is what a command runs with.
 type Env struct {
@@ -75,6 +78,8 @@ func (e Env) Run(args []string) int {
 		return e.history(ctx, args)
 	case "follow-up":
 		return e.followUp(ctx, args)
+	case "lesson":
+		return e.lesson(ctx, args)
 	case "query":
 		return e.query(ctx, args)
 	case "connect":
@@ -134,6 +139,8 @@ func (e Env) Run(args []string) int {
 		return e.result(e.connections())
 	case "models":
 		return e.result(e.models(ctx))
+	case "lessons":
+		return e.result(e.lessons(ctx))
 	case "approvals":
 		return e.result(e.approvals(ctx))
 	}

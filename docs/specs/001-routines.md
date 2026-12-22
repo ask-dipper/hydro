@@ -141,6 +141,14 @@ History keeps the proposal as shown, not a reconstruction from today's files. Th
 
 Reports come from the local account. They aren't independent verification or proof of cause. Keep earlier reports when someone adds a correction. Repeating the latest identical report from the same account doesn't add it twice. Showing history includes the reports without reading any business files. A follow-up never changes an approval, a limit or whether the action was made. An unresolved attempt needs `dipper check` first.
 
+### Keep a lesson
+
+[Review a suggested reminder](../../examples/README.md#keep-a-lesson-for-next-time) with `dipper lesson 2`. It pairs the original expectation with the latest observation. Nothing is inferred about causes. Accept it with `dipper lesson 2 --accept 1`, where 1 is the report number. Use `--text` to choose your own wording instead. An outdated report cannot be accepted, and an accepted lesson cannot be overwritten. A new report supersedes it. `--retire 1` explicitly stops using it. Keep acceptance and retirement times and accounts in history.
+
+`dipper lessons` lists current reminders in this workspace. They're local to the decision records, out of Git. Leave out details that shouldn't be shown with later decisions. To share knowledge across copies deliberately, use a reviewed notes file.
+
+Show accepted advice on new suggestions for the same file, list, identifying field and exact item name, even through different routines and connections. A changed set of reminders requires a new suggestion before approval. Preserve the advice as shown, including on blocked suggestions. A lesson never changes a limit or a script's input.
+
 ### When things go wrong
 
 - **Something changed while a proposal waited.** Approving checks everything again. If a field that was set, shown or limited has changed, or the connection has moved, or a limit now forbids it, nothing happens and Dipper says why.
@@ -174,6 +182,7 @@ Dipper takes a workspace write lock before rechecking an approval or recovering 
 7. When a change is made but the answer is lost, or Dipper is killed partway, history says unknown, approving again sends nothing, and `dipper check` settles it.
 8. A failing script and a mistake in each kind of file give a clear error and a non-zero exit.
 9. After a completed change a follow-up records the original expectation beside each observation, who reported it and when, including corrections. A report cannot settle an interrupted change.
+10. A reminder appears on the same item only after acceptance. Retirement or a correction removes it from future suggestions without changing earlier decisions.
 
 ## Decisions
 

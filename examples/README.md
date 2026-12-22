@@ -75,6 +75,23 @@ The first command lists completed changes with no follow-up yet. Once you report
 
 You're supplying the observations. Dipper doesn't check the source or claim the change caused the result. Leave out private details: reports are recorded locally and command arguments can appear in shell history.
 
+## Keep a lesson for next time
+
+After [the two reports above](#compare-expectations-with-what-happened), run:
+
+```sh
+../../bin/dipper lesson 1
+../../bin/dipper lesson 1 --accept 2 --text "Wait for returns before comparing weeks"
+../../bin/dipper lessons
+../../bin/dipper ad-budgets
+```
+
+Here `1` is the original decision and `2` is its second report. Use your own numbers. The first command offers a reminder using the original expectation and the latest observation. Omit `--text` to keep exactly that wording. Nothing is saved as advice until you accept it.
+
+On the next run, look for **Lesson from #1, report 2** beside Summer Sale. Spring Clearance doesn't get it. The original notes and limits still apply. Any routine proposing a change to the same item in this workspace sees the same reminder beside the suggestion. The script itself doesn't receive the reminder.
+
+`../../bin/dipper lesson 1 --retire 2` stops using the advice. A newer follow-up also sets the old lesson aside. If a reminder changed while you were deciding, rerun the routine to see the current advice. History keeps what you saw at the time.
+
 ## Check an interrupted change
 
 If history says **Unknown**, don't repeat the change. In the same folder, use the number from history:

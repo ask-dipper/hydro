@@ -10,6 +10,8 @@ Changes a user would notice. The format follows [Keep a Changelog](https://keepa
 
 ### Added
 
+- `dipper lesson 1` suggests a reminder from the latest follow-up. Accept it in your own words or as shown, list active advice with `lessons`, and retire it when it stops being useful.
+
 - `dipper follow-up` lists completed changes awaiting a report. Record what you observed with `follow-up 1 --actual "..."` and compare it with the original expectation in history.
 
 - `dipper query reports --view shelf_life` reads selected fields of a published SQLite view. Saved queries, models and routines can use the same report without keeping a second copy.

@@ -54,6 +54,7 @@ type Proposal struct {
 	Reason     string
 	Expected   string
 	Note       string
+	Advice     []Advice
 	Input      query.Evidence
 	Status     Status
 }
@@ -87,7 +88,7 @@ CREATE UNIQUE INDEX one_sending ON proposals (target, name) WHERE status = 'send
 PRAGMA user_version = 1;
 `
 
-const columns = `id, routine, connection, action, target, item_key, name, before, set_to, summary, reason, expected, note, status, input, projection`
+const columns = `id, routine, connection, action, target, item_key, name, before, set_to, summary, reason, expected, note, status, input, projection, advice`
 
 // Store is an open state database.
 type Store struct {
@@ -216,8 +217,14 @@ func (s *Store) migrate(ctx context.Context) error {
 			_, err := tx.ExecContext(ctx, `UPDATE proposals SET status='replaced',ended_at=?,comment=?
  WHERE status='waiting' AND target GLOB 'json-file:*#*#*';
  PRAGMA user_version=9;`, now(), "The original file and list cannot be distinguished. Run the routine again.")
-			return err
+			if err != nil {
+				return err
+			}
+			fallthrough
 		case 9:
+			_, err := tx.ExecContext(ctx, lessonSchema)
+			return err
+		case 10:
 			return nil
 		default:
 			return errors.New("they were made by a newer version of Dipper, so update Dipper first")
@@ -250,6 +257,13 @@ func (s *Store) Suggest(ctx context.Context, routine string, input query.Evidenc
 		if err != nil {
 			return err
 		}
+		byItem, err := advice(ctx, tx, "")
+		if err != nil {
+			return err
+		}
+		for i, b := range blocks {
+			blocks[i].Advice = byItem[b.subject()]
+		}
 		same := map[[3]string]Proposal{}
 		for _, old := range waiting {
 			same[old.candidate()] = old
@@ -259,6 +273,7 @@ func (s *Store) Suggest(ctx context.Context, routine string, input query.Evidenc
 		keys := map[string]string{}
 		for _, p := range proposals {
 			p.Input = input
+			p.Advice = byItem[p.subject()]
 			p.ID, p.Routine, p.Status = 0, routine, Waiting
 			if old, ok := same[p.candidate()]; ok && reflect.DeepEqual(old.comparableDetails(), p.comparableDetails()) {
 				// Preserve the original observation time with the original number.
@@ -293,10 +308,14 @@ func (s *Store) Suggest(ctx context.Context, routine string, input query.Evidenc
 				}
 				evidence = string(data)
 			}
+			reminders, err := json.Marshal(p.Advice)
+			if err != nil {
+				return err
+			}
 			result, err := tx.ExecContext(ctx, `INSERT INTO proposals
-				(routine, connection, action, target, item_key, name, before, set_to, summary, reason, expected, note, status, created_at, input, projection)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-				p.Routine, p.Connection, p.Action, p.Target, p.Key, p.Name, p.Before, p.Set, p.Summary, p.Reason, p.Expected, p.Note, p.Status, now(), evidence, p.Projection)
+				(routine, connection, action, target, item_key, name, before, set_to, summary, reason, expected, note, status, created_at, input, projection, advice)
+ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				p.Routine, p.Connection, p.Action, p.Target, p.Key, p.Name, p.Before, p.Set, p.Summary, p.Reason, p.Expected, p.Note, p.Status, now(), evidence, p.Projection, string(reminders))
 			if err != nil {
 				return err
 			}
@@ -388,6 +407,9 @@ func (s *Store) Start(ctx context.Context, id int64, by string, attempt Attempt,
 		if err := checkInput(ctx, tx, p.Input); err != nil {
 			return err
 		}
+		if err := checkAdvice(ctx, tx, p); err != nil {
+			return err
+		}
 		if err := decide(ctx, tx, id, Sending, by, ""); err != nil {
 			return err
 		}
@@ -469,9 +491,12 @@ func list(ctx context.Context, tx *sql.Tx, status Status) (found []Proposal, err
 
 func scan(row interface{ Scan(...any) error }, extra ...any) (Proposal, error) {
 	var p Proposal
-	var evidence string
-	fields := []any{&p.ID, &p.Routine, &p.Connection, &p.Action, &p.Target, &p.Key, &p.Name, &p.Before, &p.Set, &p.Summary, &p.Reason, &p.Expected, &p.Note, &p.Status, &evidence, &p.Projection}
+	var evidence, reminders string
+	fields := []any{&p.ID, &p.Routine, &p.Connection, &p.Action, &p.Target, &p.Key, &p.Name, &p.Before, &p.Set, &p.Summary, &p.Reason, &p.Expected, &p.Note, &p.Status, &evidence, &p.Projection, &reminders}
 	err := row.Scan(append(fields, extra...)...)
+	if err == nil && reminders != "" && json.Unmarshal([]byte(reminders), &p.Advice) != nil {
+		return p, errors.New("cannot verify the recorded advice")
+	}
 	if err == nil && evidence != "" {
 		if json.Unmarshal([]byte(evidence), &p.Input) != nil || p.Input.Name == "" || p.Input.Digest == "" {
 			return p, errors.New("cannot verify the recorded input")

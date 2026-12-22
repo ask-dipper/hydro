@@ -91,6 +91,7 @@ func (e Env) suggest(ctx context.Context, name string, r workspace.Routine) (err
 		e.printf("Blocked: %s (%s)\n", block.Name, plan.ActionName)
 		e.showInput(input, plan.Target)
 		_, _ = fmt.Fprint(e.Stdout, block.Summary, block.Projection)
+		e.showAdvice(block.Advice)
 		for _, why := range block.Because {
 			e.printf("  Because: %s.\n", why)
 		}
@@ -391,6 +392,7 @@ func (e Env) show(p state.Proposal) {
 	if p.Note != "" {
 		e.printf("  Notes: %s\n", p.Note)
 	}
+	e.showAdvice(p.Advice)
 }
 
 func looksDifferent(s string) bool {

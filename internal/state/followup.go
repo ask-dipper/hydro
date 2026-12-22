@@ -27,6 +27,7 @@ PRAGMA user_version=8;`
 type FollowUp struct {
 	Number                                 int64
 	ReportedAt, ReportedBy, Actual, Source string
+	Lesson                                 Lesson
 }
 
 // Validate rejects empty or ambiguous reports before recording them.
@@ -107,15 +108,20 @@ func (s *Store) Report(ctx context.Context, id int64, f FollowUp) (bool, error) 
 }
 
 func (s *Store) reports(ctx context.Context, id int64) (out []FollowUp, err error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT number,reported_at,reported_by,actual,source FROM follow_ups WHERE proposal_id=? ORDER BY number`, id)
+	rows, err := s.db.QueryContext(ctx, `SELECT f.number,f.reported_at,f.reported_by,f.actual,f.source,coalesce(l.body,''),coalesce(l.accepted_at,''),coalesce(l.accepted_by,''),coalesce(l.retired_at,''),coalesce(l.retired_by,'')
+ FROM follow_ups f LEFT JOIN lessons l ON f.proposal_id=l.proposal_id AND f.number=l.report WHERE f.proposal_id=? ORDER BY f.number`, id)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { err = errors.Join(err, rows.Close()) }()
 	for rows.Next() {
 		var f FollowUp
-		if err := rows.Scan(&f.Number, &f.ReportedAt, &f.ReportedBy, &f.Actual, &f.Source); err != nil {
+		if err := rows.Scan(&f.Number, &f.ReportedAt, &f.ReportedBy, &f.Actual, &f.Source, &f.Lesson.Text, &f.Lesson.AcceptedAt, &f.Lesson.AcceptedBy, &f.Lesson.RetiredAt, &f.Lesson.RetiredBy); err != nil {
 			return nil, err
+		}
+		if f.Lesson.Text != "" {
+			f.Lesson.From = id
+			f.Lesson.Report = f.Number
 		}
 		out = append(out, f)
 	}
