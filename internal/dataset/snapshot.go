@@ -19,13 +19,18 @@ type Info struct {
 	Query      string   `json:"query,omitempty"`
 	Collection string   `json:"collection"`
 	Key        []string `json:"key"`
+	DateField  string   `json:"dateField,omitempty"`
+	Coverage   []Span   `json:"coverage,omitempty"`
 	Rows       int      `json:"rows"`
 }
 
 // SameSource protects against combining, or exposing, versions under a
 // different definition. The period, observation time and retention may vary.
 func (i Info) SameSource(other Info) bool {
-	return i.Sync == other.Sync && i.Query == other.Query && i.Collection == other.Collection && slices.Equal(i.Key, other.Key) && i.Connection == other.Connection && i.Account == other.Account && i.Revision == other.Revision && i.Simulation == other.Simulation
+	return i.Sync == other.Sync && i.Query == other.Query &&
+		i.Collection == other.Collection && slices.Equal(i.Key, other.Key) && i.DateField == other.DateField &&
+		i.Connection == other.Connection && i.Account == other.Account &&
+		i.Revision == other.Revision && i.Simulation == other.Simulation
 }
 
 // Snapshot contains just the chosen list, in the same JSON shape as a query.
@@ -45,10 +50,18 @@ func Select(info Info, data json.RawMessage) (Snapshot, error) {
 	if item.Decode(object[info.Collection], &rows) != nil || rows == nil {
 		return Snapshot{}, fmt.Errorf("expected a complete list of records in %q", info.Collection)
 	}
+	if info.DateField != "" {
+		info.Coverage = []Span{{From: info.From, To: info.To, ObservedAt: info.ObservedAt}}
+	}
 	return build(info, rows)
 }
 
 func build(info Info, rows []item.Item) (Snapshot, error) {
+	if info.DateField != "" {
+		if err := validateDates(info, rows); err != nil {
+			return Snapshot{}, err
+		}
+	}
 	seen := map[string]int{}
 	for i, row := range rows {
 		identity, err := key(row, info.Key)

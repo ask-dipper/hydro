@@ -52,6 +52,9 @@ func (s *Store) dataFile(connection, name string, create bool) (string, error) {
 	return path, nil
 }
 
+// ErrDifferentSource prevents unrelated histories from sharing a name.
+var ErrDifferentSource = errors.New("the source or selection changed; use a new sync name to keep histories separate")
+
 // Publish commits the new version, retention and the operational record in
 // one multi-database transaction. SQLite's atomic commit across files requires
 // rollback journals rather than WAL. Only validated, complete data gets here.
@@ -65,7 +68,7 @@ func (r *Refresh) Publish(ctx context.Context, snapshot dataset.Snapshot, keep i
 		return 0, err
 	}
 	if latest.Version > 0 && !latest.Info.SameSource(snapshot.Info) {
-		return 0, errors.New("the source or selection changed; use a new sync name to keep histories separate")
+		return 0, ErrDifferentSource
 	}
 	version := latest.Version + 1
 	snapshot.Version = version

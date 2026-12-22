@@ -113,6 +113,15 @@ type demo struct {
 	page     func(int) ([]sale, error)
 }
 
+// PeriodField allows historical refreshes only for sales. Inventory in
+// the same answer is a current reading, regardless of the dates requested.
+func (c *Config) PeriodField(collection string) string {
+	if c.Simulation && collection == "sales" {
+		return "date"
+	}
+	return ""
+}
+
 // Today freezes the simulated calendar so the example works on any date.
 func (c *Config) Today() (time.Time, error) {
 	if !c.Simulation {

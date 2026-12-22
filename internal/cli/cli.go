@@ -23,6 +23,7 @@ Commands:
   query <name> [--file <path>]       Run a saved query or query a connection
                                      Optional period: --from <date> --to <date>
   sync <name>                        Save a complete local version
+                                     Dated sync: --from <date> --to <date>
   syncs [name]                       Show refreshes and retained versions
   data <name> [--version <number>]   Read a stored version
   check <number>                     Check an interrupted change without repeating it

@@ -173,6 +173,24 @@ Each record needs a distinct key. A key can combine fields, such as `[date, vari
 
 Try `sync bills` in the builder, or `sync spending` in the shop. After connecting the simulated shop, `sync sales` uses [a saved query](online-shop/syncs/sales.yaml) to keep only the sales list. Ordinary queries still save nothing.
 
-**Where it goes.** The default is the last 30 successful versions of each sync, not 30 days. Set `keep_versions: 10` to keep ten from the next successful refresh. Expired versions stay in the list of attempts but their rows are removed. A change to the source, query text, collection or key needs a new sync name. Local storage is under `.dipper/data/<connection>/<sync>/`, separate from decisions in `.dipper/state.db`. Both are ignored by Git. Nothing runs on a schedule.
+**Where it goes.** The default is the last 30 successful versions of each sync, not 30 days. Set `keep_versions: 10` to keep ten from the next successful refresh. Expired versions stay in the list of attempts but their rows are removed. A change to the source, query text, collection, `date_field` or key needs a new sync name. Local storage is under `.dipper/data/<connection>/<sync>/`, separate from decisions in `.dipper/state.db`. Both are ignored by Git. Nothing runs on a schedule.
 
 Use this only on a private computer with data you control. These are ordinary local files, not encrypted archives. Keep the source readable and the definition in place to reopen a version. Dipper checks access again, but anyone who can read the files directly can bypass the CLI. Dipper refuses to sync live services.
+
+## Fill in earlier days
+
+In a fresh copy of the shop with the simulated store connected, start with the last part of May. Then fill in the first week and recheck a few days in the middle:
+
+```sh
+../../bin/dipper sync sales --from 2026-05-08 --to 2026-05-31
+../../bin/dipper sync sales --from 2026-05-01 --to 2026-05-08
+../../bin/dipper sync sales --from 2026-05-03 --to 2026-05-09
+../../bin/dipper syncs sales
+../../bin/dipper data sales
+```
+
+The first version has one row. The second and third have four each. The third read replaced May 3 through 8, including any corrections or removals. It didn't add those sales again. The JSON `coverage` shows the dates and read time for each part, including periods with no sales. `--to` is the first day left out.
+
+[The definition](online-shop/syncs/sales.yaml) uses `date_field: date` and includes that field in the key. With no flags, Dipper refreshes the last 30 complete store days and keeps previously read days outside that range. New periods must touch or overlap what's already there so Dipper won't mistake missing history for zero sales. The demo covers May 1 through 30, 2026. Inventory is a current reading, so it can't be backfilled.
+
+This retrieves what the source says **now** about those dates. To see what Dipper knew at an earlier decision, use the version saved then.

@@ -112,6 +112,7 @@ func TestConnect(t *testing.T) {
 			t.Fatalf("missing file, credential or unrelated fields in %s: %v", name, err)
 		}
 	}
+	testBackfill(t, dir)
 	demoDir := dir
 	dir = t.TempDir()
 	testLive(t, dir, run)

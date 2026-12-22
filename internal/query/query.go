@@ -40,6 +40,12 @@ type Reader interface {
 	Today() (time.Time, error)
 }
 
+// Dated identifies lists whose records reflect the requested period, as
+// distinct from current values fetched alongside them.
+type Dated interface {
+	PeriodField(collection string) string
+}
+
 // Result describes the data at the source, independently of how it is shown.
 type Result struct {
 	TimeZone string          `json:"timeZone"`

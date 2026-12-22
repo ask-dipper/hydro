@@ -20,6 +20,7 @@ import (
 
 type localSource struct {
 	identity query.Observation
+	reader   query.Reader
 	read     func(ctx context.Context, request query.Request, days int) (query.Answer, error)
 }
 
@@ -39,7 +40,7 @@ func (e Env) localSource(ctx context.Context, reads, saved string) (localSource,
 		if err != nil {
 			return localSource{}, err
 		}
-		return localSource{opened.identity, opened.read}, nil
+		return localSource{identity: opened.identity, reader: opened.source.Reader, read: opened.read}, nil
 	}
 	c, err := w.Connection(reads)
 	if err != nil {
@@ -61,7 +62,7 @@ func (e Env) localSource(ctx context.Context, reads, saved string) (localSource,
 		return localSource{}, err
 	}
 	identity := query.Observation{Connection: reads, Account: path, Simulation: true, Revision: fmt.Sprintf("%x", sha256.Sum256([]byte(c.Target))), TimeZone: "UTC"}
-	return localSource{identity, func(_ context.Context, _ query.Request, _ int) (query.Answer, error) {
+	return localSource{identity: identity, read: func(_ context.Context, _ query.Request, _ int) (query.Answer, error) {
 		f, err := os.Open(c.Path)
 		if err != nil {
 			return query.Answer{}, err
@@ -79,23 +80,26 @@ func (e Env) localSource(ctx context.Context, reads, saved string) (localSource,
 }
 
 func syncInfo(name string, def workspace.Sync, observation query.Observation) dataset.Info {
-	return dataset.Info{Observation: observation, Sync: name, Query: def.Query, Collection: def.Collection, Key: def.Key}
+	return dataset.Info{Observation: observation, Sync: name, Query: def.Query, Collection: def.Collection, Key: def.Key, DateField: def.DateField}
 }
 
 func (e Env) sync(ctx context.Context, args []string) int {
-	if len(args) != 1 {
-		return e.misused("Use dipper sync <name>")
+	name, _, request, err := parseRead(args, "Use dipper sync <name> [--from YYYY-MM-DD --to YYYY-MM-DD]", false)
+	if err != nil {
+		return e.misused(err.Error())
 	}
-	name := args[0]
 	w := workspace.Workspace{Dir: e.Dir}
 	def, err := w.Sync(name)
 	if err != nil {
 		return e.result(err)
 	}
-	return e.result(e.refresh(ctx, w, name, def))
+	if request.From != "" && def.DateField == "" {
+		return e.misused("this sync does not keep dated history; choose a sync with date_field")
+	}
+	return e.result(e.refresh(ctx, w, name, def, request))
 }
 
-func (e Env) refresh(ctx context.Context, w workspace.Workspace, name string, def workspace.Sync) (err error) {
+func (e Env) refresh(ctx context.Context, w workspace.Workspace, name string, def workspace.Sync, request query.Request) (err error) {
 	store, err := state.Open(ctx, e.Dir)
 	if err != nil {
 		return err
@@ -113,7 +117,7 @@ func (e Env) refresh(ctx context.Context, w workspace.Workspace, name string, de
 		return err
 	}
 	stage = "reading the source"
-	answer, err := source.read(ctx, query.Request{}, int(def.LastDays))
+	answer, err := source.selection(ctx, def, request)
 	if err != nil {
 		return err
 	}
@@ -121,6 +125,13 @@ func (e Env) refresh(ctx context.Context, w workspace.Workspace, name string, de
 	snapshot, err := dataset.Select(syncInfo(name, def, answer.Observation), answer.Data)
 	if err != nil {
 		return err
+	}
+	if def.DateField != "" {
+		stage = "checking existing coverage"
+		snapshot, err = extendHistory(ctx, store, snapshot)
+		if err != nil {
+			return err
+		}
 	}
 	stage = "rechecking settings"
 	current, err := w.Sync(name)
@@ -141,8 +152,52 @@ func (e Env) refresh(ctx context.Context, w workspace.Workspace, name string, de
 		unit = "record"
 	}
 	e.printf("Saved %s version %d: %d %s from %s (%s), read %s.\n", name, version, snapshot.Rows, unit, snapshot.Account, snapshot.Connection, displayTime(snapshot.ObservedAt.Format(time.RFC3339)))
+	if snapshot.DateField != "" {
+		e.printf("Refreshed %s to %s. Coverage: %s to %s (%s, ends excluded).\n", answer.From, answer.To, snapshot.From, snapshot.To, snapshot.TimeZone)
+	}
 	e.printf("Read it with dipper data %s --version %d.\n", name, version)
 	return nil
+}
+
+func (s localSource) selection(ctx context.Context, def workspace.Sync, request query.Request) (query.Answer, error) {
+	days := int(def.LastDays)
+	if def.DateField != "" {
+		source, ok := s.reader.(query.Dated)
+		if !ok || source.PeriodField(def.Collection) != def.DateField {
+			return query.Answer{}, errors.New("the source does not report dated history for that collection and date field")
+		}
+		if request.From != "" {
+			today, err := s.reader.Today()
+			if err != nil {
+				return query.Answer{}, err
+			}
+			if request.To > today.Format(time.DateOnly) {
+				return query.Answer{}, fmt.Errorf("only complete days are available; use --to %s or earlier", today.Format(time.DateOnly))
+			}
+			days = 0
+		}
+	}
+	return s.read(ctx, request, days)
+}
+
+// Use the last success, never a failed attempt. The per-sync writer lock
+// covers this read, the merge and publication of the new complete version.
+func extendHistory(ctx context.Context, store *state.Store, current dataset.Snapshot) (dataset.Snapshot, error) {
+	prior, err := store.LatestSync(ctx, current.Sync, true)
+	if errors.Is(err, state.ErrNotFound) {
+		return current, nil
+	}
+	if err != nil {
+		return dataset.Snapshot{}, err
+	}
+	if !prior.Info.SameSource(current.Info) {
+		return dataset.Snapshot{}, state.ErrDifferentSource
+	}
+	previous, err := store.Snapshot(ctx, current.Info, prior.Version)
+	if err != nil {
+		return dataset.Snapshot{}, err
+	}
+	return current.Extend(previous)
 }
 
 func (e Env) data(ctx context.Context, args []string) int {

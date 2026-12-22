@@ -1,6 +1,6 @@
 # Connect, query, sync, model
 
-**Status:** draft. Setup, listing and [direct and saved queries](../../examples/README.md#query-a-simulated-store) are available for simulated stores and [experimental read-only Shopify access](../../connectors/shopify/README.md). [Saved query inputs](../../examples/README.md#suggest-a-reorder) work for routines. [Local snapshots](../../examples/README.md#keep-a-copy) are available for files and simulated stores. Incremental loads, backfills and models are proposed.
+**Status:** draft. Setup, listing and [direct and saved queries](../../examples/README.md#query-a-simulated-store) are available for simulated stores and [experimental read-only Shopify access](../../connectors/shopify/README.md). [Saved query inputs](../../examples/README.md#suggest-a-reorder) work for routines. [Local snapshots](../../examples/README.md#keep-a-copy) are available for files and simulated stores. [Dated refreshes and backfills](../../examples/README.md#fill-in-earlier-days) work with simulated sales. Models are proposed.
 
 ## Problem
 
@@ -52,7 +52,9 @@ Show the definition revision, source account, effective period and read time wit
 
 `dipper syncs` compares the last attempt with the last success. `dipper syncs sales` lists the attempts. `dipper data sales --version 1` rechecks source access and the current definition before returning that exact version. Without a version the last attempt must have succeeded. Live services are excluded: the current local store can't enforce a remote permission change. See [the example](../../examples/README.md#keep-a-copy) for retention, storage and limits.
 
-**Target behaviour, including backfills:**
+**Dated refreshes:** `date_field` selects a connector-supported date and must be in the key. Use a saved query with `last_complete_days` for the regular refresh. The explicit dates below override that period for one run. Dipper replaces all rows for those complete source days, including corrections and deletions. It keeps the rest and records each range's original observation time. A gap, change in source time zone or date outside the requested range stops publication. Current readings like stock can't be backfilled. This is a window refresh, not a change feed: refresh an older period to pick up a later correction there.
+
+**Target behaviour across connectors:**
 
 ```sh
 dipper sync sales

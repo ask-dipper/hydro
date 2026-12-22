@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io/fs"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -31,6 +32,7 @@ type Sync struct {
 	Query       string   `yaml:"query"`
 	LastDays    Days     `yaml:"last_complete_days"`
 	Collection  string   `yaml:"collection"`
+	DateField   string   `yaml:"date_field"`
 	Key         []string `yaml:"key"`
 	Destination string   `yaml:"destination"`
 	Keep        Versions `yaml:"keep_versions"`
@@ -57,6 +59,8 @@ func (w Workspace) Sync(name string) (Sync, error) {
 		return s, fmt.Errorf("%s: invalid input name", path)
 	case s.Reads != "" && s.LastDays != 0:
 		return s, fmt.Errorf("%s: last_complete_days requires a saved query", path)
+	case s.DateField != "" && (s.Query == "" || s.LastDays == 0 || !slices.Contains(s.Key, s.DateField)):
+		return s, fmt.Errorf("%s: date_field requires a query, last_complete_days and a key including that field", path)
 	case s.Destination != "local":
 		return s, fmt.Errorf("%s: use destination: local to keep private copies in .dipper/data", path)
 	case item.Identity(s.Collection) == "" || len(s.Key) == 0:

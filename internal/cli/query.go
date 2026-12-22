@@ -19,28 +19,37 @@ import (
 const queryUsage = "Usage: dipper query <saved-name> or dipper query <connection> --file <path> [--from YYYY-MM-DD --to YYYY-MM-DD]"
 
 func (e Env) query(ctx context.Context, args []string) int {
-	if len(args) == 0 || len(args)%2 == 0 {
-		return e.misused(queryUsage)
-	}
-	options := map[string]string{}
-	for i := 1; i < len(args); i += 2 {
-		key, value := args[i], args[i+1]
-		if (key != "--file" && key != "--from" && key != "--to") || value == "" || options[key] != "" {
-			return e.misused(queryUsage)
-		}
-		options[key] = value
-	}
-	request := query.Request{From: options["--from"], To: options["--to"]}
-	if err := request.Validate(); err != nil {
+	name, file, request, err := parseRead(args, queryUsage, true)
+	if err != nil {
 		return e.misused(err.Error())
 	}
-	answer, err := e.readQuery(ctx, args[0], options["--file"], request, 0)
+	answer, err := e.readQuery(ctx, name, file, request, 0)
 	if err != nil {
 		return e.result(err)
 	}
 	encoder := json.NewEncoder(e.Stdout)
 	encoder.SetIndent("", "  ")
 	return e.result(encoder.Encode(answer))
+}
+
+func parseRead(args []string, usage string, allowFile bool) (string, string, query.Request, error) {
+	if len(args) == 0 || len(args)%2 == 0 {
+		return "", "", query.Request{}, errors.New(usage)
+	}
+	options := map[string]string{}
+	for i := 1; i < len(args); i += 2 {
+		key, value := args[i], args[i+1]
+		if ((!allowFile || key != "--file") && key != "--from" && key != "--to") || value == "" || options[key] != "" {
+			return "", "", query.Request{}, errors.New(usage)
+		}
+		options[key] = value
+	}
+	request := query.Request{From: options["--from"], To: options["--to"]}
+	if err := request.Validate(); err != nil {
+		return "", "", query.Request{}, err
+	}
+
+	return args[0], options["--file"], request, nil
 }
 
 type queryPlan struct {

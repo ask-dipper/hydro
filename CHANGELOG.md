@@ -6,6 +6,8 @@ Changes a user would notice. The format follows [Keep a Changelog](https://keepa
 
 ### Added
 
+- Refresh a date range with `dipper sync <name> --from … --to …`. Dated syncs keep earlier and later days and show when each part was read.
+
 - `dipper sync` saves a version of a local list or simulated query. See attempts with `dipper syncs` and reopen a version with `dipper data`.
 
 - `max_total` checks the last several days of changes together. The café example limits each order to $500 and the last seven days to $600.

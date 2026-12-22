@@ -35,6 +35,9 @@ func (e Env) syncs(ctx context.Context, args []string) int {
 						label = "expired"
 					}
 					e.printf("  version %d (%s)  %d records  %s", r.Version, label, r.Info.Rows, r.Info.Connection)
+					if r.Info.DateField != "" {
+						e.printf("  %s to %s (end excluded, %s)", r.Info.From, r.Info.To, r.Info.TimeZone)
+					}
 				} else if r.Stage != "" {
 					e.printf("  %s", r.Stage)
 				}
