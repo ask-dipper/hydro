@@ -44,6 +44,10 @@ func pythonModels(steps []workspace.Step) string {
 	return strings.Join(names, ", ")
 }
 
+func pythonRoutineError(scripts string) error {
+	return fmt.Errorf("routines cannot use Python models (%s); use SQL for a result that can be rechecked on approval", scripts)
+}
+
 func (e Env) calculate(ctx context.Context, name string, use calculationUse) (modelReport, error) {
 	w := workspace.Workspace{Dir: e.Dir}
 	steps, err := w.Calculation(ctx, name)
@@ -62,7 +66,7 @@ func (e Env) calculate(ctx context.Context, name string, use calculationUse) (mo
 		case reportModel:
 			return modelReport{}, fmt.Errorf("model %s uses local Python (%s). Review the code first. If you trust it, run dipper model %s --allow-python", name, scripts, name)
 		default:
-			return modelReport{}, fmt.Errorf("routines cannot use Python models (%s); use SQL for a result that can be rechecked on approval", scripts)
+			return modelReport{}, pythonRoutineError(scripts)
 		}
 	}
 	for _, step := range steps {

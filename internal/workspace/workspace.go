@@ -60,6 +60,9 @@ func (w Workspace) Query(name string) (Query, []byte, error) {
 	}
 	defer func() { _ = root.Close() }()
 	data, err := root.ReadFile(q.File)
+	if failure, ok := errors.AsType[*fs.PathError](err); ok {
+		err = &fs.PathError{Op: failure.Op, Path: filepath.Join("queries", q.File), Err: failure.Err}
+	}
 	return q, data, err
 }
 
@@ -187,12 +190,20 @@ func (a Action) validate() error {
 		}
 		return nil
 	}
-	// Something new only has the fields being set, so nothing else can be used.
-	for _, field := range slices.Concat(a.Show, slices.Sorted(maps.Keys(a.Limits))) {
+	return a.ValidateLimits(a.Limits)
+}
+
+// ValidateLimits applies the same rules to limits on the routine and the
+// connection. Only an addition's full set of possible fields is known.
+func (a Action) ValidateLimits(rules limits.Limits) error {
+	if a.Add == "" {
+		return nil
+	}
+	for _, field := range slices.Concat(a.Show, slices.Sorted(maps.Keys(rules))) {
 		if field != a.Key() && !slices.Contains(a.Sets, field) {
 			return fmt.Errorf("%s isn't in sets, so something new won't have it", field)
 		}
-		if a.Limits[field].MaxChange != nil {
+		if rules[field].MaxChange != nil {
 			return fmt.Errorf("%s has a max_change, but something new has nothing to change from", field)
 		}
 	}
@@ -224,6 +235,9 @@ var validName = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
 func (w Workspace) RoutineNames() ([]string, error) {
 	return w.names("routines")
 }
+
+// QueryNames lists saved queries in filename order.
+func (w Workspace) QueryNames() ([]string, error) { return w.names("queries") }
 
 // ConnectionNames lists connection definitions in filename order.
 func (w Workspace) ConnectionNames() ([]string, error) { return w.names("connections") }
@@ -355,6 +369,13 @@ func (w Workspace) Connection(name string) (Connection, error) {
 	if err := spelledAsOnDisk(root, inside); err != nil {
 		return c, fmt.Errorf("%s: %w", path, err)
 	}
+	if folder, _, _ := strings.Cut(filepath.ToSlash(inside), "/"); folder == ".dipper" {
+		return c, fmt.Errorf("%s: the private .dipper folder cannot be a data source or destination", path)
+	}
+	info, err := os.Stat(c.Path)
+	if err != nil || !info.Mode().IsRegular() {
+		return c, fmt.Errorf("%s: the source must be a regular local file", path)
+	}
 	c.Target = c.Type + ":" + filepath.ToSlash(inside)
 	return c, nil
 }
@@ -409,15 +430,32 @@ func spelledAsOnDisk(folder, path string) error {
 	return nil
 }
 
-// Notes reads a notes file and returns the text under each heading.
-func (w Workspace) Notes(name string) (map[string]string, error) {
+// NotesPath checks a routine's optional notes file without reading it.
+func (w Workspace) NotesPath(name string) (string, error) {
 	if name == "" {
-		return nil, nil
+		return "", nil
 	}
 	if !filepath.IsLocal(name) {
-		return nil, fmt.Errorf("notes %q must be inside the notes folder", name)
+		return "", fmt.Errorf("notes %q must be inside the notes folder", name)
 	}
-	b, err := os.ReadFile(filepath.Join(w.Dir, "notes", name))
+	path := filepath.Join(w.Dir, "notes", name)
+	info, err := os.Stat(path)
+	if err != nil {
+		return "", err
+	}
+	if !info.Mode().IsRegular() {
+		return "", fmt.Errorf("%s: expected a notes file", path)
+	}
+	return path, nil
+}
+
+// Notes reads a notes file and returns the text under each heading.
+func (w Workspace) Notes(name string) (map[string]string, error) {
+	path, err := w.NotesPath(name)
+	if err != nil || path == "" {
+		return nil, err
+	}
+	b, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}

@@ -29,6 +29,20 @@ Things to try:
 
 To start over, move the example you tried out of `playground/` and run `just play` again. Keep any files you changed.
 
+## Check a workspace before running it
+
+In `playground/cafe`, run `../../bin/dipper validate`. You should see:
+
+```text
+Checked 9 definitions. No scripts ran. Data and access were not checked.
+```
+
+Try changing `model: days-left` to `model: missing` in `routines/check-shelf.yaml` and run it again. It names the routine and the missing `models/missing.yaml`. Undo the edit to fix it. In a fresh online shop you'll see which definitions still need `connections/shopify.yaml`. [Connect the simulated store](#connect-a-simulated-store) to supply it.
+
+Dipper checks the `.yaml` files under `connections/`, `queries/`, `syncs/`, `models/` and `routines/`, including ones you haven't run. It checks references, names, required settings, SQL against empty tables, saved queries against their local definitions and whether the requested periods make sense. A saved query with fixed dates can be run by hand with matching dates. A rolling period needs variables. For a published view, the model must name the declared list and use compatible fields. It checks file paths for local JSON connections and routine notes. A missing published database is fine at this stage.
+
+This is an offline check. Dipper doesn't run scripts, ask for access, read source rows, open saved versions or create history. It can't tell you whether a script works, whether a stored version is recent enough or whether an account actually grants access. Run the corresponding command to check those.
+
 ## Try approving an old suggestion
 
 In a fresh copy of `playground/cafe`, run `../../bin/dipper order-stock` and press Enter to leave the oat milk order waiting. In `stock.json`, change its `on_shelf` count from 10 to 100. Run `../../bin/dipper approve 1`. Dipper refuses the old order. Run `order-stock` again and the order is gone.

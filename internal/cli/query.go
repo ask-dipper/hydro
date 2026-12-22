@@ -115,12 +115,35 @@ func (e Env) readQuery(ctx context.Context, name, file string, request query.Req
 	return opened.read(ctx, request, days)
 }
 
+// validate checks the question without opening the source. Use dates only
+// as local dummy variables; the actual read uses the source's own calendar.
+func (q queryPlan) validate(ctx context.Context, request query.Request, days int) error {
+	if views, ok := q.setup.(connectors.Views); ok {
+		if days != 0 || request.From != "" || request.To != "" {
+			return errors.New("a published view does not accept dates")
+		}
+		if !slices.Contains(views.ViewsList(), q.view) {
+			return errors.New("choose a view allowed by this connection")
+		}
+		return nil
+	}
+	setup, ok := q.setup.(connectors.Setup)
+	if !ok {
+		return errors.New("this connection does not support queries")
+	}
+	request.Text = q.text
+	if days != 0 {
+		request = request.LastDays(time.Now().UTC(), days)
+	}
+	return setup.ValidateQuery(ctx, request)
+}
+
 func (e Env) openQuery(ctx context.Context, plan queryPlan, request query.Request, days int) (openedQuery, error) {
 	var empty openedQuery
 	settings, connection := plan.setup, plan.connection
 	if local, ok := settings.(connectors.Views); ok {
-		if days != 0 || request.From != "" || request.To != "" {
-			return empty, errors.New("a published view does not accept dates")
+		if err := plan.validate(ctx, request, days); err != nil {
+			return empty, err
 		}
 		source, err := local.OpenView(e.Dir, plan.view)
 		if err != nil {
@@ -132,19 +155,11 @@ func (e Env) openQuery(ctx context.Context, plan queryPlan, request query.Reques
 	if !ok {
 		return empty, errors.New("this connection does not support queries")
 	}
-	request.Text = plan.text
 	if !setup.Simulated() {
-		live, ok := setup.(connectors.Live)
-		if !ok {
+		if _, ok := setup.(connectors.Live); !ok {
 			return empty, errors.New("this connector does not support live access")
 		}
-		// Validate rolling queries with local dummy variables only. The actual
-		// dates come from the verified source, never this computer's time zone.
-		check := request
-		if days != 0 {
-			check = request.LastDays(time.Now().UTC(), days)
-		}
-		if err := live.ValidateLiveQuery(ctx, check); err != nil {
+		if err := plan.validate(ctx, request, days); err != nil {
 			return empty, err
 		}
 	}

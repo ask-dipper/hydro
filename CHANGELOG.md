@@ -18,6 +18,8 @@ Changes a user would notice. The format follows [Keep a Changelog](https://keepa
 
 ### Added
 
+- `dipper validate` checks workspace definitions and their references offline. JSON-file connections must point to regular files outside `.dipper`. An addition now refuses routine limits on impossible fields or on changes from a previous value.
+
 - The builder’s `commitments` report finds unconfirmed actions in site notes and links each to its original line. Missing owners and dates stay unknown.
 
 - `dipper model <name> --allow-python` runs a trusted local Python calculation on files or saved versions. Dipper flags Python in `models` and keeps it out of routine inputs and approval checks.

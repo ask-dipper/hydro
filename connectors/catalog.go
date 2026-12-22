@@ -16,7 +16,6 @@ import (
 // Live authorizes one read-only session. Never serialize the returned reader.
 type Live interface {
 	ConfigureLive(address string, resources []string)
-	ValidateLiveQuery(context.Context, query.Request) error
 	OpenLive(context.Context, string) (query.Source, error)
 }
 
@@ -34,12 +33,18 @@ type Settings interface {
 type Views interface {
 	Settings
 	ViewsList() []string
+	// ViewFields returns the declared field types without opening the file.
+	ViewFields(name string) map[string]string
 	OpenView(dir, name string) (query.Source, error)
 }
 
 // Setup describes one account. The CLI owns credential handling.
 type Setup interface {
 	Settings
+	// ValidateQuery checks a document locally without reading business data or using credentials.
+	ValidateQuery(context.Context, query.Request) error
+	// ValidateSavedQuery allows a caller to supply the dates when they run it.
+	ValidateSavedQuery(context.Context, string) error
 	Prompt() string
 	Configure(address string)
 	DemoToken() string

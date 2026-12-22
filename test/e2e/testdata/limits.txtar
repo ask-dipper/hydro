@@ -23,6 +23,7 @@ stdout 'there isn''t one with this name'
 stdout 'nothing would change'
 
 # A routine's own limits can be tighter, but never looser.
+cp routines/tidy.yaml plain.yaml
 cp tighter.yaml routines/tidy.yaml
 exec dipper tidy
 ! stdout 'Waiting for you'
@@ -36,6 +37,12 @@ stdout 'size would go up by 20.01%, and the limit is 20%'
 # Something new can't reuse a name, or leave anything out.
 cp adding.yaml connections/things.yaml
 cp adding-answer.json answer.json
+! exec dipper tidy
+stderr 'routine limits: count isn.t in sets'
+cp tighter.yaml routines/tidy.yaml
+! exec dipper tidy
+stderr 'routine limits: size has a max_change'
+cp plain.yaml routines/tidy.yaml
 exec dipper tidy
 stdout 'there is already one with this name'
 stdout 'state is missing'

@@ -56,9 +56,15 @@ func Prepare(w workspace.Workspace, r workspace.Routine) (Plan, error) {
 	if !ok {
 		return Plan{}, fmt.Errorf("connections/%s.yaml doesn't allow %q: list it under actions to allow it", name, actionName)
 	}
+	if err := action.ValidateLimits(r.Limits); err != nil {
+		return Plan{}, fmt.Errorf("routine limits: %w", err)
+	}
 	shared, err := w.SharedLimits(name, conn, action.Collection())
 	if err != nil {
 		return Plan{}, fmt.Errorf("cannot verify shared limits: %w", err)
+	}
+	if err := action.ValidateLimits(shared); err != nil {
+		return Plan{}, fmt.Errorf("shared limits: %w", err)
 	}
 	return Plan{
 		Connection: name,

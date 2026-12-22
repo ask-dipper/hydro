@@ -101,7 +101,7 @@ Use one valid JSON value per file or answer, with no repeated field names, inclu
 
 ### What you see
 
-Saving the routine file creates the command.
+Saving the routine file creates the command. Use [`dipper validate`](../../examples/README.md#check-a-workspace-before-running-it) to check definitions before running anything. Local JSON connections require regular files within the workspace, outside `.dipper`.
 
 ```
 $ dipper approve-invoices

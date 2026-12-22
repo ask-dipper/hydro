@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -57,6 +58,7 @@ type selection struct {
 	sales      func() ([]sale, error)
 	request    query.Request
 	usedPeriod atomic.Bool
+	manual     *manualPeriod // only for offline validation of an unbound saved query
 }
 
 // Variants reads current levels, independently of the sales period.
@@ -64,11 +66,58 @@ func (s *selection) Variants() ([]variant, error) { return s.variants() }
 
 // Sales only accepts the effective dates declared by the caller.
 func (s *selection) Sales(args struct{ From, To string }) ([]sale, error) {
+	if s.manual != nil {
+		s.usedPeriod.Store(true)
+		s.manual.note(args.From, args.To)
+		return nil, nil
+	}
 	if args.From == "" || args.From != s.request.From || args.To != s.request.To {
 		return nil, errors.New("sales must use the requested --from and --to dates")
 	}
 	s.usedPeriod.Store(true)
 	return s.sales()
+}
+
+// ValidateSavedQuery checks a document that a person can run with an
+// explicit period, including one that uses fixed dates. A real read always
+// requires the supplied dates to match exactly.
+func (c *Config) ValidateSavedQuery(ctx context.Context, text string) error {
+	// Discover a possible binding, then validate it through the same strict
+	// code as a normal read. This also rejects conflicting literals across
+	// selections and quoted strings that only look like variables.
+	d := selection{manual: &manualPeriod{from: "0000-01-01", to: "9999-12-31"}, variants: func() ([]variant, error) { return nil, nil }}
+	r := query.Request{Text: text}
+	if _, err := d.execute(ctx, r, c.salesEnabled()); err != nil {
+		return err
+	}
+	if d.usedPeriod.Load() {
+		r.From, r.To = d.manual.from, d.manual.to
+	}
+	return c.ValidateQuery(ctx, r)
+}
+
+// An unbound variable can take any date. Each literal constrains a bound.
+// Resolvers can run in parallel. Nothing here contacts a store.
+type manualPeriod struct {
+	mu       sync.Mutex
+	from, to string
+}
+
+func (m *manualPeriod) note(from, to string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if from != "$from" {
+		m.from = from
+	}
+	if to != "$to" {
+		m.to = to
+	}
+}
+
+// ValidateQuery uses empty local resolvers to catch missing variables,
+// writes and ambiguous operations before accessing a source.
+func (c *Config) ValidateQuery(ctx context.Context, r query.Request) error {
+	return validateDocument(ctx, r, c.salesEnabled())
 }
 
 func validateDocument(ctx context.Context, r query.Request, sales bool) error {
@@ -93,7 +142,9 @@ func (s *selection) execute(ctx context.Context, r query.Request, sales bool) (q
 		return query.Result{}, err
 	}
 	vars := map[string]any{}
-	if r.From != "" {
+	if s.manual != nil {
+		vars["from"], vars["to"] = "$from", "$to"
+	} else if r.From != "" {
 		vars["from"], vars["to"] = r.From, r.To
 	}
 	response := schema.Exec(ctx, r.Text, "", vars)

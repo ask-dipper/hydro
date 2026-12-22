@@ -47,6 +47,9 @@ var (
 	viewName      = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_]{0,62}$`)
 )
 
+// ViewFields exposes only the public declaration for offline model checks.
+func (c *Config) ViewFields(name string) map[string]string { return maps.Clone(c.Views[name].Fields) }
+
 // Validate requires a restrictive schema before opening anything.
 func (c *Config) Validate() error {
 	if c.Type != "sqlite" || !publishedFile.MatchString(c.File) {

@@ -24,6 +24,16 @@ type localSource struct {
 	read     func(ctx context.Context, request query.Request, days int) (query.Answer, error)
 }
 
+func (q queryPlan) canSync() error {
+	if q.view != "" {
+		return errors.New("published views are read in place; use dipper query instead")
+	}
+	if !q.setup.Simulated() {
+		return errors.New("local copies of live services are disabled; use dipper query instead")
+	}
+	return nil
+}
+
 // Recheck access even to stored data. Live services are deliberately excluded:
 // a local copy cannot enforce revocation by the service.
 func (e Env) localSource(ctx context.Context, reads, saved string) (localSource, error) {
@@ -33,11 +43,8 @@ func (e Env) localSource(ctx context.Context, reads, saved string) (localSource,
 		if err != nil {
 			return localSource{}, err
 		}
-		if plan.view != "" {
-			return localSource{}, errors.New("published views are read in place; use dipper query instead")
-		}
-		if !plan.setup.Simulated() {
-			return localSource{}, errors.New("local copies of live services are disabled; use dipper query instead")
+		if err := plan.canSync(); err != nil {
+			return localSource{}, err
 		}
 		opened, err := e.openQuery(ctx, plan, query.Request{}, 0)
 		if err != nil {
@@ -50,13 +57,6 @@ func (e Env) localSource(ctx context.Context, reads, saved string) (localSource,
 		return localSource{}, err
 	}
 	path := strings.TrimPrefix(c.Target, "json-file:")
-	if strings.HasPrefix(path, ".dipper/") {
-		return localSource{}, errors.New("the private .dipper folder cannot be a data source")
-	}
-	info, err := os.Stat(c.Path)
-	if err != nil || !info.Mode().IsRegular() {
-		return localSource{}, errors.New("the source must be a regular local file")
-	}
 	f, err := os.Open(c.Path)
 	if err != nil {
 		return localSource{}, fmt.Errorf("cannot read %s", reads)
@@ -162,12 +162,19 @@ func (e Env) refresh(ctx context.Context, w workspace.Workspace, name string, de
 	return nil
 }
 
+func checkDateField(reader any, def workspace.Sync) error {
+	source, ok := reader.(query.Dated)
+	if !ok || source.PeriodField(def.Collection) != def.DateField {
+		return errors.New("the source does not report dated history for that collection and date field")
+	}
+	return nil
+}
+
 func (s localSource) selection(ctx context.Context, def workspace.Sync, request query.Request) (query.Answer, error) {
 	days := int(def.LastDays)
 	if def.DateField != "" {
-		source, ok := s.reader.(query.Dated)
-		if !ok || source.PeriodField(def.Collection) != def.DateField {
-			return query.Answer{}, errors.New("the source does not report dated history for that collection and date field")
+		if err := checkDateField(s.reader, def); err != nil {
+			return query.Answer{}, err
 		}
 		if request.From != "" {
 			today, err := s.reader.Today()

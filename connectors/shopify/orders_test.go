@@ -57,11 +57,11 @@ func TestSalesPermissions(t *testing.T) {
 	request := query.Request{From: "2000-01-01", To: "2000-01-02", Text: text}
 	var c Config
 	c.ConfigureLive("demo.myshopify.com", nil)
-	if err := c.ValidateLiveQuery(t.Context(), request); err == nil {
+	if err := c.ValidateQuery(t.Context(), request); err == nil {
 		t.Fatal("unrequested access to sales")
 	}
 	c.ConfigureLive("demo.myshopify.com", []string{"inventory", "products", "orders"})
-	if err := c.ValidateLiveQuery(t.Context(), request); err != nil {
+	if err := c.ValidateQuery(t.Context(), request); err != nil {
 		t.Fatal(err)
 	}
 	reply := body

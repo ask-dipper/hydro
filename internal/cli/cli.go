@@ -17,6 +17,7 @@ import (
 const usage = `Usage: dipper <command>
 
 Commands:
+  validate                           Check workspace definitions offline
   connect <type> [--name <name>]     Set up read-only access (simulation)
                                      Add --live [--reads <list>] for a real account
   connections                        List connections offline
@@ -45,7 +46,7 @@ Commands:
 `
 
 // builtin commands always win, so routines can't use their names.
-var builtin = map[string]bool{"lesson": true, "lessons": true, "follow-up": true, "model": true, "models": true, "sync": true, "syncs": true, "data": true, "check": true, "history": true, "query": true, "connect": true, "connections": true, "approvals": true, "approve": true, "reject": true, "help": true, "version": true}
+var builtin = map[string]bool{"validate": true, "lesson": true, "lessons": true, "follow-up": true, "model": true, "models": true, "sync": true, "syncs": true, "data": true, "check": true, "history": true, "query": true, "connect": true, "connections": true, "approvals": true, "approve": true, "reject": true, "help": true, "version": true}
 
 // Env is what a command runs with.
 type Env struct {
@@ -136,6 +137,8 @@ func (e Env) Run(args []string) int {
 	case "version", "--version":
 		e.printf("dipper %s\n", e.Version)
 		return 0
+	case "validate":
+		return e.result(e.validate(ctx))
 	case "connections":
 		return e.result(e.connections())
 	case "models":

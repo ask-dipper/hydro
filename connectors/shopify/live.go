@@ -189,13 +189,6 @@ type liveStore struct {
 	sales, allOrders bool
 }
 
-// ValidateLiveQuery rejects invalid requests before prompting for access.
-// Execute with empty local resolvers to catch missing variables and ambiguous
-// operations as well as errors in the document.
-func (c *Config) ValidateLiveQuery(ctx context.Context, r query.Request) error {
-	return validateDocument(ctx, r, c.salesEnabled())
-}
-
 func (s *liveStore) Today() (time.Time, error) {
 	loc, err := time.LoadLocation(s.Shop.IanaTimezone)
 	if err != nil || s.Shop.IanaTimezone == "" || s.Shop.IanaTimezone == "Local" {
