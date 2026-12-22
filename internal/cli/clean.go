@@ -1,24 +1,35 @@
 package cli
 
 import (
+	"strconv"
 	"strings"
-	"unicode"
+
+	"github.com/ask-dipper/dipper/internal/item"
 )
 
 // clean makes outside text safe to show on one line. Scripts and platforms
 // could otherwise use invisible characters to rewrite what's on the screen, so
 // that someone approves a different change from the one they see.
 func clean(s string) string {
-	return strings.Map(func(r rune) rune {
+	if strings.IndexFunc(s, item.Invisible) < 0 {
+		return s
+	}
+	var b strings.Builder
+	b.WriteByte('"')
+	for _, r := range s {
 		switch {
-		case unicode.IsSpace(r):
-			return ' '
-		case unicode.IsPrint(r):
-			return r
+		case item.Invisible(r):
+			quoted := strconv.QuoteToASCII(string(r))
+			b.WriteString(quoted[1 : len(quoted)-1])
+		case r == '"' || r == '\\':
+			b.WriteByte('\\')
+			b.WriteRune(r)
 		default:
-			return unicode.ReplacementChar
+			b.WriteRune(r)
 		}
-	}, s)
+	}
+	b.WriteByte('"')
+	return b.String()
 }
 
 // cleanLines is clean for messages that may span several lines.

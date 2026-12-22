@@ -17,7 +17,7 @@ func TestInterruptedChangeBlocksOthers(t *testing.T) {
 		return s
 	}
 	suggest := func(s *Store, connection string, to string) int64 {
-		saved, err := s.Suggest(ctx, "tidy-up", []Proposal{{Connection: connection, Target: "json-file:data.json#things", Name: "One", Set: to}})
+		saved, err := s.Suggest(ctx, "tidy-up", []Proposal{{Connection: connection, Target: "json-file:data.json#things", Key: "id", Name: "One", Set: to}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -37,6 +37,21 @@ func TestInterruptedChangeBlocksOthers(t *testing.T) {
 	defer func() { _ = s.Close() }()
 	if err := s.Start(ctx, first, "me"); err == nil {
 		t.Error("the interrupted change was started again")
+	}
+	for _, p := range []Proposal{
+		{Key: "other", Name: "Two"}, {Key: "id", Name: "O\u034fne"},
+	} {
+		p.Target = "json-file:data.json#things"
+		saved, err := s.Suggest(ctx, "again", []Proposal{p})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.Start(ctx, saved[0].ID, "me"); err == nil {
+			t.Fatal("interrupted change bypassed")
+		}
+		if err := s.Reject(ctx, saved[0].ID, "me", ""); err != nil {
+			t.Fatal(err)
+		}
 	}
 	// A second connection to the same items is no way around it.
 	second := suggest(s, "other", "120")

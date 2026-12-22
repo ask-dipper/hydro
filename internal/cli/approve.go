@@ -51,7 +51,7 @@ func (e Env) suggest(ctx context.Context, name string, r workspace.Routine) (err
 			}
 		}
 		allowed = append(allowed, state.Proposal{
-			Connection: plan.Connection, Action: plan.ActionName, Target: plan.Target, Name: p.Name,
+			Connection: plan.Connection, Action: plan.ActionName, Target: plan.Target, Key: plan.Action.Key(), Name: p.Name,
 			Before: string(before), Set: string(set), Summary: summary(plan.Action, p),
 			Reason: p.Reason, Expected: p.Expected, Note: p.Note,
 		})
@@ -188,7 +188,7 @@ func (e Env) attempt(ctx context.Context, store *state.Store, p state.Proposal) 
 	if err != nil {
 		return err
 	}
-	if plan.Target != p.Target || (plan.Action.Add != "") != (p.Before == "") {
+	if plan.Action.Key() != p.Key || plan.Target != p.Target || (plan.Action.Add != "") != (p.Before == "") {
 		return fmt.Errorf("connections/%s.yaml now points somewhere else. %s", p.Connection, stale)
 	}
 	var set, before item.Item

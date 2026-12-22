@@ -60,7 +60,7 @@ func Prepare(w workspace.Workspace, r workspace.Routine) (Plan, error) {
 		ActionName: actionName,
 		Action:     action,
 		Limits:     limits.Stricter(action.Limits, r.Limits),
-		Items:      jsonfile.Collection{Path: conn.Path, Name: action.Collection(), Key: action.Key()},
+		Items:      jsonfile.Collection{Path: conn.Path, Name: action.Collection(), Key: action.Key(), Adding: action.Add != ""},
 		Target:     conn.Target + "#" + action.Collection(),
 	}, nil
 }
@@ -87,6 +87,9 @@ func (p Plan) Check(name string, now, set item.Item) []string {
 		if now == nil {
 			return []string{"there isn't one with this name"}
 		}
+		if original, _ := item.Text(now[p.Action.Key()]); original != name {
+			return []string{"use the exact spelling of the existing identifier"}
+		}
 		same := true
 		for field, value := range set {
 			was, will := item.Kind(now[field]), item.Kind(value)
@@ -112,7 +115,7 @@ func (p Plan) Relevant(now item.Item) item.Item {
 	if now == nil {
 		return nil
 	}
-	picked := item.Item{}
+	picked := item.Item{p.Action.Key(): now[p.Action.Key()]}
 	for _, field := range slices.Concat(p.Action.Sets, p.Action.Show, slices.Collect(maps.Keys(p.Limits))) {
 		if value, ok := now[field]; ok {
 			picked[field] = value
@@ -160,8 +163,9 @@ func Propose(ctx context.Context, w workspace.Workspace, r workspace.Routine, st
 	for i := range proposals {
 		p := &proposals[i]
 		p.Note = notes[p.Name]
-		p.Before = plan.Relevant(items[p.Name])
-		p.Blocked = plan.Check(p.Name, items[p.Name], p.Set)
+		now := items[item.Identity(p.Name)]
+		p.Before = plan.Relevant(now)
+		p.Blocked = plan.Check(p.Name, now, p.Set)
 	}
 	return plan, proposals, nil
 }
@@ -185,9 +189,9 @@ func parse(out []byte) ([]Proposal, error) {
 	seen := map[string]bool{}
 	for _, p := range *answer.Proposals {
 		switch {
-		case p.Name == "" || p.Name != strings.TrimSpace(p.Name):
+		case item.Identity(p.Name) == "" || p.Name != strings.TrimSpace(p.Name):
 			return nil, fmt.Errorf("every proposal needs a name, without spaces around it (found %q)", p.Name)
-		case seen[p.Name]:
+		case seen[item.Identity(p.Name)]:
 			return nil, fmt.Errorf("%s has more than one proposal", p.Name)
 		case len(p.Set) == 0:
 			return nil, fmt.Errorf(`%s: "set" is missing`, p.Name)
@@ -199,7 +203,7 @@ func parse(out []byte) ([]Proposal, error) {
 				return nil, fmt.Errorf("%s: %q must be text, true, false, null or a plain number", p.Name, field)
 			}
 		}
-		seen[p.Name] = true
+		seen[item.Identity(p.Name)] = true
 	}
 	return *answer.Proposals, nil
 }

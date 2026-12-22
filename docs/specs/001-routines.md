@@ -60,7 +60,9 @@ actions:
 
 An action that adds must set every field in `sets`, apart from any listed in `optional`. An update can fill in or clear a field, but can't turn a number into text or the like.
 
-**Names.** Something has to tell items apart. That's the `name` field, unless `named_by` picks another, such as `id`. Adding a name that already exists is blocked, so a good name, such as "Oat Milk, count of 2026-12-21", stops the same thing being ordered twice.
+**Names.** Something has to tell items apart. That's the `name` field, unless `named_by` picks another, such as `id`. Use the same identifying field across actions and connections for a list. New items require text identifiers. Dipper can update existing numeric IDs. It ignores differences in whitespace, invisible characters and equivalent Unicode spellings when checking for duplicates and forbidden values. Use plain decimal numbers in `never`, and quote codes.
+
+Adding a name that already exists is blocked, so a good name, such as "Oat Milk, count of 2026-12-21", stops the same thing being ordered twice.
 
 **Limits** check what the result would be, including fields the action doesn't change:
 

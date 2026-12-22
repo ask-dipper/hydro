@@ -24,4 +24,4 @@ Things to try:
 - Leave a change waiting, edit the item in the `.json` file, then try to approve it.
 - Make up a fourth business, using only files.
 
-To start over, delete the `playground` folder.
+To start over, move the example you tried out of `playground/` and run `just play` again. Keep any files you changed.

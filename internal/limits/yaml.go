@@ -105,13 +105,21 @@ type Pattern struct {
 	re   *regexp.Regexp
 }
 
+var (
+	numericForm = regexp.MustCompile(`^[+-]?(?:[0-9_.]+(?:[eE][+-]?[0-9_]+)?|0[xXbBoO][0-9A-Fa-f_]+)$`)
+	digits      = regexp.MustCompile(`^[0-9]+$`)
+)
+
 // UnmarshalYAML reads a pattern such as "Brand *".
 func (p *Pattern) UnmarshalYAML(node ast.Node) error {
-	text, _, err := written(node)
+	text, quoted, err := written(node)
 	if err != nil {
 		return err
 	}
-	text = strings.TrimSpace(text)
+	if _, plain := item.ParseNumber(text); !quoted && !plain && !digits.MatchString(text) && numericForm.MatchString(text) {
+		return fmt.Errorf("%q: use a plain number or quote the code", text)
+	}
+	text = item.Identity(text)
 	if text == "" {
 		return fmt.Errorf("a \"never\" item can't be empty")
 	}
@@ -126,7 +134,7 @@ func (p *Pattern) UnmarshalYAML(node ast.Node) error {
 // matches is generous, because a miss would let something through: 13.0 and
 // "13" both match 13.
 func (p Pattern) matches(text string) bool {
-	text = strings.TrimSpace(text)
+	text = item.Identity(text)
 	if p.re.MatchString(text) {
 		return true
 	}

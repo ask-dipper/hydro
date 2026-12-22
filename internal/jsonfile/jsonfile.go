@@ -18,12 +18,15 @@ import (
 
 // Collection is a named list of items in a file. Key is the field that tells
 // them apart.
-type Collection struct{ Path, Name, Key string }
+type Collection struct {
+	Path, Name, Key string
+	Adding          bool
+}
 
 // Get returns one item, or nil if there isn't one with that name.
 func (c Collection) Get(name string) (item.Item, error) {
 	items, err := c.Items()
-	return items[name], err
+	return items[item.Identity(name)], err
 }
 
 // Items returns every item by name.
@@ -37,8 +40,20 @@ func (c Collection) Items() (map[string]item.Item, error) {
 		return nil, err
 	}
 	items := map[string]item.Item{}
+	numeric := map[string]bool{}
 	for _, i := range list {
+		if _, text := i[c.Key].(string); c.Adding && !text {
+			return nil, fmt.Errorf("can't add to %q: %s must be text for new items", c.Name, c.Key)
+		}
+		if number, ok := i[c.Key].(json.Number); ok {
+			value, plain := item.Number(number)
+			if !plain || numeric[value.RatString()] {
+				return nil, fmt.Errorf("%s needs a distinct plain number for %s", c.Name, c.Key)
+			}
+			numeric[value.RatString()] = true
+		}
 		name, _ := item.Text(i[c.Key])
+		name = item.Identity(name)
 		if name == "" || items[name] != nil {
 			return nil, fmt.Errorf("%s: everything in %q needs a different %s (found %q). If another field tells them apart, set named_by", c.Path, c.Name, c.Key, name)
 		}

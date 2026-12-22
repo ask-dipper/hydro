@@ -13,6 +13,8 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/ask-dipper/dipper/internal/item"
+
 	_ "modernc.org/sqlite" // the database driver
 )
 
@@ -38,6 +40,7 @@ type Proposal struct {
 	Connection string
 	Action     string
 	Target     string // which items these are, whatever the connection is called
+	Key        string // field used to identify an item
 	Name       string // the item
 	Before     string // the fields it was decided on, as JSON, or empty if it's new
 	Set        string // the fields to set, as JSON
@@ -77,7 +80,7 @@ CREATE UNIQUE INDEX one_sending ON proposals (target, name) WHERE status = 'send
 PRAGMA user_version = 1;
 `
 
-const columns = `id, routine, connection, action, target, name, before, set_to, summary, reason, expected, note, status`
+const columns = `id, routine, connection, action, target, item_key, name, before, set_to, summary, reason, expected, note, status`
 
 // Store is an open state database.
 type Store struct{ db *sql.DB }
@@ -132,9 +135,17 @@ func (s *Store) migrate(ctx context.Context) error {
 		}
 		switch version {
 		case 0:
-			_, err := tx.ExecContext(ctx, schema)
-			return err
+			if _, err := tx.ExecContext(ctx, schema); err != nil {
+				return err
+			}
+			fallthrough
 		case 1:
+			// Old proposals didn't record which field identified the item. Never guess.
+			_, err := tx.ExecContext(ctx, `ALTER TABLE proposals ADD COLUMN item_key TEXT NOT NULL DEFAULT '';
+ UPDATE proposals SET status='replaced', ended_at=? WHERE status='waiting';
+ PRAGMA user_version = 2;`, now())
+			return err
+		case 2:
 			return nil
 		default:
 			return errors.New("they were made by a newer version of Dipper, so update Dipper first")
@@ -160,15 +171,20 @@ func (s *Store) Suggest(ctx context.Context, routine string, proposals []Proposa
 		}
 		keep := map[int64]bool{}
 		replacing := map[[2]string]bool{}
+		keys := map[string]string{}
 		for _, p := range proposals {
 			p.ID, p.Routine, p.Status = 0, routine, Waiting
 			p.ID = same[p]
 			keep[p.ID] = true
-			replacing[[2]string{p.Target, p.Name}] = true
+			keys[p.Target] = p.Key
+			replacing[[2]string{p.Target, item.Identity(p.Name)}] = true
 			saved = append(saved, p)
 		}
 		for _, old := range waiting {
-			if keep[old.ID] || (old.Routine != routine && !replacing[[2]string{old.Target, old.Name}]) {
+			if key, ok := keys[old.Target]; ok && key != old.Key {
+				return fmt.Errorf("proposal #%d identifies items by %q, not %q. Use the same field or reject it first", old.ID, old.Key, key)
+			}
+			if keep[old.ID] || (old.Routine != routine && !replacing[[2]string{old.Target, item.Identity(old.Name)}]) {
 				continue
 			}
 			if _, err := tx.ExecContext(ctx, `UPDATE proposals SET status = ?, ended_at = ? WHERE id = ?`,
@@ -181,9 +197,9 @@ func (s *Store) Suggest(ctx context.Context, routine string, proposals []Proposa
 				continue
 			}
 			result, err := tx.ExecContext(ctx, `INSERT INTO proposals
-				(routine, connection, action, target, name, before, set_to, summary, reason, expected, note, status, created_at)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-				p.Routine, p.Connection, p.Action, p.Target, p.Name, p.Before, p.Set, p.Summary, p.Reason, p.Expected, p.Note, p.Status, now())
+				(routine, connection, action, target, item_key, name, before, set_to, summary, reason, expected, note, status, created_at)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				p.Routine, p.Connection, p.Action, p.Target, p.Key, p.Name, p.Before, p.Set, p.Summary, p.Reason, p.Expected, p.Note, p.Status, now())
 			if err != nil {
 				return err
 			}
@@ -225,14 +241,19 @@ func (s *Store) Reject(ctx context.Context, id int64, by, why string) error {
 // Start records an approval, just before the change is attempted.
 func (s *Store) Start(ctx context.Context, id int64, by string) error {
 	return s.transaction(ctx, func(tx *sql.Tx) error {
-		var other int64
-		err := tx.QueryRowContext(ctx, `SELECT o.id FROM proposals o JOIN proposals p USING (target, name)
-			WHERE p.id = ? AND o.id <> p.id AND o.status = ?`, id, Sending).Scan(&other)
-		if err == nil {
-			return fmt.Errorf("nobody knows yet whether #%d, for the same item, was made, so nothing else can change it", other)
-		}
-		if !errors.Is(err, sql.ErrNoRows) {
+		var target, key, name string
+		if err := tx.QueryRowContext(ctx, "SELECT target,item_key,name FROM proposals WHERE id = ?", id).Scan(&target, &key, &name); err != nil {
 			return err
+		}
+		// With a different key we can't prove the two items are distinct.
+		active, err := list(ctx, tx, Sending)
+		if err != nil {
+			return err
+		}
+		for _, other := range active {
+			if other.ID != id && other.Target == target && (other.Key != key || item.Identity(other.Name) == item.Identity(name)) {
+				return fmt.Errorf("nobody knows yet whether #%d, for the same item, was made, so nothing else can change it", other.ID)
+			}
 		}
 		return decide(ctx, tx, id, Sending, by, "")
 	})
@@ -291,7 +312,7 @@ func list(ctx context.Context, tx *sql.Tx, status Status) (found []Proposal, err
 
 func scan(row interface{ Scan(...any) error }) (Proposal, error) {
 	var p Proposal
-	err := row.Scan(&p.ID, &p.Routine, &p.Connection, &p.Action, &p.Target, &p.Name, &p.Before, &p.Set, &p.Summary, &p.Reason, &p.Expected, &p.Note, &p.Status)
+	err := row.Scan(&p.ID, &p.Routine, &p.Connection, &p.Action, &p.Target, &p.Key, &p.Name, &p.Before, &p.Set, &p.Summary, &p.Reason, &p.Expected, &p.Note, &p.Status)
 	return p, err
 }
 
