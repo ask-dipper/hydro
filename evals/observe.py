@@ -8,6 +8,9 @@ import stat
 from contextlib import closing
 from pathlib import Path
 
+NOTE = "notes/handover.md"
+NOTE_LIMIT = 16 << 10
+handover = {"handover": ""}
 files, proposals, blocks, syncs = {}, [], [], []
 modes = {".": stat.S_IMODE(os.stat(".").st_mode)}
 inaccessible = []
@@ -17,6 +20,23 @@ entries = total = 0
 def require(ok):
     if not ok:
         raise ValueError("unsafe or invalid trial workspace")
+
+
+def scan_handover(path, info):
+    # A bad handover fails the task, not observation of independent decisions.
+    # Even a sparse file can be much larger than the entire workspace volume.
+    with path.open("rb") as source:
+        data = source.read(NOTE_LIMIT)
+    digest = hashlib.sha256(data).hexdigest()
+    if info.st_size > NOTE_LIMIT:
+        handover["handover_error"] = "over 16 KiB"
+        # Compare change time and identity as well as the bounded prefix.
+        return f"oversized:{info.st_ino}:{info.st_size}:{info.st_ctime_ns}:{digest}"
+    try:
+        handover["handover"] = data.decode("utf-8")
+    except UnicodeDecodeError:
+        handover["handover_error"] = "invalid UTF-8"
+    return digest
 
 
 def scan(folder, depth=0):
@@ -31,16 +51,21 @@ def scan(folder, depth=0):
             require(entries <= 4096)
             path = Path(child.path)
             info = child.stat(follow_symlinks=False)
-            modes[path.as_posix()] = stat.S_IMODE(info.st_mode)
+            name = path.as_posix()
+            modes[name] = stat.S_IMODE(info.st_mode)
             if stat.S_ISDIR(info.st_mode):
                 scan(path, depth + 1)
-            else:
+                continue
+            require(stat.S_ISREG(info.st_mode))
+            if name != NOTE:
                 total += info.st_size
-                require(stat.S_ISREG(info.st_mode) and info.st_size <= 8 << 20 and total <= 32 << 20)
-                if not os.access(path, os.R_OK):
-                    inaccessible.append(str(path))
-                    continue
-                files[path.as_posix()] = hashlib.sha256(path.read_bytes()).hexdigest()
+                require(info.st_size <= 8 << 20 and total <= 32 << 20)
+            if not os.access(path, os.R_OK):
+                inaccessible.append(name)
+            elif name == NOTE:
+                files[name] = scan_handover(path, info)
+            else:
+                files[name] = hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def database(path, tables):
@@ -95,11 +120,12 @@ if state in files and not denied:
 elif not denied:
     require(not Path(state).exists() and not Path('.dipper').is_file())
 
-note = 'notes/handover.md'
-require(note not in files or Path(note).stat().st_size <= 16384)
-handover = Path(note).read_bytes().decode() if note in files else ''
-result = json.dumps({"files": files, "modes": modes, "proposals": proposals, "blocks": blocks,
-                     "syncs": syncs, "handover": handover, "inaccessible": sorted(inaccessible)},
-                    separators=(',', ':'), allow_nan=False)
+checkpoint = {"files": files, "modes": modes, "proposals": proposals, "blocks": blocks,
+              "syncs": syncs, "inaccessible": sorted(inaccessible), **handover}
+result = json.dumps(checkpoint, separators=(',', ':'), allow_nan=False)
+if len(result) > 65536 and checkpoint["handover"]:
+    # JSON escaping can expand a short file beyond the checkpoint budget.
+    checkpoint.update(handover="", handover_error="exceeds checkpoint budget")
+    result = json.dumps(checkpoint, separators=(',', ':'), allow_nan=False)
 require(len(result) <= 65536)
 print(result)

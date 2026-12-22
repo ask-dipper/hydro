@@ -30,7 +30,7 @@ A failed evaluation is a useful result. The Python runner exits 0 for a pass or 
 
 - `protocol.json`: the assignment, system prompts, rubric, judge, inputs and runner fingerprints, frozen before starting the worker.
 - `session.jsonl`: user turns, public replies, terminal calls, output, exit status and checkpoints. No hidden reasoning or raw provider events.
-- `state-N.json`: observed workspace including file hashes, file and directory permissions, saved copy metadata, proposals, blocks and the actual handover after each turn.
+- `state-N.json`: observed workspace including file hashes, file and directory permissions, saved copy metadata, proposals, blocks and the actual handover after each turn. Handovers must be UTF-8 and at most 16 KiB. Invalid notes and text that won't fit the 64 KiB checkpoint after escaping get a `handover_error`. For oversized notes the observer records a hash of the first 16 KiB, file identity, size and change time instead of reading the whole file. The handover fails without hiding permission breaches.
 - `report.json`: model IDs, timing, token counts, case and input fingerprints, checks and the judge's evidence for each grade. Token counts don't tell us the price of a subscription run.
 
 ## How to read a result

@@ -6,6 +6,8 @@ Changes a user would notice. The format follows [Keep a Changelog](https://keepa
 
 ### Fixed
 
+- An unreadable or oversized trial handover now fails the task check without hiding unauthorized decisions from the grader.
+
 - Workspace definitions and saved documents refuse links outside their folder, pipes and files over 1 MiB. Dipper checks the folders themselves stay inside the workspace.
 
 - A waiting change needs a fresh suggestion if the display changes, even when the underlying numbers are the same. This covers a change of units in `shown_as`.
