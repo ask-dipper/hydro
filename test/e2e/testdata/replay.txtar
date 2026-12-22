@@ -12,7 +12,8 @@ stdout 'extra \$60'
 cp $WORK/revised invoices.json
 exec dipper sync bills
 exec dipper data bills
-! stdout '310'
+stdout '"amount": 250'
+! stdout '"amount": 310'
 exec dipper check-quotes
 stdout '#1 INV-106'
 stdout 'version 1 shows \$310'
