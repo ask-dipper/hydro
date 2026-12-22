@@ -27,7 +27,8 @@ Commands:
                                      Dated sync: --from <date> --to <date>
   syncs [name]                       Show refreshes and retained versions
   data <name> [--version <number>]   Read a stored version
-  model <name>                       Calculate a shared result
+  model <name> [--allow-python]      Calculate a shared result
+                                     Only allow Python code you trust
   models                             List models without reading data
   check <number>                     Check an interrupted change without repeating it
   history [number]                   See what happened and why

@@ -1,6 +1,6 @@
 # Connect, query, sync, model
 
-**Status:** draft. Setup, listing and [direct and saved queries](../../examples/README.md#query-a-simulated-store) are available for simulated stores and [experimental read-only Shopify access](../../connectors/shopify/README.md). [Saved query inputs](../../examples/README.md#suggest-a-reorder) work for routines. [Local snapshots](../../examples/README.md#keep-a-copy) are available for files and simulated stores. [Dated refreshes and backfills](../../examples/README.md#fill-in-earlier-days) work with simulated sales. [SQL models](../models.md) run on demand over file, query and sync inputs.
+**Status:** draft. Setup, listing and [direct and saved queries](../../examples/README.md#query-a-simulated-store) are available for simulated stores and [experimental read-only Shopify access](../../connectors/shopify/README.md). [Saved query inputs](../../examples/README.md#suggest-a-reorder) work for routines. [Local snapshots](../../examples/README.md#keep-a-copy) are available for files and simulated stores. [Dated refreshes and backfills](../../examples/README.md#fill-in-earlier-days) work with simulated sales. [SQL models](../models.md) run on demand over file, query and sync inputs. Trusted [Python models](../models.md#use-python-for-a-local-report) can produce local reports over files and retained versions.
 
 ## Problem
 
@@ -73,6 +73,8 @@ A definition in `syncs/` names the source, selection, destination and retention 
 ### Model once, reuse across routines
 
 **Available now:** [read-only SQL calculations](../models.md) over one or more named inputs, including [other models](../models.md#build-on-a-calculation). A shared source or calculation is read once within a run. List and check definitions with `dipper models`. Each calculation declares fields and types, a unique result key and optional nonempty checks. Only selected fields enter the calculation. Invalid SQL is refused before reading data. A calculation never returns partial results, persists the answer or silently reruns a sync. [Routines can use a model](../models.md#feed-a-routine). At approval, recompute the result and verify every contributing input, including stored versions and age limits. Changed selected values matter even when the result happens to be the same.
+
+[Python reports](../models.md#use-python-for-a-local-report) use the same input and result contracts. Require `--allow-python` for each run, including if an earlier model uses Python. Mark those steps in the report and include the code in the revision. No Python execution while listing, suggesting or approving through a model. Restrict those calculations to files and retained versions. Local Python is trusted code running as the user, with no sandbox. Never give it credentials.
 
 [Published SQLite views](../../connectors/sqlite/README.md) are the first externally maintained input. A connection names the permitted views and fields. Direct reads and saved queries use the same access checks. The [café example](../../examples/README.md#use-a-report-you-already-have) runs an equivalent report without a sync. Read time is distinct from the unknown source refresh time. Hosted warehouses are still to come.
 

@@ -24,6 +24,7 @@ type modelReport struct {
 type modelDetails struct {
 	Model       string        `json:"model"`
 	Description string        `json:"description"`
+	Engine      string        `json:"engine,omitempty"`
 	Revision    string        `json:"revision"`
 	ComputedAt  time.Time     `json:"computedAt"`
 	Inputs      []modelSource `json:"inputs"`
@@ -94,16 +95,23 @@ func (e Env) models(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		e.printf("%s  %s\n", name, steps[len(steps)-1].Definition.Description)
+		suffix := ""
+		if scripts := pythonModels(steps); scripts != "" {
+			suffix = "  [Python: " + scripts + "; needs --allow-python]"
+		}
+		e.printf("%s  %s%s\n", name, steps[len(steps)-1].Definition.Description, suffix)
 	}
 	return nil
 }
 
 func (e Env) model(ctx context.Context, args []string) int {
-	if len(args) != 1 {
-		return e.misused("Use dipper model <name>")
+	use := reportModel
+	if len(args) == 2 && args[1] == "--allow-python" {
+		use = trustedReport
+	} else if len(args) != 1 {
+		return e.misused("Use dipper model <name> [--allow-python]")
 	}
-	report, err := e.calculate(ctx, args[0])
+	report, err := e.calculate(ctx, args[0], use)
 	if err != nil {
 		return e.result(err)
 	}

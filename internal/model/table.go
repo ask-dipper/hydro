@@ -17,22 +17,11 @@ func (p Program) populate(ctx context.Context, conn *sql.Conn, names []string, c
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	cells, remaining := 0, maxBytes
+	remaining := maxBytes
 	for _, name := range names {
 		table := p.Inputs[name]
-		if err := table.Validate(); err != nil {
-			return fmt.Errorf("input %s: %w", name, err)
-		}
 		if check {
 			table.Rows = nil
-		} else {
-			cells += len(table.Rows) * len(table.Fields)
-			if len(table.Rows) > maxRows || cells > maxCells {
-				return errors.New("too much data for a local model; reduce the input rows or fields")
-			}
-			if err := table.check(table.Rows); err != nil {
-				return fmt.Errorf("input %s: %w", name, err)
-			}
 		}
 		if err := table.load(ctx, tx, name, &remaining); err != nil {
 			return fmt.Errorf("input %s: %w", name, err)
@@ -69,9 +58,8 @@ func (t Table) load(ctx context.Context, tx *sql.Tx, name string, remaining *int
 	args := make([]any, len(columns))
 	for n, row := range t.Rows {
 		for i, col := range columns {
-			v, exists := row[col]
-			value, ok := inputValue(v, t.Fields[col])
-			if !exists || !ok {
+			value, ok := t.value(row, col)
+			if !ok {
 				return fmt.Errorf("row %d needs %s (%s)", n+1, col, t.Fields[col])
 			}
 			if text, ok := value.(string); ok {

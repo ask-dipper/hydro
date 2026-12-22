@@ -14,6 +14,8 @@ Changes a user would notice. The format follows [Keep a Changelog](https://keepa
 
 ### Added
 
+- `dipper model <name> --allow-python` runs a trusted local Python calculation on files or saved versions. Dipper flags Python in `models` and keeps it out of routine inputs and approval checks.
+
 - `dipper lesson 1` suggests a reminder from the latest follow-up. Accept it in your own words or as shown, list active advice with `lessons`, and retire it when it stops being useful.
 
 - `dipper follow-up` lists completed changes awaiting a report. Record what you observed with `follow-up 1 --actual "..."` and compare it with the original expectation in history.

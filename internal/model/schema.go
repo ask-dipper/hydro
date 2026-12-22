@@ -24,7 +24,7 @@ type Schema struct {
 	RequireRows bool              `yaml:"require_rows"`
 }
 
-// Table contains a complete input. Only declared columns are loaded into SQL.
+// Table contains a complete input. Only declared columns enter a calculation.
 type Table struct {
 	Schema
 	Rows []item.Item
@@ -111,6 +111,14 @@ func (t Table) Fingerprint() (string, error) {
 		}
 	}
 	return fmt.Sprintf("%x", h.Sum(nil)), nil
+}
+
+func (s Schema) value(row item.Item, col string) (any, bool) {
+	v, exists := row[col]
+	if !exists {
+		return nil, false
+	}
+	return inputValue(v, s.Fields[col])
 }
 
 // Convert only exact representations. Don't let SQLite's column affinity

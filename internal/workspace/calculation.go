@@ -31,14 +31,18 @@ func (w Workspace) Calculation(ctx context.Context, name string) ([]Step, error)
 	if err := b.visit(ctx, name, nil); err != nil {
 		return nil, err
 	}
+	if b.python && b.query {
+		return nil, errors.New("calculations using Python can only use files and stored versions, including in other models")
+	}
 	return b.steps, nil
 }
 
 type builder struct {
-	workspace Workspace
-	ready     map[string]Step
-	steps     []Step
-	inputs    int
+	workspace     Workspace
+	ready         map[string]Step
+	steps         []Step
+	inputs        int
+	python, query bool
 }
 
 func (b *builder) visit(ctx context.Context, name string, path []string) error {
@@ -65,9 +69,11 @@ func (b *builder) visit(ctx context.Context, name string, path []string) error {
 	if b.inputs > 64 {
 		return errors.New("a model can reference at most 64 inputs including nested ones")
 	}
-	description := []any{step.Definition, step.Program.SQL}
+	b.python = b.python || step.Program.Python
+	description := []any{step.Definition, step.Program.Code}
 	for _, table := range slices.Sorted(maps.Keys(step.Definition.Inputs)) {
 		spec := step.Definition.Inputs[table]
+		b.query = b.query || spec.Query != ""
 		if spec.Model == "" {
 			continue
 		}
@@ -101,7 +107,7 @@ func (b *builder) visit(ctx context.Context, name string, path []string) error {
 // Verify checks that no definition was edited while the calculation ran.
 func (s Step) Verify(w Workspace) error {
 	latest, check, err := w.Model(s.Name)
-	if err != nil || !reflect.DeepEqual(s.Definition, latest) || s.Program.SQL != check.SQL {
+	if err != nil || !reflect.DeepEqual(s.Definition, latest) || s.Program.Code != check.Code {
 		return fmt.Errorf("model %s changed during the calculation; run again", s.Name)
 	}
 	return nil

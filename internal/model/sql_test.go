@@ -26,7 +26,7 @@ func TestReadOnlySQL(t *testing.T) {
 		"SELECT /*;*/ [id], `n` FROM t WHERE id<>'a'';b'; -- end;\n/* ; */",
 		`SELECT "ID" AS id, n FROM T; -- note`,
 	} {
-		p.SQL = statement
+		p.Code = statement
 		if err := p.Check(ctx); err != nil {
 			t.Errorf("check %s: %v", statement, err)
 		}
@@ -46,7 +46,7 @@ func TestReadOnlySQL(t *testing.T) {
 		`SELECT 'unterminated`,
 		`SELECT id, n FROM t /*`,
 	} {
-		p.SQL = statement
+		p.Code = statement
 		if err := p.Check(ctx); err == nil {
 			t.Errorf("accepted %s", statement)
 		}
@@ -55,7 +55,7 @@ func TestReadOnlySQL(t *testing.T) {
 
 func TestOutputKeys(t *testing.T) {
 	p := sample()
-	p.SQL = "SELECT id, n FROM t"
+	p.Code = "SELECT id, n FROM t"
 	p.Output.Key = []string{"n"}
 	table := p.Inputs["t"]
 	table.Key = []string{"n"}
@@ -81,7 +81,7 @@ func TestOutputLimit(t *testing.T) {
 		table.Rows[i] = item.Item{"id": "x", "n": json.Number("1")}
 	}
 	p.Inputs["t"] = table
-	p.SQL = "SELECT a.id, b.n FROM t a, t b"
+	p.Code = "SELECT a.id, b.n FROM t a, t b"
 	if rows, err := p.Run(t.Context()); err == nil || !strings.Contains(err.Error(), "too many results") || len(rows) > 0 {
 		t.Fatalf("expected output limit, got %d rows, %v", len(rows), err)
 	}
@@ -95,7 +95,7 @@ func TestDeadlineAfterFirstRow(t *testing.T) {
 		table.Rows[i] = item.Item{"id": "x", "n": json.Number("1")}
 	}
 	p.Inputs["t"] = table
-	p.SQL = `SELECT 'fast' AS id, 1 AS n UNION ALL
+	p.Code = `SELECT 'fast' AS id, 1 AS n UNION ALL
  SELECT 'slow', SUM(a.n+b.n+c.n+d.n+e.n) FROM t a, t b, t c, t d, t e`
 	ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
 	defer cancel()

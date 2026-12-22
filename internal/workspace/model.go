@@ -26,7 +26,7 @@ type Model struct {
 	Output      model.Schema           `yaml:"output"`
 }
 
-// Model reads a definition and its SQL without opening any data source.
+// Model reads a definition and its code without opening any data source.
 func (w Workspace) Model(name string) (Model, model.Program, error) {
 	var def Model
 	var program model.Program
@@ -43,8 +43,9 @@ func (w Workspace) Model(name string) (Model, model.Program, error) {
 	if err := required(path, "description", def.Description, "file", def.File); err != nil {
 		return def, program, err
 	}
-	if !filepath.IsLocal(def.File) || filepath.Ext(def.File) != ".sql" {
-		return def, program, fmt.Errorf("%s: use a .sql file inside models", path)
+	ext := filepath.Ext(def.File)
+	if !filepath.IsLocal(def.File) || (ext != ".sql" && ext != ".py") {
+		return def, program, fmt.Errorf("%s: use a .sql or .py file inside models", path)
 	}
 	program.Inputs = make(map[string]model.Table, len(def.Inputs))
 	for table, src := range def.Inputs {
@@ -69,7 +70,8 @@ func (w Workspace) Model(name string) (Model, model.Program, error) {
 	if err != nil {
 		return def, program, fmt.Errorf("%s: cannot read %s inside models", path, def.File)
 	}
-	program.SQL = string(statement)
+	program.Code = string(statement)
+	program.Python = ext == ".py"
 	program.Output = def.Output
 	return def, program, nil
 }

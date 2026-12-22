@@ -5,8 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"maps"
-	"slices"
 	"strings"
 	"time"
 
@@ -16,47 +14,21 @@ import (
 	"github.com/ask-dipper/dipper/internal/item"
 )
 
-// Program runs on one private in-memory database, never a workspace database.
-type Program struct {
-	SQL    string
-	Inputs map[string]Table
-	Output Schema
-}
-
-// Check catches errors in fields, output names and SQL before requesting data
-// or prompting for access. Empty tables have the real column definitions.
-func (p Program) Check(ctx context.Context) error {
-	_, err := p.execute(ctx, true)
-	return err
-}
-
-// Run validates all inputs and results before handing any rows to a caller.
+// Run executes SQL on a private in-memory database. It never starts an
+// interpreter, even if a definition has changed since an earlier run.
 func (p Program) Run(ctx context.Context) ([]item.Item, error) { return p.execute(ctx, false) }
 
-const (
-	maxRows       = 100000
-	maxResultRows = 10000
-	maxCells      = 1000000
-	maxBytes      = 64 << 20
-)
-
 func (p Program) execute(parent context.Context, check bool) ([]item.Item, error) {
-	statement, err := singleSelect(p.SQL)
+	if p.Python {
+		return nil, errors.New("Python models require explicit permission")
+	}
+	statement, err := singleSelect(p.Code)
 	if err != nil {
 		return nil, err
 	}
-	inputs := slices.Sorted(maps.Keys(p.Inputs))
-	if len(inputs) == 0 || len(inputs) > 16 {
-		return nil, errors.New("use between 1 and 16 named inputs")
-	}
-	if err := names(inputs); err != nil {
+	inputs, err := p.tables(check)
+	if err != nil {
 		return nil, err
-	}
-	if err := p.Output.Validate(); err != nil {
-		return nil, fmt.Errorf("output: %w", err)
-	}
-	if len(p.Output.Key) == 0 {
-		return nil, errors.New("declare the output key fields")
 	}
 	ctx, cancel := context.WithTimeout(parent, 15*time.Second)
 	defer cancel()

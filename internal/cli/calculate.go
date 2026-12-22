@@ -6,10 +6,12 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/ask-dipper/dipper/internal/dataset"
 	"github.com/ask-dipper/dipper/internal/item"
+	"github.com/ask-dipper/dipper/internal/model"
 	"github.com/ask-dipper/dipper/internal/workspace"
 )
 
@@ -19,15 +21,50 @@ type calculation struct {
 	env      Env
 	readings map[workspace.Input]reading
 	reports  map[string]modelReport
+	python   model.Python
 }
 
-func (e Env) calculate(ctx context.Context, name string) (modelReport, error) {
+type calculationUse int
+
+const (
+	routineModel calculationUse = iota
+	reportModel
+	trustedReport
+)
+
+// Check the whole chain before any read or access prompt. Replacing even a
+// distant SQL input with Python must never silently start a local program.
+func pythonModels(steps []workspace.Step) string {
+	var names []string
+	for _, step := range steps {
+		if step.Program.Python {
+			names = append(names, step.Name)
+		}
+	}
+	return strings.Join(names, ", ")
+}
+
+func (e Env) calculate(ctx context.Context, name string, use calculationUse) (modelReport, error) {
 	w := workspace.Workspace{Dir: e.Dir}
 	steps, err := w.Calculation(ctx, name)
 	if err != nil {
 		return modelReport{}, err
 	}
 	run := calculation{env: e, readings: map[workspace.Input]reading{}, reports: map[string]modelReport{}}
+	if scripts := pythonModels(steps); scripts != "" {
+		switch use {
+		case trustedReport:
+			run.python, err = model.FindPython()
+			if err != nil {
+				return modelReport{}, err
+			}
+			_, _ = fmt.Fprintf(e.Stderr, "Running local Python (%s) as you. It is not sandboxed.\n", scripts)
+		case reportModel:
+			return modelReport{}, fmt.Errorf("model %s uses local Python (%s). Review the code first. If you trust it, run dipper model %s --allow-python", name, scripts, name)
+		default:
+			return modelReport{}, fmt.Errorf("routines cannot use Python models (%s); use SQL for a result that can be rechecked on approval", scripts)
+		}
+	}
 	for _, step := range steps {
 		report, err := run.compute(ctx, step)
 		if err != nil {
@@ -65,7 +102,14 @@ func (c calculation) compute(ctx context.Context, step workspace.Step) (modelRep
 		program.Inputs[name] = table
 		report.Inputs = append(report.Inputs, source)
 	}
-	rows, err := program.Run(ctx)
+	var rows []item.Item
+	var err error
+	if program.Python {
+		report.Engine = "python3"
+		rows, err = c.python.Run(ctx, program)
+	} else {
+		rows, err = program.Run(ctx)
+	}
 	if err != nil {
 		return modelReport{}, err
 	}

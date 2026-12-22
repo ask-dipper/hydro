@@ -45,7 +45,7 @@ func (e Env) readInput(ctx context.Context, input workspace.Input) ([]byte, quer
 		return answer.Data, proof, nil
 	}
 	if input.Model != "" {
-		report, err := e.calculate(ctx, input.Model)
+		report, err := e.calculate(ctx, input.Model, routineModel)
 		if err != nil {
 			return nil, empty, err
 		}
