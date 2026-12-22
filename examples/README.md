@@ -43,6 +43,21 @@ Dipper checks the `.yaml` files under `connections/`, `queries/`, `syncs/`, `mod
 
 This is an offline check. Dipper doesn't run scripts, ask for access, read source rows, open saved versions or create history. It can't tell you whether a script works, whether a stored version is recent enough or whether an account actually grants access. Run the corresponding command to check those.
 
+## See what uses a file
+
+Before renaming a file or changing a shared definition, start in `playground/cafe`:
+
+```sh
+../../bin/dipper validate --uses stock.json
+../../bin/dipper validate --uses models/days-left.sql
+```
+
+The first lists the connection, order routine, saved copy and calculation that rely on the file. It also finds `check-shelf` through the calculation. The second narrows the list to `models/days-left.yaml` and `routines/check-shelf.yaml`. A line with `via` names the intermediate definition.
+
+Use the path as written in the workspace, including the folder and extension. Try `notes/invoices.md` in the builder or `queries/sales.graphql` in the connected example shop. Dipper lists declared uses, including shared limits and notes. For files already on disk, it checks for other names for the same file, including links inside the workspace. A file can be used more than one way. An unknown path is an error. A known definition with no users is reported separately.
+
+This checks current definitions offline. Fix any validation errors first so you don't rely on an incomplete list. Dipper doesn't inspect shell commands, follow extra files a script might open or check past decisions.
+
 ## Check a waiting suggestion
 
 In a fresh copy of `playground/cafe`, change the coffee's `unit_cost` in `stock.json` from 14 to 13. Run `../../bin/dipper order-stock` and press Enter twice to leave both orders waiting. Try:

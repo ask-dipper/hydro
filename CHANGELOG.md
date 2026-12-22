@@ -22,6 +22,8 @@ Changes a user would notice. The format follows [Keep a Changelog](https://keepa
 
 ### Added
 
+- `dipper validate --uses stock.json` lists the definitions that depend on a file, directly or through other definitions. It works offline.
+
 - `dipper history 2` keeps the exact rolling totals and limits checked at approval alongside the earlier estimate. Older decisions aren't recalculated.
 
 - `dipper approvals --check 2` rechecks a waiting suggestion and shows the current totals without approving or reserving anything.

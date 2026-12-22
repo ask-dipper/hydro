@@ -27,6 +27,7 @@ type Plan struct {
 	Action     workspace.Action
 	Limits     limits.Limits
 	NoteFiles  []string
+	SharedFrom []string // other connections contributing limits or notes
 	Items      jsonfile.Collection
 	File       string // workspace-relative destination, independent of the connection name
 	Target     string // which items these are, whatever the connection is called
@@ -72,6 +73,7 @@ func Prepare(w workspace.Workspace, r workspace.Routine) (Plan, error) {
 		Action:     action,
 		Limits:     limits.Stricter(limits.Stricter(action.Limits, r.Limits), shared.Limits),
 		NoteFiles:  append(shared.Notes, r.Notes),
+		SharedFrom: shared.From,
 		Items:      jsonfile.Collection{Path: conn.Path, Name: action.Collection(), Key: action.Key(), Adding: action.Add != ""},
 		File:       strings.TrimPrefix(conn.Target, "json-file:"),
 		Target:     conn.Target + "#" + action.Collection(),

@@ -18,6 +18,7 @@ const usage = `Usage: dipper <command>
 
 Commands:
   validate                           Check workspace definitions offline
+  validate --uses <path>             List definitions that depend on a file
   connect <type> [--name <name>]     Set up read-only access (simulation)
                                      Add --live [--reads <list>] for a real account
   connections                        List connections offline
@@ -74,6 +75,14 @@ func (e Env) Run(args []string) int {
 		name, args = args[0], args[1:]
 	}
 	switch name {
+	case "validate":
+		if len(args) == 0 {
+			return e.result(e.validate(ctx, ""))
+		}
+		if len(args) == 2 && args[0] == "--uses" && args[1] != "" {
+			return e.result(e.validate(ctx, args[1]))
+		}
+		return e.misused("Use dipper validate or dipper validate --uses models/example.yaml")
 	case "model":
 		return e.model(ctx, args)
 	case "sync":
@@ -155,8 +164,6 @@ func (e Env) Run(args []string) int {
 	case "version", "--version":
 		e.printf("dipper %s\n", e.Version)
 		return 0
-	case "validate":
-		return e.result(e.validate(ctx))
 	case "connections":
 		return e.result(e.connections())
 	case "models":

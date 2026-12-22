@@ -5,7 +5,7 @@ stdout 'validate .*Check workspace definitions'
 stderr 'no workspace definitions'
 ! exists .dipper
 ! exec dipper validate example
-stderr 'takes nothing'
+stderr 'Use dipper validate'
 
 # The café has no published database. The builder has never synced. Neither
 # should prevent an offline definition check. Don't open the business files.

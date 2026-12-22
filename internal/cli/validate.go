@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -18,9 +19,12 @@ import (
 
 // Keep this check separate from execution. A workspace can be checked before
 // its first connection, script, published report or state database exists.
-func (e Env) validate(ctx context.Context) error {
+func (e Env) validate(ctx context.Context, usesPath string) error {
 	w := workspace.Workspace{Dir: e.Dir}
-	v := validator{w}
+	v := validator{w: w, refs: uses{}, tracing: usesPath != ""}
+	if v.tracing && (!filepath.IsLocal(usesPath) || parentStep(usesPath)) {
+		return errors.New("use a path inside this workspace, such as models/example.yaml")
+	}
 	var problems []string
 	missing := map[string]int{}
 	affected := map[int][]string{}
@@ -42,8 +46,9 @@ func (e Env) validate(ctx context.Context) error {
 		}
 		for _, name := range names {
 			count++
+			path := definitionPath(group.folder, name)
+			v.refs.file(path).definition = true
 			if err := group.check(ctx, name); err != nil {
-				path := group.folder + "/" + name + ".yaml"
 				if file, ok := errors.AsType[*fs.PathError](err); ok && errors.Is(err, fs.ErrNotExist) {
 					if i, reported := missing[file.Path]; reported {
 						affected[i] = append(affected[i], clean(path))
@@ -65,6 +70,9 @@ func (e Env) validate(ctx context.Context) error {
 	}
 	if count == 0 {
 		return errors.New("no workspace definitions found. Run dipper validate in a folder with connections, queries, syncs, models or routines")
+	}
+	if usesPath != "" {
+		return e.showUses(v.refs, usesPath)
 	}
 	unit := "definitions"
 	if count == 1 {
@@ -88,22 +96,42 @@ func definitionProblem(path string, err error) string {
 	return strings.TrimPrefix(detail, path+": ")
 }
 
-type validator struct{ w workspace.Workspace }
+type validator struct {
+	w       workspace.Workspace
+	refs    uses
+	tracing bool
+}
+
+// A link followed by ".." can point somewhere different after lexical
+// cleaning. Don't claim to have traced such a document.
+func parentStep(path string) bool {
+	return slices.Contains(strings.Split(filepath.ToSlash(path), "/"), "..")
+}
 
 func (v validator) connection(_ context.Context, name string) error {
 	kind, err := v.w.ConnectionType(name)
 	if err != nil {
 		return err
 	}
+	path := definitionPath("connections", name)
 	if kind != "json-file" {
-		_, err = querySetup(v.w, name)
+		setup, err := querySetup(v.w, name)
+		if local, ok := setup.(connectors.Views); err == nil && ok {
+			v.refs.file(local.Address()).optional = true
+			v.refs.link(local.Address(), path, "published file")
+		}
 		return err
 	}
 	conn, err := v.w.Connection(name)
 	if err != nil {
 		return err
 	}
+	v.refs.link(conn.File, path, "file")
+	if target := strings.TrimPrefix(conn.Target, "json-file:"); target != filepath.Clean(conn.File) {
+		v.refs.link(target, path, "file")
+	}
 	for _, action := range slices.Sorted(maps.Keys(conn.Actions)) {
+		v.refs.declares(conn.Actions[action].Notes, path, action)
 		if err := v.w.CheckNotes(conn.Actions[action].Notes); err != nil {
 			return fmt.Errorf("%s: %w", action, err)
 		}
@@ -116,9 +144,15 @@ func (v validator) question(ctx context.Context, name string) error {
 	if err != nil {
 		return err
 	}
+	path := definitionPath("queries", name)
+	v.refs.link(definitionPath("connections", plan.connection), path, "connection")
 	if plan.view != "" {
 		return plan.validate(ctx, query.Request{}, 0)
 	}
+	if v.tracing && parentStep(plan.saved.File) {
+		return errors.New("use a document path without .. to trace its uses")
+	}
+	v.refs.link(filepath.Join("queries", plan.saved.File), path, "query document")
 	// A person running a saved query can supply a period at the terminal.
 	// A routine, sync or model must supply exactly the parameters it needs.
 	if setup, ok := plan.setup.(connectors.Setup); ok && setup.ValidateSavedQuery(ctx, plan.text) == nil {
@@ -152,6 +186,7 @@ func (v validator) sync(ctx context.Context, name string) error {
 	if err != nil {
 		return err
 	}
+	v.refs.input(workspace.Input{Reads: def.Reads, Query: def.Query}, definitionPath("syncs", name), "source")
 	if def.Reads != "" {
 		_, err = v.w.Connection(def.Reads)
 		return err
@@ -204,9 +239,15 @@ func (v validator) model(ctx context.Context, name string) error {
 	if err != nil {
 		return err
 	}
-	inputs := steps[len(steps)-1].Definition.Inputs
-	for _, table := range slices.Sorted(maps.Keys(inputs)) {
-		input := inputs[table]
+	def := steps[len(steps)-1].Definition
+	path := definitionPath("models", name)
+	if v.tracing && parentStep(def.File) {
+		return errors.New("use a calculation path without .. to trace its uses")
+	}
+	v.refs.link(filepath.Join("models", def.File), path, "calculation")
+	for _, table := range slices.Sorted(maps.Keys(def.Inputs)) {
+		input := def.Inputs[table]
+		v.refs.input(input.Input, path, "input "+table)
 		if input.Model != "" {
 			continue // Calculation has already checked the link.
 		}
@@ -225,8 +266,20 @@ func (v validator) routine(ctx context.Context, name string) error {
 	if err != nil {
 		return err
 	}
-	if _, err := routine.Prepare(v.w, def); err != nil {
+	plan, err := routine.Prepare(v.w, def)
+	if err != nil {
 		return err
+	}
+	path := definitionPath("routines", name)
+	v.refs.input(def.Input, path, "input")
+	v.refs.link(definitionPath("connections", plan.Connection), path, "proposes "+plan.ActionName)
+	for _, alias := range plan.SharedFrom {
+		v.refs.link(definitionPath("connections", alias), path, "shared limits or notes")
+	}
+	for _, notes := range plan.NoteFiles {
+		if notes != "" {
+			v.refs.link(filepath.Join("notes", notes), path, "item notes")
+		}
 	}
 	if err := v.w.CheckNotes(def.Notes); err != nil {
 		return err

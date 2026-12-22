@@ -93,6 +93,12 @@ For example, `net-units` subtracts physical returns from fulfilled units. Both a
 
 `commitments` turns meeting notes into proposed commitments. Each result links to the source page, revision and passage. An unstated owner stays unknown. Distinguish extracted claims from confirmed facts. If AI is used, identify the model and instructions revision. A generated interpretation never grants permission to act.
 
+### What depends on a definition
+
+[`dipper validate --uses models/days-left.yaml`](../../examples/README.md#see-what-uses-a-file) lists the current workspace definitions that depend on a file. Validate the whole workspace first. Follow declared sources, saved query documents, syncs, model code and inputs, routine inputs and destinations, shared limits and item notes. Show each definition once with its reasons, including branches that join again. Declaring notes on a connection does not pass those notes to its read-only users.
+
+Use workspace-relative paths. Include other names for the same file, using file identity within the workspace. If a link can't be verified, fail without a partial list. An absent published database can have declared users. Unknown paths fail rather than implying the file is safe to change. This check doesn't inspect routine scripts, open results, read past decisions, verify access or contact a service.
+
 ### Combine sources responsibly
 
 A routine investigating a sales decline can use warehouse sales, live Shopify stock and synced meeting notes together. Show which inputs were live, when each was observed, the definitions used and which versions can be replayed. Never imply that all sources describe one instant. If required freshness, coverage or access cannot be established, stop and name the affected input.

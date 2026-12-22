@@ -388,6 +388,7 @@ func (w Workspace) Connection(name string) (Connection, error) {
 type Shared struct {
 	Limits limits.Limits
 	Notes  []string
+	From   []string // other connections contributing limits or notes
 }
 
 // SharedFor checks all connections for actions reaching the same list.
@@ -416,14 +417,21 @@ func (w Workspace) SharedFor(name string, c Connection, action Action) (Shared, 
 				continue
 			}
 		}
+		contributes := false
 		for _, actionName := range slices.Sorted(maps.Keys(current.Actions)) {
 			a := current.Actions[actionName]
 			if a.Collection() == action.Collection() {
-				shared.Limits = limits.Stricter(shared.Limits, a.Limits.Shared())
+				totals := a.Limits.Shared()
+				shared.Limits = limits.Stricter(shared.Limits, totals)
+				contributes = contributes || len(totals) > 0
 				if a.Key() == action.Key() && a.Notes != "" {
 					shared.Notes = append(shared.Notes, a.Notes)
+					contributes = true
 				}
 			}
+		}
+		if alias != name && contributes {
+			shared.From = append(shared.From, alias)
 		}
 	}
 	return shared, nil
