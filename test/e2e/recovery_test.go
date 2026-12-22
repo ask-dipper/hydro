@@ -60,6 +60,7 @@ func TestInterruptedChange(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			run(1, "in progress", "approvals", "--check", "1")
 			run(1, "in progress", "approve", "1")
 			run(1, "in progress", "check", "1")
 			def, err := root.ReadFile("routines/adjust.yaml")
@@ -97,6 +98,7 @@ func TestInterruptedChange(t *testing.T) {
 			run(1, "Use dipper check 1 first", "follow-up", "1", "--actual", "it looks fine")
 			run(0, "No completed changes", "follow-up")
 			run(1, "won't be sent again", "approve", "1")
+			run(1, "unresolved change", "approvals", "--check", "2")
 			run(1, "unresolved change", "approve", "2")
 			if phase == "replaced" {
 				// Same bytes, unrelated file. Never infer success just by inspecting values.

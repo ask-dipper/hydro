@@ -75,7 +75,7 @@ func (e Env) suggest(ctx context.Context, name string, r workspace.Routine) (err
 		if len(p.Blocked) == 0 && len(used) > 0 {
 			lines, why := used.Check(p.Before.With(p.Set))
 			for _, line := range lines {
-				proposal.Projection += "  " + clean(line) + "\n"
+				proposal.Projection += "  At suggestion, " + clean(line) + "\n"
 			}
 			p.Blocked = append(p.Blocked, why...)
 		}
@@ -224,35 +224,40 @@ func (e Env) makeChange(ctx context.Context, store *state.Store, p state.Proposa
 	return nil
 }
 
-func (e Env) attempt(ctx context.Context, store *state.Store, p state.Proposal) error {
-	journal, err := jsonfile.Lock(e.Dir)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = journal.Close() }()
+type checkedChange struct {
+	plan    routine.Plan
+	input   workspace.Input
+	set     item.Item
+	check   func(item.Item) error
+	attempt state.Attempt
+}
+
+// inspect checks the workspace under the journal lock. It neither stages
+// an edit nor makes a decision. The remaining checks need the state transaction.
+func (e Env) inspect(ctx context.Context, p state.Proposal) (*checkedChange, error) {
 	w := workspace.Workspace{Dir: e.Dir}
 	r, err := e.verifiedRoutine(ctx, w, p)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	stale := fmt.Sprintf("Run dipper %s again for a fresh suggestion", p.Routine)
 	if r.Proposes != p.Connection+"."+p.Action {
-		return fmt.Errorf("routines/%s.yaml now proposes something else. %s", p.Routine, stale)
+		return nil, fmt.Errorf("routines/%s.yaml now proposes something else. %s", p.Routine, stale)
 	}
 	plan, err := routine.Prepare(w, r)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if plan.Action.Key() != p.Key || plan.Target != p.Target || (plan.Action.Add != "") != (p.Before == "") {
-		return fmt.Errorf("connections/%s.yaml now points somewhere else. %s", p.Connection, stale)
+		return nil, fmt.Errorf("connections/%s.yaml now points somewhere else. %s", p.Connection, stale)
 	}
 	var set, before item.Item
 	if err := item.Decode([]byte(p.Set), &set); err != nil {
-		return err
+		return nil, err
 	}
 	if p.Before != "" {
 		if err := item.Decode([]byte(p.Before), &before); err != nil {
-			return err
+			return nil, err
 		}
 	}
 
@@ -272,42 +277,87 @@ func (e Env) attempt(ctx context.Context, store *state.Store, p state.Proposal) 
 	}
 	now, err := plan.Items.Get(p.Name)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if err := check(now); err != nil {
-		return err
+		return nil, err
 	}
 	// The same raw number can mean something different under a new unit
 	// or display rule. Rebuild exactly the part the person is approving.
 	if summary(plan.Action, routine.Proposal{Before: before, Set: set}) != p.Summary {
-		return fmt.Errorf("the displayed change is different. %s", stale)
+		return nil, fmt.Errorf("the displayed change is different. %s", stale)
 	}
 
 	var fileInput query.Evidence
 	if p.Input.File {
 		if _, fileInput, err = e.readInput(ctx, r.Input); err != nil {
-			return fmt.Errorf("could not recheck %s: %w", r.Reads, err)
+			return nil, fmt.Errorf("could not recheck %s: %w", r.Reads, err)
 		}
 	}
 	notes, err := w.Notes(plan.NoteFiles)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if notes[p.Name] != p.Note {
-		return fmt.Errorf("the notes for this item changed. %s", stale)
+		return nil, fmt.Errorf("the notes for this item changed. %s", stale)
 	}
+
+	return &checkedChange{
+		plan: plan, input: r.Input, set: set, check: check,
+		attempt: state.Attempt{Destination: plan.File, FileInput: fileInput, Follows: p.Follows},
+	}, nil
+}
+
+func (e Env) checkWaiting(ctx context.Context, id int64) error {
+	return e.withWaiting(ctx, id, func(store *state.Store, p state.Proposal) error {
+		e.show(p)
+		journal, err := jsonfile.Lock(e.Dir)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = journal.Close() }()
+		change, err := e.inspect(ctx, p)
+		if err != nil {
+			return fmt.Errorf("#%d: %w", id, err)
+		}
+		totals, err := store.CheckApproval(ctx, id, change.attempt, change.plan.Limits.Totals())
+		if err != nil {
+			return fmt.Errorf("#%d: %w", id, err)
+		}
+		for _, line := range totals {
+			e.printf("  Now, %s\n", line)
+		}
+		if len(totals) == 0 && p.Projection != "" {
+			e.printf("  No rolling limit applies now.\n")
+		}
+		e.printf("#%d passes the current checks. Nothing approved or reserved. Dipper will check again at approval.\n", id)
+		return nil
+	})
+}
+
+func (e Env) attempt(ctx context.Context, store *state.Store, p state.Proposal) error {
+	journal, err := jsonfile.Lock(e.Dir)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = journal.Close() }()
+	change, err := e.inspect(ctx, p)
+	if err != nil {
+		return err
+	}
+	plan, attempt := change.plan, change.attempt
 	receipt, err := journal.Stage(plan.File)
 	if err != nil {
 		return err
 	}
-	attempt := state.Attempt{Destination: receipt.Destination, Receipt: receipt.ID, FileInput: fileInput, Follows: p.Follows}
+	attempt.Receipt = receipt.ID
 	if err := store.Start(ctx, p.ID, account(), attempt, plan.Limits.Totals()); err != nil {
 		return errors.Join(err, receipt.Forget())
 	}
 	if p.Input.File {
 		receipt.BeforePublish = func(before, after []byte) error {
-			if fileInput.Account != receipt.Destination {
-				return e.verifyFile(ctx, r.Input, fileInput)
+			if attempt.FileInput.Account != receipt.Destination {
+				return e.verifyFile(ctx, change.input, attempt.FileInput)
 			}
 			return store.TrackFileEdit(ctx, p.ID, receipt.ID, query.Digest(before), query.Digest(after))
 		}
@@ -315,9 +365,9 @@ func (e Env) attempt(ctx context.Context, store *state.Store, p state.Proposal) 
 	// Checked once more while holding the lock. Keep the receipt
 	// through the outcome commit, including if the process is killed.
 	if plan.Action.Add != "" {
-		err = plan.Items.Add(receipt, p.Name, set, plan.Action.Sets, check)
+		err = plan.Items.Add(receipt, p.Name, change.set, plan.Action.Sets, change.check)
 	} else {
-		err = plan.Items.Update(receipt, p.Name, set, check)
+		err = plan.Items.Update(receipt, p.Name, change.set, change.check)
 	}
 	made, verifyErr := receipt.Check()
 	if verifyErr != nil || made != (err == nil) {

@@ -131,13 +131,16 @@ Done. Recorded as #1.
 You don't have to be there. Without a terminal, proposals wait for you:
 
 ```
-dipper approvals     list what is waiting
-dipper approve 2     approve and make the change
-dipper reject 2      say no, with an optional --reason
-dipper history       list everything proposed, and what happened to it
-dipper history 2     show one in full
-dipper history B1    show a blocked suggestion and the reason
+dipper approvals            list what is waiting
+dipper approvals --check 2  check a waiting change without approving
+dipper approve 2            approve and make the change
+dipper reject 2             say no, with an optional --reason
+dipper history              list everything proposed, and what happened to it
+dipper history 2            show one in full
+dipper history B1           show a blocked suggestion and the reason
 ```
+
+[Check a waiting suggestion](../../examples/README.md#check-a-waiting-suggestion) against today's input, destination, notes, lessons, limits and earlier decisions. Show the original suggestion and current rolling totals, or explain the refusal and exit non-zero. A live input can ask for access again. Don't run the routine script, stage a change, make a decision or reserve an amount. Passing doesn't guarantee a write will succeed. Repeat every check at approval.
 
 History keeps the proposal as shown, not a reconstruction from today's files. The time is UTC. Decisions record the local account and any reason for rejection. Blocks have their own numbering, beginning when this feature is installed. A block cannot be approved. Skipped items are not proposals.
 

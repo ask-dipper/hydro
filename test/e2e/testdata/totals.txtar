@@ -90,6 +90,9 @@ stdout '#6 B '
 ! stdout '#7 B '
 exec dipper history 6
 stdout 'At suggestion, value over 7 days: 0 \+ 0.001 = 0.001'
+exec dipper approvals --check 6
+stdout 'At suggestion, value over 7 days: 0 \+ 0.001 = 0.001'
+stdout 'Now, value over 7 days: 0.001 \+ 0.001 = 0.002'
 exec dipper approve 6
 -- two.json --
 {"proposals":[

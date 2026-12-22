@@ -147,7 +147,7 @@ func (u Usage) Check(after item.Item) (lines, problems []string) {
 			problems = append(problems, fmt.Sprintf("can't verify %s because the amount for #%d is unknown or negative", label, v.unknown))
 		default:
 			projected := new(big.Rat).Add(v.sum, n)
-			lines = append(lines, fmt.Sprintf("At suggestion, %s: %s + %s = %s (limit %s)", label, decimal(v.sum), decimal(n), decimal(projected), v.amount.text))
+			lines = append(lines, fmt.Sprintf("%s: %s + %s = %s (limit %s)", label, decimal(v.sum), decimal(n), decimal(projected), v.amount.text))
 			if projected.Cmp(v.amount.rat) > 0 {
 				problems = append(problems, fmt.Sprintf("%s would total %s, and the limit is %s (%s already committed)", label, decimal(projected), v.amount.text, decimal(v.sum)))
 			}

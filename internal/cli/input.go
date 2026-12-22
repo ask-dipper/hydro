@@ -113,8 +113,8 @@ func (e Env) recheckInput(ctx context.Context, r workspace.Routine, p state.Prop
 		if !p.Input.File || p.Input.Name != r.Reads {
 			return stale
 		}
-		// A fresh file fingerprint is checked inside Store.Start after the
-		// destination-specific checks, which give more useful errors.
+		// Check the file fingerprint in the state transaction. Checking
+		// the destination first gives more useful errors.
 		return nil
 	}
 	if p.Input.File || r.Query+r.Sync+r.Model != p.Input.Name || (r.Sync != "") != (p.Input.Stored.Number != 0) || (r.Model != "") != (len(p.Input.Inputs) != 0) {

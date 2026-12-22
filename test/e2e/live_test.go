@@ -234,7 +234,9 @@ json.dump({"proposals":[{"name":"one","set":{"value":value},"reason":"counted","
 	run(0, "Nothing is waiting", "approvals")
 	failNextPage = false
 	run(0, "Sample Store (sample, live)", "check-count", "unique-secret", "")
+	run(0, "Nothing approved or reserved", "approvals --check 1", "unique-secret")
 	quantity = "5"
+	run(1, "input changed", "approvals --check 1", "unique-secret")
 	run(1, "input changed", "approve 1", "unique-secret")
 	quantity = "3"
 	failNextPage = true
@@ -251,6 +253,7 @@ json.dump({"proposals":[{"name":"one","set":{"value":value},"reason":"counted","
 	run(1, "input changed", "approve 2", "unique-secret")
 	readings = originalRows
 	failNextPage = true
+	run(1, "could not recheck count", "approvals --check 2", "unique-secret")
 	run(1, "could not recheck count", "approve 2", "unique-secret")
 	failNextPage = false
 	// The file sorts before the simulated transport's query. A change

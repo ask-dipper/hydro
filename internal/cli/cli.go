@@ -41,6 +41,7 @@ Commands:
                                      --accept <report> [--text <text>] or --retire <report>
   lessons                            List active lessons
   approvals                          List the changes waiting for you
+  approvals --check <number>         Recheck one suggestion without approving
   approve <number>                   Approve a change and make it
   reject <number> [--reason <text>]  Say no to a change
   help                               Show this help
@@ -115,6 +116,16 @@ func (e Env) Run(args []string) int {
 			return e.misused(connectUsage)
 		}
 		return e.result(e.connect(ctx, args[0], connection, live, reads))
+	case "approvals":
+		if len(args) == 0 {
+			return e.result(e.approvals(ctx))
+		}
+		if len(args) == 2 && args[0] == "--check" {
+			if id, ok := number(args[1:]); ok {
+				return e.result(e.checkWaiting(ctx, id))
+			}
+		}
+		return e.misused("Use dipper approvals or dipper approvals --check 2")
 	case "approve":
 		id, ok := number(args)
 		if !ok || len(args) != 1 {
@@ -152,8 +163,6 @@ func (e Env) Run(args []string) int {
 		return e.result(e.models(ctx))
 	case "lessons":
 		return e.result(e.lessons(ctx))
-	case "approvals":
-		return e.result(e.approvals(ctx))
 	}
 
 	r, err := workspace.Workspace{Dir: e.Dir}.Routine(name)

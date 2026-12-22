@@ -22,6 +22,8 @@ Changes a user would notice. The format follows [Keep a Changelog](https://keepa
 
 ### Added
 
+- `dipper approvals --check 2` rechecks a waiting suggestion and shows the current totals without approving or reserving anything.
+
 - `dipper data shelf --compare 1 2` counts changes between two saved versions. Add `--values` to see identifiers and changed fields.
 
 - A sync can keep only the fields you name, check their types and refuse an empty refresh. The café example keeps shelf counts without copying costs. Use a new sync name when changing the fields kept.

@@ -43,6 +43,20 @@ Dipper checks the `.yaml` files under `connections/`, `queries/`, `syncs/`, `mod
 
 This is an offline check. Dipper doesn't run scripts, ask for access, read source rows, open saved versions or create history. It can't tell you whether a script works, whether a stored version is recent enough or whether an account actually grants access. Run the corresponding command to check those.
 
+## Check a waiting suggestion
+
+In a fresh copy of `playground/cafe`, change the coffee's `unit_cost` in `stock.json` from 14 to 13. Run `../../bin/dipper order-stock` and press Enter twice to leave both orders waiting. Try:
+
+```sh
+../../bin/dipper approvals --check 2
+../../bin/dipper approve 1
+../../bin/dipper approvals --check 2
+```
+
+The $494 coffee order passes the first check. The only decision here is the $115 oat milk order. Now coffee would take you to $609, over the $600 limit. The second check explains that and leaves the order waiting.
+
+`approvals` alone lists the original suggestions. `--check` reads the inputs again, so a live query can ask for access. It doesn't run the routine script, make a decision, reserve an amount or try a write. Dipper checks again when you approve. Use [`dipper check`](#check-an-interrupted-change) instead if you already approved and don't know what happened.
+
 ## Try approving an old suggestion
 
 In a fresh copy of `playground/cafe`, run `../../bin/dipper order-stock` and press Enter to leave the oat milk order waiting. In `stock.json`, change its `on_shelf` count from 10 to 100. Run `../../bin/dipper approve 1`. Dipper refuses the old order. Run `order-stock` again and the order is gone.

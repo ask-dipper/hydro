@@ -63,6 +63,8 @@ rm source.json
 stderr 'could not recheck'
 cp updated source.json
 exec dipper sync readings
+! exec dipper approvals --check 3
+stderr 'version 2 of readings has expired'
 ! exec dipper approve 3
 stderr 'version 2 of readings has expired'
 ! exec dipper suggest

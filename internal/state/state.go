@@ -382,68 +382,94 @@ type Attempt struct {
 	Follows              int64          // most recent peer the person was shown
 }
 
-// Start records approval and the receipt before touching the destination.
+// CheckApproval runs the same checks as Start, without recording a decision
+// or reserving an amount. The result is only current at the time of the check.
+func (s *Store) CheckApproval(ctx context.Context, id int64, attempt Attempt, rules limits.Totals) ([]string, error) {
+	var totals []string
+	err := s.transaction(ctx, func(tx *sql.Tx) error {
+		var err error
+		totals, err = checkStart(ctx, tx, id, attempt, rules)
+		return err
+	})
+	return totals, err
+}
+
+// Start checks and reserves the amount in the same transaction as the
+// decision. Never rely on the result of an earlier CheckApproval.
 func (s *Store) Start(ctx context.Context, id int64, by string, attempt Attempt, rules limits.Totals) error {
 	return s.transaction(ctx, func(tx *sql.Tx) error {
-		p, err := scan(tx.QueryRowContext(ctx, `SELECT `+columns+` FROM proposals WHERE id=?`, id))
-		if err != nil {
-			return err
-		}
-		target, key, name := p.Target, p.Key, p.Name
-		// With a different key we can't prove the two items are distinct.
-		active, err := list(ctx, tx, Sending)
-		if err != nil {
-			return err
-		}
-		for _, other := range active {
-			if other.ID != id && other.Target == target && (other.Key != key || item.Identity(other.Name) == item.Identity(name)) {
-				return fmt.Errorf("nobody knows yet whether #%d, for the same item, was made, so nothing else can change it", other.ID)
-			}
-		}
-		// Replacing the file for even a different item would destroy the
-		// evidence of a previous interrupted rename.
-		if attempt.Destination != "" {
-			var pending int64
-			// Older attempts have no separate path. Match a complete prefix
-			// instead of guessing which # separates file and collection.
-			err := tx.QueryRowContext(ctx, `SELECT id FROM proposals WHERE status=? AND id<>?
- AND (destination=? OR (destination='' AND instr(target,?)=1)) LIMIT 1`, Sending, id, attempt.Destination, "json-file:"+attempt.Destination+"#").Scan(&pending)
-			if err == nil {
-				return fmt.Errorf("this file has an unresolved change; use dipper check %d first", pending)
-			}
-			if !errors.Is(err, sql.ErrNoRows) {
-				return err
-			}
-		}
-		// Evaluate current commitments and reserve this amount together.
-		if len(rules) != 0 {
-			used, err := usage(ctx, tx, target, rules, time.Now().UTC())
-			if err != nil {
-				return err
-			}
-			fields, err := resultingFields(p.Before, p.Set)
-			if err != nil {
-				return err
-			}
-			if _, why := used.Check(fields); len(why) > 0 {
-				return errors.New(strings.Join(why, ", and "))
-			}
-		}
-		if err := checkInput(ctx, tx, p.Input); err != nil {
-			return err
-		}
-		if p.Input.File && (p.Follows != attempt.Follows || !reflect.DeepEqual(p.expectedInput().Facts(), attempt.FileInput.Facts())) {
-			return fmt.Errorf("the input file changed. Run dipper %s again for a fresh suggestion", p.Routine)
-		}
-		if err := checkAdvice(ctx, tx, p); err != nil {
+		if _, err := checkStart(ctx, tx, id, attempt, rules); err != nil {
 			return err
 		}
 		if err := decide(ctx, tx, id, Sending, by, ""); err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, `UPDATE proposals SET destination=?,receipt=? WHERE id=?`, attempt.Destination, attempt.Receipt, id)
+		_, err := tx.ExecContext(ctx, `UPDATE proposals SET destination=?,receipt=? WHERE id=?`, attempt.Destination, attempt.Receipt, id)
 		return err
 	})
+}
+
+func checkStart(ctx context.Context, tx *sql.Tx, id int64, attempt Attempt, rules limits.Totals) ([]string, error) {
+	p, err := scan(tx.QueryRowContext(ctx, `SELECT `+columns+` FROM proposals WHERE id=?`, id))
+	if err != nil {
+		return nil, err
+	}
+	if p.Status != Waiting {
+		return nil, errors.New("it isn't waiting any more")
+	}
+	target, key, name := p.Target, p.Key, p.Name
+	// With a different key we can't prove the two items are distinct.
+	active, err := list(ctx, tx, Sending)
+	if err != nil {
+		return nil, err
+	}
+	for _, other := range active {
+		if other.ID != id && other.Target == target && (other.Key != key || item.Identity(other.Name) == item.Identity(name)) {
+			return nil, fmt.Errorf("nobody knows yet whether #%d, for the same item, was made, so nothing else can change it", other.ID)
+		}
+	}
+	// Replacing the file for even a different item would destroy the
+	// evidence of a previous interrupted rename.
+	if attempt.Destination != "" {
+		var pending int64
+		// Older attempts have no separate path. Match a complete prefix
+		// instead of guessing which # separates file and collection.
+		err := tx.QueryRowContext(ctx, `SELECT id FROM proposals WHERE status=? AND id<>?
+ AND (destination=? OR (destination='' AND instr(target,?)=1)) LIMIT 1`, Sending, id, attempt.Destination, "json-file:"+attempt.Destination+"#").Scan(&pending)
+		if err == nil {
+			return nil, fmt.Errorf("this file has an unresolved change; use dipper check %d first", pending)
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			return nil, err
+		}
+	}
+	var totals []string
+	if len(rules) != 0 {
+		used, err := usage(ctx, tx, target, rules, time.Now().UTC())
+		if err != nil {
+			return nil, err
+		}
+		fields, err := resultingFields(p.Before, p.Set)
+		if err != nil {
+			return nil, err
+		}
+		var why []string
+		totals, why = used.Check(fields)
+		if len(why) > 0 {
+			return nil, errors.New(strings.Join(why, ", and "))
+		}
+	}
+	if err := checkInput(ctx, tx, p.Input); err != nil {
+		return nil, err
+	}
+	if p.Input.File && (p.Follows != attempt.Follows || !reflect.DeepEqual(p.expectedInput().Facts(), attempt.FileInput.Facts())) {
+		return nil, fmt.Errorf("the input file changed. Run dipper %s again for a fresh suggestion", p.Routine)
+	}
+	if err := checkAdvice(ctx, tx, p); err != nil {
+		return nil, err
+	}
+
+	return totals, nil
 }
 
 // Finish records how an attempted change ended. A nil failure means it was made.

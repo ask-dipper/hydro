@@ -46,6 +46,8 @@ stdout 'Lesson accepted by .+ at .* UTC'
 
 # Advice never edits an existing suggestion. A change since the proposal
 # requires a fresh look. The other item does not pick up this lesson.
+! exec dipper approvals --check 3
+stderr 'advice for this item changed'
 ! exec dipper approve 3
 stderr 'advice for this item changed'
 exec dipper history 3

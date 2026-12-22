@@ -5,6 +5,8 @@ exec dipper approve-invoices
 stdout '#1 INV-104'
 stdout 'Notes: Two boards were returned'
 cp $WORK/revised notes/invoices.md
+! exec dipper approvals --check 1
+stderr 'notes for this item changed'
 ! exec dipper approve 1
 stderr 'notes for this item changed.*Run dipper approve-invoices again'
 cmp invoices.json before.json
