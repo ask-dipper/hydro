@@ -30,7 +30,8 @@ func TestUnresolvedFileBeforeReceipts(t *testing.T) {
  `+blockSchema+`
  INSERT INTO proposals(id,routine,connection,action,target,name,before,set_to,summary,reason,expected,note,status,created_at,decided_by)
  VALUES(1,'adjust','','','json-file:counts#one.json#things','One','','','','','','','sending','','original'),
- (2,'adjust','','','json-file:counts#one.json#things','Two','','','','','','','waiting','',NULL);`); err != nil {
+ (2,'adjust','','','json-file:counts#one.json#things','Two','','','','','','','waiting','',NULL),
+ (3,'adjust','','','json-file:other.json#things','Three','','','','','','','waiting','',NULL);`); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.Close(); err != nil {
@@ -48,6 +49,10 @@ func TestUnresolvedFileBeforeReceipts(t *testing.T) {
 	r, err = s.Record(ctx, second, false)
 	if err != nil || r.Status != Replaced || !strings.Contains(r.Comment, "cannot be distinguished") {
 		t.Fatalf("ambiguous old proposal remains: %+v %v", r, err)
+	}
+	old, err := s.Record(ctx, 3, false)
+	if err != nil || old.Status != Replaced || !strings.Contains(old.Comment, "reading was not recorded") {
+		t.Fatalf("legacy file approval remains: %+v %v", old, err)
 	}
 	fresh, err := s.Suggest(ctx, "adjust", query.Evidence{}, []Proposal{{Target: r.Target, Key: r.Key, Name: "Two"}})
 	if err != nil || len(fresh) != 1 || fresh[0].ID == second {

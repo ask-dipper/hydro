@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"reflect"
 	"strings"
 	"time"
@@ -16,14 +15,9 @@ import (
 	"github.com/ask-dipper/dipper/internal/workspace"
 )
 
-func (e Env) routineInput(ctx context.Context, w workspace.Workspace, r workspace.Routine) ([]byte, query.Evidence, error) {
+func (e Env) routineInput(ctx context.Context, r workspace.Routine) ([]byte, query.Evidence, error) {
 	if r.Reads != "" {
-		source, err := w.Connection(r.Reads)
-		if err != nil {
-			return nil, query.Evidence{}, err
-		}
-		data, err := os.ReadFile(source.Path)
-		return data, query.Evidence{}, err
+		return e.readInput(ctx, r.Input)
 	}
 	label := "Query " + r.Query
 	if r.Sync != "" {
@@ -37,6 +31,19 @@ func (e Env) routineInput(ctx context.Context, w workspace.Workspace, r workspac
 
 func (e Env) readInput(ctx context.Context, input workspace.Input) ([]byte, query.Evidence, error) {
 	var empty query.Evidence
+	if input.Reads != "" {
+		source, err := e.localSource(ctx, input.Reads, "")
+		if err != nil {
+			return nil, empty, err
+		}
+		answer, err := source.read(ctx, query.Request{}, 0)
+		if err != nil {
+			return nil, empty, err
+		}
+		proof := answer.Evidence(input.Reads)
+		proof.File = true
+		return answer.Data, proof, nil
+	}
 	if input.Model != "" {
 		report, err := e.calculate(ctx, input.Model)
 		if err != nil {
@@ -70,6 +77,17 @@ func (e Env) readInput(ctx context.Context, input workspace.Input) ([]byte, quer
 	return data, answer.Evidence(input.Query), err
 }
 
+func (e Env) verifyFile(ctx context.Context, input workspace.Input, original query.Evidence) error {
+	_, current, err := e.readInput(ctx, input)
+	if err != nil {
+		return fmt.Errorf("could not recheck %s: %w", input.Reads, err)
+	}
+	if !reflect.DeepEqual(original.Facts(), current.Facts()) {
+		return errors.New("the input file changed during the read; run the routine again")
+	}
+	return nil
+}
+
 func (e Env) versionFor(ctx context.Context, input workspace.Input) (dataset.Snapshot, query.Retained, error) {
 	selected := int64(input.Version)
 	latest := input.Version == workspace.Latest
@@ -89,12 +107,14 @@ func (e Env) versionFor(ctx context.Context, input workspace.Input) (dataset.Sna
 func (e Env) recheckInput(ctx context.Context, r workspace.Routine, p state.Proposal) error {
 	stale := fmt.Errorf("the input changed. Run dipper %s again for a fresh suggestion", p.Routine)
 	if r.Reads != "" {
-		if p.Input.Name != "" {
+		if !p.Input.File || p.Input.Name != r.Reads {
 			return stale
 		}
+		// A fresh file fingerprint is checked inside Store.Start after the
+		// destination-specific checks, which give more useful errors.
 		return nil
 	}
-	if r.Query+r.Sync+r.Model != p.Input.Name || (r.Sync != "") != (p.Input.Stored.Number != 0) || (r.Model != "") != (len(p.Input.Inputs) != 0) {
+	if p.Input.File || r.Query+r.Sync+r.Model != p.Input.Name || (r.Sync != "") != (p.Input.Stored.Number != 0) || (r.Model != "") != (len(p.Input.Inputs) != 0) {
 		return stale
 	}
 	_, current, err := e.readInput(ctx, r.Input)
@@ -108,7 +128,7 @@ func (e Env) recheckInput(ctx context.Context, r workspace.Routine, p state.Prop
 }
 
 func (e Env) showInput(input query.Evidence, target string) {
-	if input.Name == "" {
+	if input.Name == "" || input.File {
 		return
 	}
 	e.showEvidence(input)

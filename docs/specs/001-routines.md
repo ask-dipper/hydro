@@ -82,7 +82,7 @@ A connection's total covers every action on that file and list, including throug
 
 Only this workspace's Dipper records count. This is not a sum of everything in the source system or across copies of the workspace.
 
-A routine takes one input. `reads` passes the file's contents to the script. `query` uses a [saved query](002-connectors.md) and optional `last_complete_days`. `sync` uses a [stored copy](003-data.md#sync-when-history-matters) with a version and optional freshness requirement. `model` runs a [shared calculation](../models.md#feed-a-routine). Queries, stored copies and models include source details in the JSON passed to the script. Recheck the input at approval without rerunning that script.
+A routine takes one input. `reads` passes the contents of a regular workspace file (up to 64 MiB, outside `.dipper`) to the script. `query` uses a [saved query](002-connectors.md) and optional `last_complete_days`. `sync` uses a [stored copy](003-data.md#sync-when-history-matters) with a version and optional freshness requirement. `model` runs a [shared calculation](../models.md#feed-a-routine). Queries, stored copies and models include source details in the JSON passed to the script. Recheck the input at approval without rerunning that script.
 
 **The script** can be in any language. It receives the data as JSON and returns proposals as JSON. It can't make changes through Dipper, only propose them.
 
@@ -157,6 +157,12 @@ Show accepted advice on new suggestions for the same file, list, identifying fie
 - **The script fails or returns nonsense.** Nothing is proposed, and the command exits non-zero.
 - **A file has a mistake.** Dipper names the file and what's wrong.
 
+### File input checks
+
+[Try an old suggestion](../../examples/README.md#try-approving-an-old-suggestion). For `reads`, record the path, read time and a fingerprint of the exact input bytes. Check the file after the script and again at approval, even for an addition or a field that wasn't displayed. A changed file or connection needs a fresh suggestion. A pending proposal from before file fingerprints existed needs a new run. History doesn't need the original file.
+
+A routine proposes independent changes. When it reads and edits the same file, approving one suggestion may change the input for the others. Allow **only the exact result of the confirmed edit** for remaining proposals from that run. Record the expected file fingerprint before delivery. Advance the others only when the change is confirmed made. Keep their original reading intact and show the preceding approval number. A new run, even one that keeps an identical proposal's number, starts a new group. A different routine cannot advance this group. If changes depend on one another, propose one at a time and rerun between decisions.
+
 ### File receipts
 
 Dipper takes a workspace write lock before rechecking an approval or recovering a change. A second attempt reports that the workspace is busy rather than waiting with stale settings. It prepares two names (hard links) for one empty file inside `.dipper/` and records the receipt, destination and approval together before writing anything to the destination. Only an atomic rename can deliver that file. The other link preserves file identity until the outcome is recorded. This requires local hard links and one filesystem for the workspace. It handles a stopped process, not a restored or tampered workspace. Validate and edit the same file contents. Check file identity, permissions and contents again just before delivery. An editor that ignores Dipper's lock could still write between that check and the rename. Avoid editing the file during approval.
@@ -164,7 +170,7 @@ Dipper takes a workspace write lock before rechecking an approval or recovering 
 ## Not included
 
 - Real systems. `json-file` stands in for them. Each real one will need code that knows how to talk to it, kept out of the core.
-- Noticing a change in the input file behind a new item. A [saved query input](002-connectors.md) is rechecked even for a new item.
+- Tracking files a script opens on its own. Only its declared input is rechecked.
 - Checking the script's own sums. A limit on an order's cost relies on the cost the script gives.
 - Several changes that must happen together.
 - Schedules, a server, passwords, or more than one person.

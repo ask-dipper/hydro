@@ -29,6 +29,12 @@ Things to try:
 
 To start over, move the example you tried out of `playground/` and run `just play` again. Keep any files you changed.
 
+## Try approving an old suggestion
+
+In a fresh copy of `playground/cafe`, run `../../bin/dipper order-stock` and press Enter to leave the oat milk order waiting. In `stock.json`, change its `on_shelf` count from 10 to 100. Run `../../bin/dipper approve 1`. Dipper refuses the old order. Run `order-stock` again and the order is gone.
+
+For a routine reading a file directly, the script can see the whole file. Even a formatting edit can mean a fresh run. You can still approve several independent changes proposed together. Dipper checks for the exact file its preceding approval wrote and shows the earlier change's number. A manual edit or another routine's write doesn't qualify. Use a [model](../docs/models.md) to select just the fields you need.
+
 ## Limit several changes together
 
 In a fresh copy of the café, run `../../bin/dipper order-stock` and approve the $115 oat milk order. Coffee at $532 is over the $500 per-order limit. Edit the coffee's `unit_cost` in `stock.json` from 14 to 13 and run the routine again.

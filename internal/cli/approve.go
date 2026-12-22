@@ -18,6 +18,7 @@ import (
 
 	"github.com/ask-dipper/dipper/internal/item"
 	"github.com/ask-dipper/dipper/internal/jsonfile"
+	"github.com/ask-dipper/dipper/internal/query"
 	"github.com/ask-dipper/dipper/internal/routine"
 	"github.com/ask-dipper/dipper/internal/state"
 	"github.com/ask-dipper/dipper/internal/workspace"
@@ -31,13 +32,18 @@ func (e Env) suggest(ctx context.Context, name string, r workspace.Routine) (err
 	if err != nil {
 		return err
 	}
-	data, input, err := e.routineInput(ctx, w, r)
+	data, input, err := e.routineInput(ctx, r)
 	if err != nil {
 		return err
 	}
 	results, skipped, err := plan.Propose(ctx, w, r, data, e.Stderr)
 	if err != nil {
 		return err
+	}
+	if input.File {
+		if err := e.verifyFile(ctx, r.Input, input); err != nil {
+			return err
+		}
 	}
 	store, err := state.Open(ctx, e.Dir)
 	if err != nil {
@@ -109,6 +115,14 @@ func (e Env) suggest(ctx context.Context, name string, r workspace.Routine) (err
 	undecided := 0
 	var failed error
 	for _, p := range saved {
+		if terminal != nil && input.File {
+			// A previous yes at this same prompt may have changed a shared input.
+			current, err := store.Get(ctx, p.ID)
+			if err != nil {
+				return err
+			}
+			p = current
+		}
 		e.show(p)
 		answer := later
 		if terminal != nil {
@@ -263,15 +277,29 @@ func (e Env) attempt(ctx context.Context, store *state.Store, p state.Proposal) 
 		return err
 	}
 
+	var fileInput query.Evidence
+	if p.Input.File {
+		if _, fileInput, err = e.readInput(ctx, r.Input); err != nil {
+			return fmt.Errorf("could not recheck %s: %w", r.Reads, err)
+		}
+	}
 	receipt, err := journal.Stage(plan.File)
 	if err != nil {
 		return err
 	}
-	attempt := state.Attempt{Destination: receipt.Destination, Receipt: receipt.ID}
+	attempt := state.Attempt{Destination: receipt.Destination, Receipt: receipt.ID, FileInput: fileInput, Follows: p.Follows}
 	if err := store.Start(ctx, p.ID, account(), attempt, plan.Limits.Totals()); err != nil {
 		return errors.Join(err, receipt.Forget())
 	}
-	// Checked once more while nothing else can change it. Keep the receipt
+	if p.Input.File {
+		receipt.BeforePublish = func(before, after []byte) error {
+			if fileInput.Account != receipt.Destination {
+				return e.verifyFile(ctx, r.Input, fileInput)
+			}
+			return store.TrackFileEdit(ctx, p.ID, receipt.ID, query.Digest(before), query.Digest(after))
+		}
+	}
+	// Checked once more while holding the lock. Keep the receipt
 	// through the outcome commit, including if the process is killed.
 	if plan.Action.Add != "" {
 		err = plan.Items.Add(receipt, p.Name, set, plan.Action.Sets, check)
@@ -387,6 +415,9 @@ func (e Env) withState(ctx context.Context, do func(*state.Store) error) (err er
 func (e Env) show(p state.Proposal) {
 	e.printf("%s %s (%s)\n", reference(p.ID, p.Status), p.Name, p.Action)
 	e.showInput(p.Input, p.Target)
+	if p.Follows != 0 {
+		e.printf("  Input includes the approved change #%d from this routine.\n", p.Follows)
+	}
 	_, _ = fmt.Fprint(e.Stdout, cleanLines(p.Summary+p.Projection))
 	e.printf("  Why: %s\n  Expected: %s\n", p.Reason, p.Expected)
 	if p.Note != "" {

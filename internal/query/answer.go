@@ -74,14 +74,18 @@ type Dependency struct {
 type Evidence struct {
 	Observation
 	Name   string       `json:"name"`
+	File   bool         `json:"file,omitempty"`
 	Digest string       `json:"digest"`
 	Stored Retained     `json:"stored,omitzero"`
 	Inputs []Dependency `json:"inputs,omitempty"`
 }
 
+// Digest fingerprints exact input bytes without retaining their contents.
+func Digest(data []byte) string { return fmt.Sprintf("%x", sha256.Sum256(data)) }
+
 // Evidence records a fingerprint rather than a copy of the answer.
 func (a Answer) Evidence(name string) Evidence {
-	return Evidence{Observation: a.Observation, Name: name, Digest: fmt.Sprintf("%x", sha256.Sum256(a.Data))}
+	return Evidence{Observation: a.Observation, Name: name, Digest: Digest(a.Data)}
 }
 
 // Facts ignores a changing query time. Stored versions keep their read time.

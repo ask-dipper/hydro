@@ -55,6 +55,8 @@ type Proposal struct {
 	Expected   string
 	Note       string
 	Advice     []Advice
+	Follows    int64  // last change from the same run applied to this input
+	fileDigest string // exact input expected now, including that change
 	Input      query.Evidence
 	Status     Status
 }
@@ -88,7 +90,7 @@ CREATE UNIQUE INDEX one_sending ON proposals (target, name) WHERE status = 'send
 PRAGMA user_version = 1;
 `
 
-const columns = `id, routine, connection, action, target, item_key, name, before, set_to, summary, reason, expected, note, status, input, projection, advice`
+const columns = `id, routine, connection, action, target, item_key, name, before, set_to, summary, reason, expected, note, status, input, projection, advice, file_digest, follows`
 
 // Store is an open state database.
 type Store struct {
@@ -222,9 +224,14 @@ func (s *Store) migrate(ctx context.Context) error {
 			}
 			fallthrough
 		case 9:
-			_, err := tx.ExecContext(ctx, lessonSchema)
-			return err
+			if _, err := tx.ExecContext(ctx, lessonSchema); err != nil {
+				return err
+			}
+			fallthrough
 		case 10:
+			_, err := tx.ExecContext(ctx, fileSchema, now())
+			return err
+		case 11:
 			return nil
 		default:
 			return errors.New("they were made by a newer version of Dipper, so update Dipper first")
@@ -239,7 +246,9 @@ func (p Proposal) candidate() [3]string { return [3]string{p.Routine, p.Target, 
 func (p Proposal) comparableDetails() Proposal {
 	p.ID = 0
 	p.Projection = ""
-	p.Input = p.Input.Facts()
+	p.Input = p.expectedInput().Facts()
+	p.Follows = 0
+	p.fileDigest = ""
 	return p
 }
 
@@ -323,6 +332,11 @@ func (s *Store) Suggest(ctx context.Context, routine string, input query.Evidenc
 				return err
 			}
 		}
+		if input.File && len(saved) > 0 {
+			if err := groupFileReads(ctx, tx, routine, input); err != nil {
+				return err
+			}
+		}
 		return recordBlocks(ctx, tx, routine, input, blocks)
 	})
 	return saved, err
@@ -355,7 +369,11 @@ func (s *Store) Reject(ctx context.Context, id int64, by, why string) error {
 }
 
 // Attempt identifies a destination and the evidence needed to check one write.
-type Attempt struct{ Destination, Receipt string }
+type Attempt struct {
+	Destination, Receipt string
+	FileInput            query.Evidence // fresh reading for approval, never the rows
+	Follows              int64          // most recent peer the person was shown
+}
 
 // Start records approval and the receipt before touching the destination.
 func (s *Store) Start(ctx context.Context, id int64, by string, attempt Attempt, rules limits.Totals) error {
@@ -407,6 +425,9 @@ func (s *Store) Start(ctx context.Context, id int64, by string, attempt Attempt,
 		if err := checkInput(ctx, tx, p.Input); err != nil {
 			return err
 		}
+		if p.Input.File && (p.Follows != attempt.Follows || !reflect.DeepEqual(p.expectedInput().Facts(), attempt.FileInput.Facts())) {
+			return fmt.Errorf("the input file changed. Run dipper %s again for a fresh suggestion", p.Routine)
+		}
 		if err := checkAdvice(ctx, tx, p); err != nil {
 			return err
 		}
@@ -438,15 +459,23 @@ func (s *Store) Resolve(ctx context.Context, id int64, made bool, comment, by st
 }
 
 func (s *Store) end(ctx context.Context, id int64, status Status, comment, by string) error {
-	result, err := s.db.ExecContext(ctx, `UPDATE proposals SET status=?,comment=?,ended_at=?,checked_by=? WHERE id=? AND status=?`, status, comment, now(), by, id, Sending)
-	if err != nil {
-		return err
-	}
-	n, err := result.RowsAffected()
-	if err == nil && n != 1 {
-		return errors.New("this change has no unresolved attempt")
-	}
-	return err
+	return s.transaction(ctx, func(tx *sql.Tx) error {
+		result, err := tx.ExecContext(ctx, `UPDATE proposals SET status=?,comment=?,ended_at=?,checked_by=? WHERE id=? AND status=?`, status, comment, now(), by, id, Sending)
+		if err != nil {
+			return err
+		}
+		n, err := result.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if n != 1 {
+			return errors.New("this change has no unresolved attempt")
+		}
+		if status == Done {
+			return advancePeers(ctx, tx, id)
+		}
+		return nil
+	})
 }
 
 // decide moves a proposal on from waiting, and fails if it already has been.
@@ -492,7 +521,7 @@ func list(ctx context.Context, tx *sql.Tx, status Status) (found []Proposal, err
 func scan(row interface{ Scan(...any) error }, extra ...any) (Proposal, error) {
 	var p Proposal
 	var evidence, reminders string
-	fields := []any{&p.ID, &p.Routine, &p.Connection, &p.Action, &p.Target, &p.Key, &p.Name, &p.Before, &p.Set, &p.Summary, &p.Reason, &p.Expected, &p.Note, &p.Status, &evidence, &p.Projection, &reminders}
+	fields := []any{&p.ID, &p.Routine, &p.Connection, &p.Action, &p.Target, &p.Key, &p.Name, &p.Before, &p.Set, &p.Summary, &p.Reason, &p.Expected, &p.Note, &p.Status, &evidence, &p.Projection, &reminders, &p.fileDigest, &p.Follows}
 	err := row.Scan(append(fields, extra...)...)
 	if err == nil && reminders != "" && json.Unmarshal([]byte(reminders), &p.Advice) != nil {
 		return p, errors.New("cannot verify the recorded advice")

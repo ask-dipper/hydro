@@ -12,6 +12,7 @@ import (
 	"github.com/ask-dipper/dipper/internal/cli"
 	"github.com/ask-dipper/dipper/internal/item"
 	"github.com/ask-dipper/dipper/internal/jsonfile"
+	"github.com/ask-dipper/dipper/internal/query"
 	"github.com/ask-dipper/dipper/internal/routine"
 	"github.com/ask-dipper/dipper/internal/state"
 	"github.com/ask-dipper/dipper/internal/workspace"
@@ -178,10 +179,13 @@ func interruptedWriter(t *testing.T, phase string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Start(ctx, p.ID, "test", state.Attempt{Destination: plan.File, Receipt: receipt.ID}, nil); err != nil {
+	if err := store.Start(ctx, p.ID, "test", state.Attempt{Destination: plan.File, Receipt: receipt.ID, FileInput: p.Input}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if phase != "before" {
+		receipt.BeforePublish = func(before, after []byte) error {
+			return store.TrackFileEdit(ctx, p.ID, receipt.ID, query.Digest(before), query.Digest(after))
+		}
 		var set item.Item
 		if err := item.Decode([]byte(p.Set), &set); err != nil {
 			t.Fatal(err)

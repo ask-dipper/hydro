@@ -51,6 +51,9 @@ type Receipt struct {
 	ID          string
 	Destination string
 	root        *os.Root
+	// BeforePublish can verify the original bytes and record the planned edit
+	// before the rename, without ever treating it as proof of delivery.
+	BeforePublish func(before, after []byte) error
 }
 
 var validReceipt = regexp.MustCompile(`^[A-Z2-7]{26,}$`)
@@ -64,7 +67,7 @@ func (j *Journal) Receipt(id, destination string) (Receipt, error) {
 	if !validReceipt.MatchString(id) || !filepath.IsLocal(destination) || filepath.Clean(destination) != destination {
 		return Receipt{}, errors.New("missing or invalid file receipt")
 	}
-	return Receipt{id, destination, j.root}, nil
+	return Receipt{ID: id, Destination: destination, root: j.root}, nil
 }
 
 // Stage reserves both names before approval. Until the attempt is durably
@@ -95,6 +98,11 @@ func (r Receipt) publish(original os.FileInfo, before, data []byte) error {
 	_, writeErr := tmp.Write(data)
 	if err := errors.Join(writeErr, tmp.Chmod(original.Mode().Perm()), tmp.Sync(), tmp.Close()); err != nil {
 		return err
+	}
+	if r.BeforePublish != nil {
+		if err := r.BeforePublish(before, data); err != nil {
+			return err
+		}
 	}
 	// Other applications don't necessarily take our directory lock. Detect
 	// both a replacement and an in-place edit before the final rename.

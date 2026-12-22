@@ -96,7 +96,9 @@ func (e Env) history(ctx context.Context, args []string) int {
 func (e Env) showRecord(r state.Record) {
 	e.show(r.Proposal)
 	e.printf("  Routine: %s\n  Target: %s (%s)\n", r.Routine, r.Target, r.Connection)
-	if r.Input.Name != "" {
+	if r.Input.File {
+		e.printf("  Input file: %s (%s), read %s\n", r.Input.Account, r.Input.Name, displayTime(r.Input.ObservedAt.Format(time.RFC3339)))
+	} else if r.Input.Name != "" {
 		e.printf("  Full revision: %s\n", r.Input.Revision)
 	}
 	e.printf("  Proposed: %s\n", displayTime(r.CreatedAt))
