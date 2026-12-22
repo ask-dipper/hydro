@@ -84,6 +84,32 @@ cp source-original source.json
 exec dipper approve 1
 grep '"value":10.125' data.json
 grep '"memo":null' data.json
+# A repeated field in the action used to create duplicate JSON on add.
+# Catch a bad edit both before suggesting and after leaving a proposal open.
+cd examples/cafe
+cp stock.json original
+cp connections/stock.yaml settings
+exec dipper order-stock
+cp $WORK/repeated-sets connections/stock.yaml
+! exec dipper approve 1
+stderr 'sets lists "product" more than once'
+! exec dipper order-stock
+stderr 'sets lists "product" more than once'
+! stdout .
+cmp stock.json original
+exec dipper history 1
+stdout 'Result: Waiting'
+cp settings connections/stock.yaml
+exec dipper approve 1
+exec dipper order-stock
+stdout 'Nothing to suggest'
+-- repeated-sets --
+type: json-file
+file: stock.json
+actions:
+  place-order:
+    add: orders
+    sets: [product, product, quantity, cost]
 -- connections/source.yaml --
 type: json-file
 file: source.json

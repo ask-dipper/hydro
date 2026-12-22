@@ -221,7 +221,7 @@ func (c Collection) edit(
 	}
 	want[c.Name] = wanted
 	var got map[string]any
-	if err := item.Decode(edited, &got); err != nil || !reflect.DeepEqual(got, want) {
+	if !json.RawMessage(edited).IsValid() || item.Decode(edited, &got) != nil || !reflect.DeepEqual(got, want) {
 		return fmt.Errorf("%s isn't written in a way Dipper can safely edit", c.Path)
 	}
 	return receipt.publish(original, raw, edited)

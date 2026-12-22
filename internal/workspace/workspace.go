@@ -17,6 +17,7 @@ import (
 
 	"github.com/goccy/go-yaml"
 
+	"github.com/ask-dipper/dipper/internal/item"
 	"github.com/ask-dipper/dipper/internal/limits"
 )
 
@@ -152,6 +153,18 @@ func (a Action) validate() error {
 	if len(a.Sets) == 0 {
 		return errors.New(`"sets" is missing`)
 	}
+	if item.Identity(a.Key()) == "" || item.Identity(a.Collection()) == "" {
+		return errors.New("the list and identifying field must have visible names")
+	}
+	if err := fieldList("sets", a.Sets); err != nil {
+		return err
+	}
+	if err := fieldList("show", a.Show); err != nil {
+		return err
+	}
+	if err := fieldList("optional", a.Optional); err != nil {
+		return err
+	}
 	if slices.Contains(a.Sets, a.Key()) {
 		return fmt.Errorf("sets can't include %s, because that's how Dipper tells things apart", a.Key())
 	}
@@ -182,6 +195,22 @@ func (a Action) validate() error {
 		if a.Limits[field].MaxChange != nil {
 			return fmt.Errorf("%s has a max_change, but something new has nothing to change from", field)
 		}
+	}
+	return nil
+}
+
+// Sets determines the order of fields in a new record. A repeated field
+// there would write the same JSON name twice.
+func fieldList(setting string, fields []string) error {
+	seen := map[string]bool{}
+	for _, field := range fields {
+		if item.Identity(field) == "" {
+			return fmt.Errorf("%s needs visible field names", setting)
+		}
+		if seen[field] {
+			return fmt.Errorf("%s lists %q more than once", setting, field)
+		}
+		seen[field] = true
 	}
 	return nil
 }

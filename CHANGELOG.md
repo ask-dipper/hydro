@@ -6,7 +6,7 @@ Changes a user would notice. The format follows [Keep a Changelog](https://keepa
 
 ### Fixed
 
-- Routine inputs, file destinations and proposals now refuse repeated JSON field names. A script must use exact proposal field names. A missing list cannot be represented by `null`.
+- Routine inputs, file destinations and proposals now refuse repeated JSON field names. A script must use exact proposal field names. Use `[]` for an empty list. Dipper refuses repeated fields in `sets`, `show` and `optional`, so it can't write a field twice when adding a record.
 
 - Direct file routines no longer inherit the full environment, print diagnostics beside an approval or echo the run command in errors. Failed file scripts can still show a short, quoted explanation.
 
