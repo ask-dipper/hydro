@@ -100,6 +100,8 @@ In the copy where you ran a routine, try:
 
 Choose the numbers from your list. In the café, `1` is the oat milk order. It shows the proposed quantity and cost, the reason, the expected result and any decision. `B1` is the blocked coffee order. The cost was over the limit, so you can't approve it. If the outcome is unknown, Dipper won't send the change again.
 
+To see the difference between the estimate and the decision, start with a fresh café and set the coffee's `unit_cost` to 12. Run `order-stock` and approve both orders, oat milk first. Look at `history 2`. The original coffee estimate used $0 + $456. At approval it was $115 + $456 = $571, under the $600 limit. That's the amount checked, even if a later write failed. The result tells you whether the change was made.
+
 History uses the records in this workspace. It doesn't rerun a script, read the original data or ask for a token. It shows the local computer account that decided, which cannot prove who was at the keyboard.
 
 ## Compare expectations with what happened

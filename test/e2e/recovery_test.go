@@ -94,6 +94,7 @@ func TestInterruptedChange(t *testing.T) {
 				t.Fatal("incorrect setup at interruption")
 			}
 			run(0, "#1  Unknown", "history")
+			run(0, "At approval, size over 7 days: 0 + 3 = 3 (limit 10)", "history", "1")
 			run(0, "Use dipper check 1", "history", "1")
 			run(1, "Use dipper check 1 first", "follow-up", "1", "--actual", "it looks fine")
 			run(0, "No completed changes", "follow-up")
@@ -134,6 +135,7 @@ func TestInterruptedChange(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
+			run(0, "At approval, size over 7 days: 0 + 3 = 3 (limit 10)", "history", "1")
 			run(0, "no interrupted change", "check", "1")
 			run(1, "record cannot be changed", "check", "1", "--confirm", "not-made", "--reason", "mistake")
 			run(1, "already approved", "approve", "1")
@@ -182,7 +184,7 @@ func interruptedWriter(t *testing.T, phase string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Start(ctx, p.ID, "test", state.Attempt{Destination: plan.File, Receipt: receipt.ID, FileInput: p.Input}, nil); err != nil {
+	if err := store.Start(ctx, p.ID, "test", state.Attempt{Destination: plan.File, Receipt: receipt.ID, FileInput: p.Input}, plan.Limits.Totals()); err != nil {
 		t.Fatal(err)
 	}
 	if phase != "before" {

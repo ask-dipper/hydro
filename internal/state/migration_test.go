@@ -43,7 +43,7 @@ func TestUnresolvedFileBeforeReceipts(t *testing.T) {
 	}
 	defer func() { _ = s.Close() }()
 	r, err := s.Record(ctx, first, false)
-	if err != nil || r.Status != Sending || r.DecidedBy != "original" || r.Attempt.Receipt != "" {
+	if err != nil || r.Status != Sending || r.DecidedBy != "original" || r.Attempt.Receipt != "" || r.ApprovalTotals != nil {
 		t.Fatalf("unexpected migration: %+v, %v", r, err)
 	}
 	r, err = s.Record(ctx, second, false)
@@ -68,6 +68,10 @@ func TestUnresolvedFileBeforeReceipts(t *testing.T) {
 	}
 	if err := s.Start(ctx, next, "other", attempt, nil); err != nil {
 		t.Fatal(err)
+	}
+	r, err = s.Record(ctx, next, false)
+	if err != nil || r.ApprovalTotals == nil || len(r.ApprovalTotals) != 0 {
+		t.Fatalf("expected recorded absence of rolling limits: %+v %v", r, err)
 	}
 	if err := s.Resolve(ctx, first, false, "change my mind", "checker"); err == nil {
 		t.Fatal("overwrote an existing resolution")

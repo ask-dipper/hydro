@@ -142,7 +142,7 @@ dipper history B1           show a blocked suggestion and the reason
 
 [Check a waiting suggestion](../../examples/README.md#check-a-waiting-suggestion) against today's input, destination, notes, lessons, limits and earlier decisions. Show the original suggestion and current rolling totals, or explain the refusal and exit non-zero. A live input can ask for access again. Don't run the routine script, stage a change, make a decision or reserve an amount. Passing doesn't guarantee a write will succeed. Repeat every check at approval.
 
-History keeps the proposal as shown, not a reconstruction from today's files. The time is UTC. Decisions record the local account and any reason for rejection. Blocks have their own numbering, beginning when this feature is installed. A block cannot be approved. Skipped items are not proposals.
+History keeps the proposal as shown, not a reconstruction from today's files. Record the rolling totals checked at approval in the same transaction as the decision, using the same time for the limit window and approval. Keep them even if delivery fails or the outcome is unknown. An estimate at suggestion, a later check and the amount at approval may all differ. Never infer the approval totals for older records. The time is UTC. Decisions record the local account and any reason for rejection. Blocks have their own numbering, beginning when this feature is installed. A block cannot be approved. Skipped items are not proposals.
 
 ### What happened afterwards
 

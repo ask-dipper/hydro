@@ -57,7 +57,12 @@ exec dipper history 1
 cmp stdout saved
 cp before stock.json
 exec dipper approvals --check 1
+exec python3 $WORK/edit.py connections/stock.yaml 'max_total: { amount: 600, days: 7 }' ''
 exec dipper approve 1
+cp original connections/stock.yaml
+exec dipper history 1
+stdout 'At suggestion, cost over 7 days'
+stdout 'No rolling limit applied at approval'
 ! exec dipper approvals --check 1
 stderr 'already approved and made'
 exec dipper approvals

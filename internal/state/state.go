@@ -236,9 +236,17 @@ func (s *Store) migrate(ctx context.Context) error {
 		case 11:
 			// Selection metadata now includes the exact fields stored. Don't
 			// let an older reader silently ignore these and mix histories.
-			_, err := tx.ExecContext(ctx, "PRAGMA user_version=12;")
-			return err
+			if _, err := tx.ExecContext(ctx, "PRAGMA user_version=12;"); err != nil {
+				return err
+			}
+			fallthrough
 		case 12:
+			// An empty string means the evidence was never recorded. [] means
+			// there were no rolling limits when this change was approved.
+			_, err := tx.ExecContext(ctx, `ALTER TABLE proposals ADD COLUMN approval_totals TEXT NOT NULL DEFAULT '';
+ PRAGMA user_version=13;`)
+			return err
+		case 13:
 			return nil
 		default:
 			return errors.New("they were made by a newer version of Dipper, so update Dipper first")
@@ -371,7 +379,7 @@ func (s *Store) Get(ctx context.Context, id int64) (Proposal, error) {
 // Reject says no to a waiting proposal.
 func (s *Store) Reject(ctx context.Context, id int64, by, why string) error {
 	return s.transaction(ctx, func(tx *sql.Tx) error {
-		return decide(ctx, tx, id, Rejected, by, why)
+		return decide(ctx, tx, id, Rejected, by, why, time.Now().UTC())
 	})
 }
 
@@ -388,7 +396,7 @@ func (s *Store) CheckApproval(ctx context.Context, id int64, attempt Attempt, ru
 	var totals []string
 	err := s.transaction(ctx, func(tx *sql.Tx) error {
 		var err error
-		totals, err = checkStart(ctx, tx, id, attempt, rules)
+		totals, err = checkStart(ctx, tx, id, attempt, rules, time.Now().UTC())
 		return err
 	})
 	return totals, err
@@ -398,18 +406,24 @@ func (s *Store) CheckApproval(ctx context.Context, id int64, attempt Attempt, ru
 // decision. Never rely on the result of an earlier CheckApproval.
 func (s *Store) Start(ctx context.Context, id int64, by string, attempt Attempt, rules limits.Totals) error {
 	return s.transaction(ctx, func(tx *sql.Tx) error {
-		if _, err := checkStart(ctx, tx, id, attempt, rules); err != nil {
+		at := time.Now().UTC()
+		totals, err := checkStart(ctx, tx, id, attempt, rules, at)
+		if err != nil {
 			return err
 		}
-		if err := decide(ctx, tx, id, Sending, by, ""); err != nil {
+		encoded, err := json.Marshal(totals)
+		if err != nil {
 			return err
 		}
-		_, err := tx.ExecContext(ctx, `UPDATE proposals SET destination=?,receipt=? WHERE id=?`, attempt.Destination, attempt.Receipt, id)
+		if err := decide(ctx, tx, id, Sending, by, "", at); err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `UPDATE proposals SET destination=?,receipt=?,approval_totals=? WHERE id=?`, attempt.Destination, attempt.Receipt, string(encoded), id)
 		return err
 	})
 }
 
-func checkStart(ctx context.Context, tx *sql.Tx, id int64, attempt Attempt, rules limits.Totals) ([]string, error) {
+func checkStart(ctx context.Context, tx *sql.Tx, id int64, attempt Attempt, rules limits.Totals, at time.Time) ([]string, error) {
 	p, err := scan(tx.QueryRowContext(ctx, `SELECT `+columns+` FROM proposals WHERE id=?`, id))
 	if err != nil {
 		return nil, err
@@ -443,9 +457,9 @@ func checkStart(ctx context.Context, tx *sql.Tx, id int64, attempt Attempt, rule
 			return nil, err
 		}
 	}
-	var totals []string
+	totals := []string{}
 	if len(rules) != 0 {
-		used, err := usage(ctx, tx, target, rules, time.Now().UTC())
+		used, err := usage(ctx, tx, target, rules, at)
 		if err != nil {
 			return nil, err
 		}
@@ -512,9 +526,9 @@ func (s *Store) end(ctx context.Context, id int64, status Status, comment, by st
 }
 
 // decide moves a proposal on from waiting, and fails if it already has been.
-func decide(ctx context.Context, tx *sql.Tx, id int64, to Status, by, comment string) error {
+func decide(ctx context.Context, tx *sql.Tx, id int64, to Status, by, comment string, at time.Time) error {
 	result, err := tx.ExecContext(ctx, `UPDATE proposals SET status = ?, decided_at = ?, decided_by = ?, comment = ?
-		WHERE id = ? AND status = ?`, to, now(), by, comment, id, Waiting)
+		WHERE id = ? AND status = ?`, to, at.Format(time.RFC3339Nano), by, comment, id, Waiting)
 	if err != nil {
 		return err
 	}

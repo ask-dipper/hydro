@@ -83,6 +83,7 @@ type Record struct {
 	CreatedAt, DecidedAt, DecidedBy, EndedAt, Comment string
 	Attempt                                           Attempt
 	CheckedBy                                         string
+	ApprovalTotals                                    []string // nil if never recorded; empty if no rolling limits applied
 	Reports                                           []FollowUp
 }
 
@@ -99,8 +100,14 @@ func (s *Store) Record(ctx context.Context, id int64, block bool) (Record, error
 			r.Status = Blocked
 		}
 	} else {
-		row := s.db.QueryRowContext(ctx, `SELECT `+columns+`, created_at, coalesce(decided_at,''), coalesce(decided_by,''), coalesce(ended_at,''), coalesce(comment,''), destination,receipt,checked_by FROM proposals WHERE id=?`, id)
-		r.Proposal, err = scan(row, &r.CreatedAt, &r.DecidedAt, &r.DecidedBy, &r.EndedAt, &r.Comment, &r.Attempt.Destination, &r.Attempt.Receipt, &r.CheckedBy)
+		var totals string
+		row := s.db.QueryRowContext(ctx, `SELECT `+columns+`, created_at, coalesce(decided_at,''), coalesce(decided_by,''), coalesce(ended_at,''), coalesce(comment,''), destination,receipt,checked_by,approval_totals FROM proposals WHERE id=?`, id)
+		r.Proposal, err = scan(row, &r.CreatedAt, &r.DecidedAt, &r.DecidedBy, &r.EndedAt, &r.Comment, &r.Attempt.Destination, &r.Attempt.Receipt, &r.CheckedBy, &totals)
+		if err == nil && totals != "" {
+			if json.Unmarshal([]byte(totals), &r.ApprovalTotals) != nil || r.ApprovalTotals == nil {
+				return r, errors.New("cannot read the recorded approval totals")
+			}
+		}
 	}
 	if errors.Is(err, sql.ErrNoRows) {
 		return r, ErrNotFound

@@ -93,6 +93,19 @@ func (e Env) history(ctx context.Context, args []string) int {
 	}))
 }
 
+func (e Env) showApprovalTotals(r state.Record) {
+	switch {
+	case len(r.ApprovalTotals) > 0:
+		for _, line := range r.ApprovalTotals {
+			e.printf("  At approval, %s\n", line)
+		}
+	case r.ApprovalTotals == nil:
+		e.printf("  Rolling totals at approval weren't recorded.\n")
+	case r.Projection != "":
+		e.printf("  No rolling limit applied at approval.\n")
+	}
+}
+
 func (e Env) showRecord(r state.Record) {
 	e.show(r.Proposal)
 	e.printf("  Routine: %s\n  Target: %s (%s)\n", r.Routine, r.Target, r.Connection)
@@ -108,6 +121,9 @@ func (e Env) showRecord(r state.Record) {
 			decision = "Rejected"
 		}
 		e.printf("  %s by %s at %s\n", decision, r.DecidedBy, displayTime(r.DecidedAt))
+		if r.Status != state.Rejected {
+			e.showApprovalTotals(r)
+		}
 	}
 	e.printf("  Result: %s", resultLabel(r.Status))
 	if r.CheckedBy != "" {

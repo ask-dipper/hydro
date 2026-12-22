@@ -51,12 +51,24 @@ stdout 'Routine: ad-budgets'
 stdout 'Target: json-file:ads.json#campaigns'
 stdout 'Approved by .+ at .* UTC'
 stdout 'Result: Made at .* UTC'
+! stdout 'at approval|At approval'
 exec dipper history 2
 stdout 'Rejected by .+ at .* UTC'
 stdout 'Because: wait until Monday'
 ! stdout 'Approved by'
 ! exec dipper history B3
 stderr 'no history entry B3'
+cmp ads.json after.json
+
+# Old approvals with no initial projection might still have been subject
+# to rolling limits. Migration must not attribute today's rules to them.
+exec python3 $WORK/legacy.py
+exec dipper history 1
+stdout 'Rolling totals at approval weren.t recorded'
+stdout 'Result: Made'
+! stdout 'No rolling limit applied'
+exec dipper history 2
+! stdout 'at approval'
 cmp ads.json after.json
 
 # Running a second routine replaces the first suggestion, not its record.
@@ -81,3 +93,8 @@ stdout 'Coffee Beans'
 exec dipper history 1
 stdout 'Oat Milk'
 stdout 'Result: Made'
+-- legacy.py --
+from contextlib import closing
+import sqlite3
+with closing(sqlite3.connect('.dipper/state.db')) as db:
+    db.executescript('ALTER TABLE proposals DROP COLUMN approval_totals; PRAGMA user_version=12;')

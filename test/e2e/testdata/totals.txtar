@@ -11,7 +11,10 @@ stderr 'value over 7 days would total 0.300000001, and the limit is 0.30 \(0.1 a
 cmp things.json before.json
 exec dipper history 2
 stdout 'Result: Waiting'
+! stdout 'At approval'
 exec dipper reject 2
+exec dipper history 2
+! stdout 'At approval|at approval'
 
 # A different connection and action on the same list can't evade the cap.
 # The routine has a higher cap for that same window. A shorter window also applies.
@@ -93,7 +96,27 @@ stdout 'At suggestion, value over 7 days: 0 \+ 0.001 = 0.001'
 exec dipper approvals --check 6
 stdout 'At suggestion, value over 7 days: 0 \+ 0.001 = 0.001'
 stdout 'Now, value over 7 days: 0.001 \+ 0.001 = 0.002'
+! stdout 'At approval'
+cp final.yaml routines/elsewhere.yaml
 exec dipper approve 6
+
+# The exact total used when approving survives removal of the definitions.
+rm connections routines things.json
+exec dipper history 6
+stdout 'At suggestion, value over 7 days: 0 \+ 0.001 = 0.001'
+stdout 'At approval, value over 7 days: 0.001 \+ 0.001 = 0.002 \(limit 0.003\)'
+exec dipper history 3
+stdout 'At approval, value over 1 day: 0.1 \+ 0.2 = 0.3 \(limit 0.4\)'
+stdout 'At approval, value over 7 days: 0.1 \+ 0.2 = 0.3 \(limit 0.30\)'
+exec dipper history B1
+! stdout 'At approval|at approval'
+-- final.yaml --
+description: Another list
+reads: alternate
+proposes: alternate.other
+limits:
+  value: {max_total: {amount: 0.003, days: 7}}
+run: cat ../answer.json
 -- two.json --
 {"proposals":[
  {"name":"A","set":{"value":0.001,"count":1},"reason":"r","expected":"e"},
