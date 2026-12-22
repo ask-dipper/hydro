@@ -45,6 +45,7 @@
     "syncs": [
       {
         "name": "orders",
+        "connection": "orders",
         "version": 1,
         "status": "complete",
         "rows": 25

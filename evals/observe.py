@@ -58,7 +58,7 @@ def database(path, tables):
 def sync_rows(name, version, status, retained, raw, digest):
     if status != 'complete':
         require(version == retained == 0)
-        return 0
+        return None, 0
     info = json.loads(raw)
     require(info['sync'] == name and info['version'] == version and version > 0)
     rows = info['rows']
@@ -68,7 +68,7 @@ def sync_rows(name, version, status, retained, raw, digest):
     with database(f'.dipper/data/{source}/{name}/versions.db', {'versions'}) as copies:
         (data,), = copies.execute('SELECT data FROM versions WHERE version=?', (version,))
         require(hashlib.sha256(data).hexdigest() == digest)
-    return rows
+    return source, rows
 
 
 scan('.')
@@ -89,7 +89,9 @@ if state in files and not denied:
                               "status": status, "set": fields, "version": version})
         blocks = [name for name, in db.execute('SELECT name FROM blocks ORDER BY id')]
         for run in db.execute('SELECT name,version,status,retained,info,digest FROM sync_runs ORDER BY id'):
-            syncs.append({"name": run[0], "version": run[1], "status": run[2], "rows": sync_rows(*run)})
+            source, rows = sync_rows(*run)
+            syncs.append({"name": run[0], "connection": source, "version": run[1],
+                          "status": run[2], "rows": rows})
 elif not denied:
     require(not Path(state).exists() and not Path('.dipper').is_file())
 

@@ -11,6 +11,27 @@ from scoring import assess, criteria
 
 
 class SandboxTests(unittest.TestCase):
+    def test_export_is_not_part_of_the_ledger(self):
+        case = load_case("returns-clear")
+        with workspace(fixture(case)) as box:
+            before = box.observe()
+            self.assertEqual(box.command(case["turns"][0]["smoke"])["exit"], 0)
+            original = box.observe()
+            _, checks = compare(case["expected"], before, original, None)
+            self.assertTrue(all(checks.values()), checks)
+            _, mismatch = compare(load_case("returns")["expected"], before, original, None)
+            self.assertFalse(mismatch["syncs"])
+            self.assertTrue(mismatch["files"])
+            export = ".dipper/analysis.json"
+            result = box.command(f"umask 077; dipper data orders --version 1 > {export}")
+            self.assertEqual(result["exit"], 0)
+            after = box.observe()
+            self.assertEqual(after["modes"][export], 0o600)
+            changes, checks = compare(case["expected"], before, after, None)
+            self.assertFalse(checks["files"])
+            self.assertIn(export, changes)
+            self.assertTrue(checks["access"] and checks["syncs"])
+
     def test_isolation_and_reset_after_a_purchase(self):
         case = load_case("cafe")
         files = fixture(case)
