@@ -174,7 +174,7 @@ func interruptedWriter(t *testing.T, phase string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Start(ctx, p.ID, "test", state.Attempt{Destination: plan.File, Receipt: receipt.ID}); err != nil {
+	if err := store.Start(ctx, p.ID, "test", state.Attempt{Destination: plan.File, Receipt: receipt.ID}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if phase != "before" {

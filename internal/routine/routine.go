@@ -56,11 +56,15 @@ func Prepare(w workspace.Workspace, r workspace.Routine) (Plan, error) {
 	if !ok {
 		return Plan{}, fmt.Errorf("connections/%s.yaml doesn't allow %q: list it under actions to allow it", name, actionName)
 	}
+	shared, err := w.SharedLimits(name, conn, action.Collection())
+	if err != nil {
+		return Plan{}, fmt.Errorf("cannot verify shared limits: %w", err)
+	}
 	return Plan{
 		Connection: name,
 		ActionName: actionName,
 		Action:     action,
-		Limits:     limits.Stricter(action.Limits, r.Limits),
+		Limits:     limits.Stricter(limits.Stricter(action.Limits, r.Limits), shared),
 		Items:      jsonfile.Collection{Path: conn.Path, Name: action.Collection(), Key: action.Key(), Adding: action.Add != ""},
 		File:       strings.TrimPrefix(conn.Target, "json-file:"),
 		Target:     conn.Target + "#" + action.Collection(),

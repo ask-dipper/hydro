@@ -25,6 +25,13 @@ grep '^    \{ "name": "Oat Milk, count of 2026-12-21", "product": "Oat Milk", "q
 exec dipper order-stock
 ! stdout '#'
 
+# The second order is now below 500 on its own, but takes the last seven
+# days above 600. An existing order placed outside Dipper doesn't count.
+exec python3 $WORK/lower.py
+exec dipper order-stock
+stdout 'cost over 7 days would total 609, and the limit is 600 \(115 already committed\)'
+! stdout 'Waiting for you'
+
 # Builder: sign something off, limited by a field it doesn't change.
 cd $WORK/examples/builder
 cp invoices.json before.json
@@ -35,6 +42,10 @@ exec dipper approve 1
 grep '"INV-104".*"amount": 840, "status": "approved"' invoices.json
 grep '"INV-105".*"status": "waiting"' invoices.json
 
+-- lower.py --
+from pathlib import Path
+p = Path("stock.json")
+p.write_text(p.read_text().replace('"unit_cost": 14', '"unit_cost": 13'))
 -- shop.txt --
 Blocked: Winter Coats (set-budget)
   daily budget: $50 a day → $70 a day
@@ -67,6 +78,7 @@ Blocked: Coffee Beans, count of 2026-12-21 (place-order)
   product: Oat Milk
   quantity: 46
   cost: $115
+  At suggestion, cost over 7 days: 0 + 115 = 115 (limit 600)
   Why: 10 left, and 28 sold last week
   Expected: enough for about two weeks
 

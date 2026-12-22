@@ -1,0 +1,220 @@
+# Pending proposals don't reserve an amount. Whichever is approved first uses it.
+# Each one alone is within the 0.30 limit, but the two together exceed it.
+cp answer1.json answer.json
+exec dipper add
+stdout 'At suggestion, value over 7 days: 0 \+ 0.1 = 0.1 \(limit 0.30\)'
+stdout 'Waiting for you: 2'
+exec dipper approve 1
+cp things.json before.json
+! exec dipper approve 2
+stderr 'value over 7 days would total 0.300000001, and the limit is 0.30 \(0.1 already committed\)'
+cmp things.json before.json
+exec dipper history 2
+stdout 'Result: Waiting'
+exec dipper reject 2
+
+# A different connection and action on the same list can't evade the cap.
+# The routine has a higher cap for that same window. A shorter window also applies.
+cp answer2.json answer.json
+exec dipper alias
+stdout 'Blocked: Large'
+stdout 'value over 7 days would total 0.31'
+stdout 'value over 1 day: 0.1 \+ 0.2 = 0.3 \(limit 0.4\)'
+stdout 'value over 7 days: 0.1 \+ 0.2 = 0.3 \(limit 0.30\)'
+stdout 'Blocked: Negative'
+stdout 'needs a known, nonnegative number'
+stdout 'Blocked: Text'
+stdout '#3 Exact'
+stdout 'Waiting for you: 1'
+! stdout 'limit 5'
+exec dipper approve 3
+exec dipper history 3
+stdout 'value over 7 days: 0.1 \+ 0.2 = 0.3'
+exec dipper history B1
+stdout 'value over 7 days would total 0.31'
+
+# Changing a connection's name doesn't reset history. A different list in
+# this file has its own totals. A later tighter cap applies on approval.
+mv connections/primary.yaml connections/renamed.yaml
+cp tiny.json answer.json
+exec dipper alias
+stdout '0.3 already committed'
+stdout 'Nothing to suggest'
+exec dipper elsewhere
+stdout '0 \+ 0.01 = 0.01'
+stdout '#4 Tiny'
+cp stricter.yaml routines/elsewhere.yaml
+! exec dipper approve 4
+stderr 'value over 7 days would total 0.01, and the limit is 0.005'
+
+# Field missing from a past record? No estimates. This also covers a cap
+# added after the first write, when the key was never part of the proposal.
+cp later.yaml connections/renamed.yaml
+exec dipper alias
+stdout 'can.t verify count over 7 days because the amount for #[13] is unknown'
+
+# Malformed totals cannot silently become unlimited.
+cp incomplete.yaml connections/renamed.yaml
+! exec dipper alias
+stderr 'max_total needs a nonnegative amount and whole days'
+cp negative.yaml connections/renamed.yaml
+! exec dipper alias
+stderr 'max_total needs a nonnegative amount and whole days'
+cp fraction.yaml connections/renamed.yaml
+! exec dipper alias
+stderr 'max_total needs a nonnegative amount and whole days'
+
+# Counts the resulting amount even on a status-only change. Unknown or
+# rejected attempts don't silently contribute as completed changes.
+cd $WORK/updates
+exec dipper finish
+stdout 'Waiting for you: 3'
+exec dipper reject 1
+exec dipper approve 2
+! exec dipper approve 3
+stderr 'size over 7 days would total 13, and the limit is 10 \(7 already committed\)'
+exec dipper finish
+stdout 'Blocked: Third'
+stdout '7 already committed'
+# A different running total must not renumber an otherwise identical
+# pending proposal. Its original projection stays in history.
+cd $WORK
+cp connections/alternate.yaml connections/renamed.yaml
+cp two.json answer.json
+exec dipper elsewhere
+stdout '#5 A '
+stdout '#6 B '
+exec dipper approve 5
+exec dipper elsewhere
+stdout '#6 B '
+! stdout '#7 B '
+exec dipper history 6
+stdout 'At suggestion, value over 7 days: 0 \+ 0.001 = 0.001'
+exec dipper approve 6
+-- two.json --
+{"proposals":[
+ {"name":"A","set":{"value":0.001,"count":1},"reason":"r","expected":"e"},
+ {"name":"B","set":{"value":0.001,"count":1},"reason":"r","expected":"e"}
+]}
+-- updates/connections/work.yaml --
+type: json-file
+file: tasks.json
+actions:
+  complete:
+    update: tasks
+    sets: [state]
+    limits:
+      size: {max_total: {amount: 10, days: 7}}
+-- updates/routines/finish.yaml --
+description: Finish work
+reads: work
+proposes: work.complete
+run: cat ../answer.json
+-- updates/tasks.json --
+{"tasks":[{"name":"First","size":9,"state":"open"},{"name":"Second","size":7,"state":"open"},{"name":"Third","size":6,"state":"open"}]}
+-- updates/answer.json --
+{"proposals":[
+ {"name":"First","set":{"state":"done"},"reason":"r","expected":"e"},
+ {"name":"Second","set":{"state":"done"},"reason":"r","expected":"e"},
+ {"name":"Third","set":{"state":"done"},"reason":"r","expected":"e"}
+]}
+-- routines/add.yaml --
+description: Add things
+reads: primary
+proposes: primary.append
+run: cat ../answer.json
+-- routines/alias.yaml --
+description: Another path
+reads: alternate
+proposes: alternate.also
+limits:
+  value: {max_total: {amount: 5, days: 7}}
+run: cat ../answer.json
+-- routines/elsewhere.yaml --
+description: Another list
+reads: alternate
+proposes: alternate.other
+run: cat ../answer.json
+-- stricter.yaml --
+description: Another list
+reads: alternate
+proposes: alternate.other
+limits:
+  value: {max_total: {amount: 0.005, days: 7}}
+run: cat ../answer.json
+-- connections/primary.yaml --
+type: json-file
+file: things.json
+actions:
+  append:
+    add: things
+    sets: [value]
+    limits:
+      value: {max_total: {amount: 0.30, days: 7}}
+-- connections/alternate.yaml --
+type: json-file
+file: ./things.json
+actions:
+  also:
+    add: things
+    sets: [value, count]
+    optional: [count]
+    limits:
+      value: {max_total: {amount: 0.4, days: 1}}
+  other:
+    add: other
+    sets: [value, count]
+    limits:
+      value: {max_total: {amount: 0.30, days: 7}}
+-- later.yaml --
+type: json-file
+file: things.json
+actions:
+  append:
+    add: things
+    sets: [value, count]
+    limits:
+      count: {max_total: {amount: 5, days: 7}}
+-- incomplete.yaml --
+type: json-file
+file: things.json
+actions:
+  append:
+    add: things
+    sets: [value]
+    limits:
+      value: {max_total: {days: 7}}
+-- negative.yaml --
+type: json-file
+file: things.json
+actions:
+  append:
+    add: things
+    sets: [value]
+    limits:
+      value: {max_total: {days: 7, amount: -100}}
+-- fraction.yaml --
+type: json-file
+file: things.json
+actions:
+  append:
+    add: things
+    sets: [value]
+    limits:
+      value: {max_total: {days: 1.1, amount: 2}}
+-- things.json --
+{"things":[],"other":[]}
+-- answer1.json --
+{"proposals":[
+ {"name":"First","set":{"value":0.1},"reason":"r","expected":"e"},
+ {"name":"Second","set":{"value":0.200000001},"reason":"r","expected":"e"}
+]}
+-- answer2.json --
+{"proposals":[
+ {"name":"Large","set":{"value":0.21},"reason":"r","expected":"e"},
+ {"name":"Negative","set":{"value":-0.1},"reason":"r","expected":"e"},
+ {"name":"Text","set":{"value":"0.1"},"reason":"r","expected":"e"},
+ {"name":"Exact","set":{"value":0.20},"reason":"r","expected":"e"}
+]}
+-- tiny.json --
+{"proposals":[{"name":"Tiny","set":{"value":0.01,"count":1},"reason":"r","expected":"e"}]}

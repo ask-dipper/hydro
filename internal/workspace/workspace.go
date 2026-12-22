@@ -133,6 +133,9 @@ func (a Action) Key() string {
 }
 
 func (a Action) validate() error {
+	if err := a.Limits.ValidateTotals(); err != nil {
+		return err
+	}
 	if (a.Update == "") == (a.Add == "") {
 		return errors.New(`needs either "update" or "add", and not both`)
 	}
@@ -212,6 +215,9 @@ func (w Workspace) Routine(name string) (Routine, error) {
 	path := filepath.Join("routines", name+".yaml")
 	if err := w.read(path, &r); err != nil {
 		return r, err
+	}
+	if err := r.Limits.ValidateTotals(); err != nil {
+		return r, fmt.Errorf("%s: %w", path, err)
 	}
 	if (r.Reads == "") == (r.Query == "") {
 		return r, fmt.Errorf("%s: choose one input, reads for a file connection or query for a saved query", path)
@@ -315,6 +321,42 @@ func (w Workspace) Connection(name string) (Connection, error) {
 	}
 	c.Target = c.Type + ":" + filepath.ToSlash(inside)
 	return c, nil
+}
+
+// SharedLimits enforces rolling limits on the same underlying collection
+// even when a different action or connection reaches it.
+func (w Workspace) SharedLimits(name string, c Connection, collection string) (limits.Limits, error) {
+	names, err := w.ConnectionNames()
+	if err != nil {
+		return nil, err
+	}
+	var shared limits.Limits
+	for _, alias := range names {
+		current := c
+		if alias != name {
+			kind, err := w.ConnectionType(alias)
+			if err != nil {
+				return nil, err
+			}
+			if kind != "json-file" {
+				continue
+			}
+			current, err = w.Connection(alias)
+			if err != nil {
+				return nil, err
+			}
+			if current.Target != c.Target {
+				continue
+			}
+		}
+		for _, actionName := range slices.Sorted(maps.Keys(current.Actions)) {
+			a := current.Actions[actionName]
+			if a.Collection() == collection {
+				shared = limits.Stricter(shared, a.Limits.Shared())
+			}
+		}
+	}
+	return shared, nil
 }
 
 func spelledAsOnDisk(folder, path string) error {

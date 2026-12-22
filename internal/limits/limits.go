@@ -20,12 +20,14 @@ type Field struct {
 	Min       *Number   `yaml:"min"`
 	Max       *Number   `yaml:"max"`
 	MaxChange *Change   `yaml:"max_change"`
+	MaxTotal  *Total    `yaml:"max_total"`
 	Only      []Value   `yaml:"only"`
 	Never     []Pattern `yaml:"never"`
 
 	// maxChanges holds both sides' limits once combined, because an amount and
 	// a percentage can't be compared until the number is known.
 	maxChanges []Change
+	maxTotals  []Total
 }
 
 // Stricter combines two sets of limits, keeping the tighter of each.
@@ -44,6 +46,8 @@ func Stricter(a, b Limits) Limits {
 		}
 		f.maxChanges = append(f.changes(), theirs.changes()...)
 		f.MaxChange = nil
+		f.maxTotals = append(f.totals(), theirs.totals()...)
+		f.MaxTotal = nil
 		if f.Only == nil {
 			f.Only = theirs.Only
 		} else if theirs.Only != nil {

@@ -27,6 +27,23 @@ Things to try:
 
 To start over, move the example you tried out of `playground/` and run `just play` again. Keep any files you changed.
 
+## Limit several changes together
+
+In a fresh copy of the café, run `../../bin/dipper order-stock` and approve the $115 oat milk order. Coffee at $532 is over the $500 per-order limit. Edit the coffee's `unit_cost` in `stock.json` from 14 to 13 and run the routine again.
+
+Coffee would now cost $494, which fits on its own. Dipper still blocks it because $115 + $494 = $609. [The café's connection](cafe/connections/stock.yaml) allows $600 over a rolling seven days:
+
+```yaml
+limits:
+  cost:
+    max: 500
+    max_total: { amount: 600, days: 7 }
+```
+
+Dipper counts successful changes approved in this workspace in the past 168 hours and reserves unresolved attempts. A waiting proposal hasn't used any of the limit yet. Each approval gets checked again. Different routines and connection names pointing at the same file and list share the limit.
+
+This is a limit on Dipper's recorded changes. It does not count orders already in the file, purchases made elsewhere or records in another copy of the workspace. The routine supplies each cost. A limit cannot tell you whether the script calculated it correctly.
+
 ## Look back at a decision
 
 In the copy where you ran a routine, try:

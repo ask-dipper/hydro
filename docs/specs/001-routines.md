@@ -70,10 +70,17 @@ Adding a name that already exists is blocked, so a good name, such as "Oat Milk,
 |---|---|
 | `min`, `max` | The least and most a number may be |
 | `max_change` | The most a number may change by, such as `20%` or `2` |
+| `max_total` | How much may be committed across changes, such as `{ amount: 600, days: 7 }` |
 | `only` | The only values allowed. Text and numbers are different, so `5` doesn't allow `"5"` |
 | `never` | Values that aren't allowed, whether written as text or a number. `*` stands for any text, and capitals don't matter |
 
 Limits on a connection apply to every routine that uses it. A routine can add tighter ones under its own `limits`, but can't loosen the connection's. If a field can't be checked, the change is blocked. A blank setting is a mistake, never "no limit".
+
+**Rolling totals.** [The café](../../examples/README.md#limit-several-changes-together) caps cost over seven days. Add together the resulting value for each successful change approved during the preceding 7 × 24 hours and the amount of this proposal. Count unresolved attempts until checked. Failed, rejected, blocked and waiting proposals don't use capacity. At the exact end of the window an approval expires. A status change can count an unchanged amount. Repeated updates each count the full resulting value, not the difference.
+
+A connection's total covers every action on that file and list, including through another local connection. A routine can tighten it for its own changes. Keep the lower cap for the same window and enforce every distinct window. Dipper checks local connection definitions for shared rules and stops if it can't verify them. A missing, negative or non-numeric amount cannot free capacity. A proposal keeps its number and original projection if the total changes but the suggestion is still allowed. Approval checks the current total and reserves the amount together in one transaction.
+
+Only this workspace's Dipper records count. This is not a sum of everything in the source system or across copies of the workspace.
 
 **The script** can be in any language. It receives the data as JSON and returns proposals as JSON. It can't make changes through Dipper, only propose them.
 
@@ -142,7 +149,6 @@ Dipper takes a workspace write lock before rechecking an approval or recovering 
 
 - Real systems. `json-file` stands in for them. Each real one will need code that knows how to talk to it, kept out of the core.
 - Noticing a change in the input file behind a new item. A [saved query input](002-connectors.md) is rechecked even for a new item.
-- Limits across several changes, such as "no more than $2,000 a week". Until then, many small changes can each pass.
 - Checking the script's own sums. A limit on an order's cost relies on the cost the script gives.
 - Several changes that must happen together.
 - Schedules, a server, passwords, or more than one person.

@@ -12,9 +12,11 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/ask-dipper/dipper/internal/item"
+	"github.com/ask-dipper/dipper/internal/limits"
 	"github.com/ask-dipper/dipper/internal/query"
 
 	_ "modernc.org/sqlite" // the database driver
@@ -47,6 +49,7 @@ type Proposal struct {
 	Before     string // the fields it was decided on, as JSON, or empty if it's new
 	Set        string // the fields to set, as JSON
 	Summary    string // the change, as shown to the person deciding
+	Projection string // the totals when first suggested, not part of the change
 	Reason     string
 	Expected   string
 	Note       string
@@ -83,7 +86,7 @@ CREATE UNIQUE INDEX one_sending ON proposals (target, name) WHERE status = 'send
 PRAGMA user_version = 1;
 `
 
-const columns = `id, routine, connection, action, target, item_key, name, before, set_to, summary, reason, expected, note, status, input`
+const columns = `id, routine, connection, action, target, item_key, name, before, set_to, summary, reason, expected, note, status, input, projection`
 
 // Store is an open state database.
 type Store struct{ db *sql.DB }
@@ -168,8 +171,16 @@ func (s *Store) migrate(ctx context.Context) error {
  ALTER TABLE proposals ADD COLUMN receipt TEXT NOT NULL DEFAULT '';
  ALTER TABLE proposals ADD COLUMN checked_by TEXT NOT NULL DEFAULT '';
  PRAGMA user_version=5;`)
-			return err
+			if err != nil {
+				return err
+			}
+			fallthrough
 		case 5:
+			_, err := tx.ExecContext(ctx, `ALTER TABLE proposals ADD COLUMN projection TEXT NOT NULL DEFAULT '';
+ CREATE INDEX commitments ON proposals(target,status,decided_at);
+ PRAGMA user_version=6;`)
+			return err
+		case 6:
 			return nil
 		default:
 			return errors.New("they were made by a newer version of Dipper, so update Dipper first")
@@ -179,6 +190,7 @@ func (s *Store) migrate(ctx context.Context) error {
 
 func (p Proposal) matchKey() Proposal {
 	p.ID = 0
+	p.Projection = ""
 	p.Input = p.Input.Facts()
 	return p
 }
@@ -236,9 +248,9 @@ func (s *Store) Suggest(ctx context.Context, routine string, proposals []Proposa
 				evidence = string(data)
 			}
 			result, err := tx.ExecContext(ctx, `INSERT INTO proposals
-				(routine, connection, action, target, item_key, name, before, set_to, summary, reason, expected, note, status, created_at,input)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-				p.Routine, p.Connection, p.Action, p.Target, p.Key, p.Name, p.Before, p.Set, p.Summary, p.Reason, p.Expected, p.Note, p.Status, now(), evidence)
+				(routine, connection, action, target, item_key, name, before, set_to, summary, reason, expected, note, status, created_at, input, projection)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				p.Routine, p.Connection, p.Action, p.Target, p.Key, p.Name, p.Before, p.Set, p.Summary, p.Reason, p.Expected, p.Note, p.Status, now(), evidence, p.Projection)
 			if err != nil {
 				return err
 			}
@@ -281,7 +293,7 @@ func (s *Store) Reject(ctx context.Context, id int64, by, why string) error {
 type Attempt struct{ Destination, Receipt string }
 
 // Start records approval and the receipt before touching the destination.
-func (s *Store) Start(ctx context.Context, id int64, by string, attempt Attempt) error {
+func (s *Store) Start(ctx context.Context, id int64, by string, attempt Attempt, rules limits.Totals) error {
 	return s.transaction(ctx, func(tx *sql.Tx) error {
 		var target, key, name string
 		if err := tx.QueryRowContext(ctx, "SELECT target,item_key,name FROM proposals WHERE id = ?", id).Scan(&target, &key, &name); err != nil {
@@ -310,6 +322,24 @@ func (s *Store) Start(ctx context.Context, id int64, by string, attempt Attempt)
 			}
 			if !errors.Is(err, sql.ErrNoRows) {
 				return err
+			}
+		}
+		// Evaluate current commitments and reserve this amount together.
+		if len(rules) != 0 {
+			used, err := usage(ctx, tx, target, rules, time.Now().UTC())
+			if err != nil {
+				return err
+			}
+			var before, set string
+			if err := tx.QueryRowContext(ctx, "SELECT before,set_to FROM proposals WHERE id=?", id).Scan(&before, &set); err != nil {
+				return err
+			}
+			fields, err := resultingFields(before, set)
+			if err != nil {
+				return err
+			}
+			if _, why := used.Check(fields); len(why) > 0 {
+				return errors.New(strings.Join(why, ", and "))
 			}
 		}
 		if err := decide(ctx, tx, id, Sending, by, ""); err != nil {
@@ -394,7 +424,7 @@ func list(ctx context.Context, tx *sql.Tx, status Status) (found []Proposal, err
 func scan(row interface{ Scan(...any) error }, extra ...any) (Proposal, error) {
 	var p Proposal
 	var evidence string
-	fields := []any{&p.ID, &p.Routine, &p.Connection, &p.Action, &p.Target, &p.Key, &p.Name, &p.Before, &p.Set, &p.Summary, &p.Reason, &p.Expected, &p.Note, &p.Status, &evidence}
+	fields := []any{&p.ID, &p.Routine, &p.Connection, &p.Action, &p.Target, &p.Key, &p.Name, &p.Before, &p.Set, &p.Summary, &p.Reason, &p.Expected, &p.Note, &p.Status, &evidence, &p.Projection}
 	err := row.Scan(append(fields, extra...)...)
 	if err == nil && evidence != "" {
 		if json.Unmarshal([]byte(evidence), &p.Input) != nil || p.Input.Name == "" || p.Input.Digest == "" {

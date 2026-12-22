@@ -6,6 +6,8 @@ Changes a user would notice. The format follows [Keep a Changelog](https://keepa
 
 ### Added
 
+- `max_total` checks the last several days of changes together. The café example limits each order to $500 and the last seven days to $600.
+
 - `dipper check 2` settles an interrupted file change using its original receipt. If the evidence is lost, it asks you to verify independently. It never repeats the change.
 
 - `dipper history` shows proposals and outcomes. Use a number for the original details and decision, or `B1` to see why something was blocked.

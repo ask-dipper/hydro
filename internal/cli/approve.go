@@ -42,6 +42,15 @@ func (e Env) suggest(ctx context.Context, name string, r workspace.Routine) (err
 	for _, why := range skipped {
 		e.printf("Skipped: %s\n", why)
 	}
+	store, err := state.Open(ctx, e.Dir)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, store.Close()) }()
+	used, err := store.Usage(ctx, plan.Target, plan.Limits.Totals())
+	if err != nil {
+		return err
+	}
 	var allowed []state.Proposal
 	var blocks []state.Block
 	for _, p := range results {
@@ -60,6 +69,13 @@ func (e Env) suggest(ctx context.Context, name string, r workspace.Routine) (err
 			Before: string(before), Set: string(set), Summary: summary(plan.Action, p),
 			Reason: p.Reason, Expected: p.Expected, Note: p.Note, Input: input,
 		}
+		if len(p.Blocked) == 0 && len(used) > 0 {
+			lines, why := used.Check(p.Before.With(p.Set))
+			for _, line := range lines {
+				proposal.Projection += "  " + clean(line) + "\n"
+			}
+			p.Blocked = append(p.Blocked, why...)
+		}
 		if len(p.Blocked) == 0 {
 			allowed = append(allowed, proposal)
 			continue
@@ -67,18 +83,13 @@ func (e Env) suggest(ctx context.Context, name string, r workspace.Routine) (err
 		blocks = append(blocks, state.Block{Proposal: proposal, Because: strings.Join(p.Blocked, "; ")})
 		e.printf("Blocked: %s (%s)\n", p.Name, plan.ActionName)
 		e.showInput(input, plan.Target)
-		_, _ = fmt.Fprint(e.Stdout, proposal.Summary)
+		_, _ = fmt.Fprint(e.Stdout, proposal.Summary, proposal.Projection)
 		for _, why := range p.Blocked {
 			e.printf("  Because: %s.\n", why)
 		}
 		e.printf("\n")
 	}
 
-	store, err := state.Open(ctx, e.Dir)
-	if err != nil {
-		return err
-	}
-	defer func() { err = errors.Join(err, store.Close()) }()
 	// Everything is saved before asking, so stopping halfway loses nothing.
 	saved, err := store.Suggest(ctx, name, allowed, blocks...)
 	if err != nil {
@@ -255,7 +266,7 @@ func (e Env) attempt(ctx context.Context, store *state.Store, p state.Proposal) 
 		return err
 	}
 	attempt := state.Attempt{Destination: receipt.Destination, Receipt: receipt.ID}
-	if err := store.Start(ctx, p.ID, account(), attempt); err != nil {
+	if err := store.Start(ctx, p.ID, account(), attempt, plan.Limits.Totals()); err != nil {
 		return errors.Join(err, receipt.Forget())
 	}
 	// Checked once more while nothing else can change it. Keep the receipt
@@ -367,7 +378,7 @@ func (e Env) withState(ctx context.Context, do func(*state.Store) error) (err er
 func (e Env) show(p state.Proposal) {
 	e.printf("%s %s (%s)\n", reference(p.ID, p.Status), p.Name, p.Action)
 	e.showInput(p.Input, p.Target)
-	_, _ = fmt.Fprint(e.Stdout, cleanLines(p.Summary))
+	_, _ = fmt.Fprint(e.Stdout, cleanLines(p.Summary+p.Projection))
 	e.printf("  Why: %s\n  Expected: %s\n", p.Reason, p.Expected)
 	if p.Note != "" {
 		e.printf("  Notes: %s\n", p.Note)
