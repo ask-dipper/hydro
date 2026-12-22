@@ -5,7 +5,7 @@ What we plan to build, in order. There are no dates, and later steps may change.
 We build with three made-up businesses at once: an online shop, a cafe and a builder. Each step has to work for all of them without Dipper knowing which is which.
 
 1. **Routines, start to finish.** Pretend data in, an approved change out, and a record of why. Suggestions, limits and approvals work now. History, settling interrupted changes, and limits across several changes are next. [Draft spec](docs/specs/001-routines.md)
-2. **Real data in, read-only.** Declare a real source, pull from it on demand and keep the history. Changes stay pretend.
+2. **Real data in, read-only.** Declare a real source, pull from it on demand and keep the history. Changes stay pretend. [Draft connector spec](docs/specs/002-connectors.md)
 3. **Analysis and schedules.** SQL first, then Python, running every Monday. A shared model of the business's numbers waits until two routines need the same one.
 4. **Look back.** Compare what happened with what was expected, and keep the lesson.
 5. **Real changes out.** Last, because it needs the most safety work: `dipper serve` to hold the credentials, a sandbox for routine code, approvals only a person can give, and protection against a restored or copied server acting on old information.
