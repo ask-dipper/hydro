@@ -1,0 +1,69 @@
+name: Nightly
+
+on:
+  schedule:
+    - cron: "17 7 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: nightly
+
+jobs:
+  changes:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      found: ${{ steps.compare.outputs.found }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - id: compare
+        name: Look for commits since the last nightly
+        run: |
+          last=$(git rev-parse -q --verify 'refs/tags/nightly^{commit}' || true)
+          if [ "$last" = "$GITHUB_SHA" ]; then found=false; else found=true; fi
+          echo "found=$found" >> "$GITHUB_OUTPUT"
+
+  ci:
+    needs: changes
+    if: needs.changes.outputs.found == 'true'
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    needs: ci
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - run: echo "GORELEASER_CURRENT_TAG=$(scripts/latest-stable.sh)" >> "$GITHUB_ENV"
+      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          version: v2.20.6
+          args: release --snapshot --clean
+      - name: Replace the nightly release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(jq -r .version dist/metadata.json)
+          title="Nightly $version"
+          notes="Built from $GITHUB_SHA. May be broken."
+          if gh release view nightly >/dev/null 2>&1; then
+            gh release upload nightly dist/*.tar.gz dist/checksums.txt --clobber
+            gh release edit nightly --prerelease --title "$title" --notes "$notes"
+          else
+            gh release create nightly dist/*.tar.gz dist/checksums.txt \
+              --prerelease --target "$GITHUB_SHA" --title "$title" --notes "$notes"
+          fi
+          # Move the tag last, so a failed upload is retried the next night.
+          git tag -f nightly "$GITHUB_SHA"
+          git push -f origin refs/tags/nightly

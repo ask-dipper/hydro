@@ -1,0 +1,37 @@
+# Working on Dipper
+
+Read the [README](README.md) first. Its "What we won't bend on" list applies to every change.
+
+This repo is public. Never commit customer data, credentials or internal discussion. Use made-up data in tests and examples. If gitleaks blocks a commit, remove the secret. Never skip the hook.
+
+## Commands
+
+- `just setup` turns on the pre-commit secret check. Run it once per clone.
+- `just check` runs what CI runs on your code. It must pass before you call work done.
+- `just fmt` formats. Don't format by hand.
+- `just snapshot` builds the release archives locally. Run it after changing `.goreleaser.yaml`.
+
+## Layout
+
+- `cmd/dipper`: the entry point. Keep logic out of it, because the tests don't run it.
+- `internal/`: everything else. `internal/cli` defines the commands.
+- `test/e2e`: end-to-end tests.
+- `docs/`: [specs and implementation plans](docs/README.md).
+
+## Tests
+
+- Prefer end-to-end tests. Add a `.txtar` script to `test/e2e/testdata` that runs `dipper` as a user would and checks its output, exit code and files. The [testscript docs](https://pkg.go.dev/github.com/rogpeppe/go-internal/testscript) list the available commands.
+- Write a unit test only when a case is hard to reach through the CLI.
+- There is no coverage target. Test behaviour someone would miss if it broke.
+
+## Code
+
+- Prefer the standard library. A new dependency needs a reason in the pull request.
+- Fix lint findings. If one is wrong, use `//nolint:name // reason`.
+- Results go to stdout, and errors and usage go to stderr. Failures exit non-zero.
+
+## Changes
+
+- Add a line under "Unreleased" in [CHANGELOG.md](CHANGELOG.md) for anything a user would notice.
+- Update [ROADMAP.md](ROADMAP.md) when a listed item ships or the plan changes.
+- Only release when asked. Follow [docs/releasing.md](docs/releasing.md).

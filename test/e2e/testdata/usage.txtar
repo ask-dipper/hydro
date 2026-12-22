@@ -1,0 +1,4 @@
+# Anything that isn't a command fails and explains how to use the CLI.
+! exec dipper nonsense
+! stdout .
+stderr 'Usage: dipper'

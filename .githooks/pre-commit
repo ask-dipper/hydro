@@ -1,0 +1,3 @@
+#!/bin/sh
+# Block commits that contain secrets. Turn on with `just setup`.
+exec scripts/gitleaks.sh git --pre-commit --staged --redact --no-banner --verbose

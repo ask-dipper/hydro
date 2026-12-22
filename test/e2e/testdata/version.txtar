@@ -1,0 +1,4 @@
+# The version goes to stdout.
+exec dipper version
+stdout '^dipper test$'
+! stderr .

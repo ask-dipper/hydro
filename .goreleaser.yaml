@@ -1,0 +1,25 @@
+version: 2
+project_name: dipper
+
+builds:
+  - main: ./cmd/dipper
+    env: [CGO_ENABLED=0]
+    goos: [darwin, linux]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    ldflags: ["-s -w -X main.version={{ .Version }}"]
+    mod_timestamp: "{{ .CommitTimestamp }}"
+
+# No version in file names, so download links stay the same between releases.
+archives:
+  - name_template: "{{ .ProjectName }}_{{ .Os }}_{{ .Arch }}"
+
+checksum:
+  name_template: checksums.txt
+
+# Nightlies sort after the last stable release and before the next one.
+snapshot:
+  version_template: '{{ incpatch .Version }}-nightly.{{ .Now.Format "20060102150405" }}'
+
+release:
+  prerelease: auto
