@@ -161,7 +161,7 @@ func (e Env) modelReading(ctx context.Context, input workspace.Input) (reading, 
 			return nil, nil
 		}}, nil
 	case input.Query != "":
-		plan, err := loadQuery(workspace.Workspace{Dir: e.Dir}, input.Query, "")
+		plan, err := loadQuery(workspace.Workspace{Dir: e.Dir}, input.Query, "", "")
 		if err != nil {
 			return empty, err
 		}
@@ -173,7 +173,20 @@ func (e Env) modelReading(ctx context.Context, input workspace.Input) (reading, 
 		if err != nil {
 			return empty, err
 		}
-		return reading{source: modelSource{Observation: &answer.Observation, Query: input.Query}, data: answer.Data, recheck: func() (json.RawMessage, error) { return nil, plan.verify() }}, nil
+		return reading{source: modelSource{Observation: &answer.Observation, Query: input.Query}, data: answer.Data, recheck: func() (json.RawMessage, error) {
+			if plan.view == "" {
+				return nil, plan.verify()
+			}
+			// A published file might be replaced while a later source is read.
+			current, err := opened.read(ctx, query.Request{}, 0)
+			if err != nil {
+				return nil, err
+			}
+			if current.Revision != answer.Revision {
+				return nil, errors.New("the view definition changed during the calculation")
+			}
+			return current.Data, nil
+		}}, nil
 	default:
 		source, err := e.localSource(ctx, input.Reads, "")
 		if err != nil {

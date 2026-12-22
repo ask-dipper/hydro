@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/ask-dipper/dipper/connectors/shopify"
+	"github.com/ask-dipper/dipper/connectors/sqlite"
 	"github.com/ask-dipper/dipper/internal/query"
 )
 
@@ -19,25 +20,39 @@ type Live interface {
 	OpenLive(context.Context, string) (query.Source, error)
 }
 
-// Setup describes one account. The CLI owns credential handling.
-type Setup interface {
-	Prompt() string
+// Settings describe the permissions a workspace requests. Some sources use
+// the machine's file permissions and need no credential-handling methods.
+type Settings interface {
 	Simulated() bool
 	Kind() string
-	Configure(address string)
 	Validate() error
 	Address() string
 	Resources() []string
+}
+
+// Views reads published results by name. A caller cannot submit SQL.
+type Views interface {
+	Settings
+	ViewsList() []string
+	OpenView(dir, name string) (query.Source, error)
+}
+
+// Setup describes one account. The CLI owns credential handling.
+type Setup interface {
+	Settings
+	Prompt() string
+	Configure(address string)
 	DemoToken() string
 	CheckAccess(token string) (string, error)
 }
 
-var catalog = map[string]func() Setup{
-	"shopify": func() Setup { return &shopify.Config{} },
+var catalog = map[string]func() Settings{
+	"shopify": func() Settings { return &shopify.Config{} },
+	"sqlite":  func() Settings { return &sqlite.Config{} },
 }
 
 // New returns empty settings for a built-in connector.
-func New(kind string) (Setup, error) {
+func New(kind string) (Settings, error) {
 	makeSetup, ok := catalog[kind]
 	if !ok {
 		return nil, fmt.Errorf("unsupported connector %q. Available: %s", kind, strings.Join(slices.Sorted(maps.Keys(catalog)), ", "))

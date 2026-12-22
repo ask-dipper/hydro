@@ -1,0 +1,7 @@
+type: sqlite
+file: sources/reports.db
+views:
+  shelf_life:
+    fields: { name: text, days_left: integer }
+    key: [name]
+    require_rows: true

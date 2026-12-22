@@ -162,6 +162,21 @@ At last week's pace, the café has two whole days of oat milk and 15 days of pap
 
 These are [SQL models](../docs/models.md). The YAML files say which inputs and fields to use. The SQL files say how to calculate the answers. Dipper checks the result and shows the source and read time for each input.
 
+## Use a report you already have
+
+If the café already calculates days left, Dipper can read its report. In a fresh copy of `playground/cafe`, run:
+
+```sh
+python3 publish-example.py
+../../bin/dipper query reports --view shelf_life
+../../bin/dipper model reported-days
+../../bin/dipper model days-left
+```
+
+[The Python script](cafe/publish-example.py) stands in for a reporting team. Run it once to create a real SQLite file using the made-up counts. It won't overwrite an existing report. Dipper's [read-only connector](../connectors/sqlite/README.md) returns just the name and days left. Both models should show the same four rows.
+
+Change the coffee count in `stock.json` from 4 to 10. Run both models again. The live file calculation now shows three days and the published report still shows one. Reading a report today doesn't tell you when someone last updated it. Restore the count before trying the next example.
+
 ## Use a calculation in a routine
 
 Run `../../bin/dipper check-shelf` in a fresh `playground/cafe`. [The routine](cafe/routines/check-shelf.yaml) asks for the same `days-left` calculation you can inspect with `model days-left`. Only croissants and coffee have less than two whole days left. Dipper suggests adding two tasks to `checks.json`.

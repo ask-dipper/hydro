@@ -11,6 +11,7 @@ import (
 // Request carries a statement and optional calendar dates in the source's zone.
 type Request struct {
 	Text string
+	View string
 	From string
 	To   string
 }
@@ -48,6 +49,8 @@ type Dated interface {
 
 // Result describes the data at the source, independently of how it is shown.
 type Result struct {
-	TimeZone string          `json:"timeZone"`
-	Data     json.RawMessage `json:"data"`
+	// Definition identifies a published calculation without disclosing its SQL.
+	Definition string          `json:"-"`
+	TimeZone   string          `json:"timeZone"`
+	Data       json.RawMessage `json:"data"`
 }

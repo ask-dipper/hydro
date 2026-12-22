@@ -20,10 +20,11 @@ import (
 	"github.com/ask-dipper/dipper/internal/limits"
 )
 
-// Query names a connection and a query file relative to queries/.
+// Query names a connection and either a document or a published view.
 type Query struct {
 	Connection string `yaml:"connection"`
 	File       string `yaml:"file"`
+	View       string `yaml:"view"`
 }
 
 // Query reads a saved definition and its document without following links out
@@ -38,10 +39,16 @@ func (w Workspace) Query(name string) (Query, []byte, error) {
 		if errors.Is(err, fs.ErrNotExist) {
 			return q, nil, fmt.Errorf("no saved query at %s; use --file to query a connection directly", path)
 		}
-		return q, nil, fmt.Errorf("%s: expected connection and file", path)
+		return q, nil, fmt.Errorf("%s: expected connection and file or view", path)
 	}
-	if err := required(path, "connection", q.Connection, "file", q.File); err != nil {
+	if err := required(path, "connection", q.Connection); err != nil {
 		return q, nil, err
+	}
+	if (q.File == "") == (q.View == "") {
+		return q, nil, fmt.Errorf("%s: choose either file or view", path)
+	}
+	if q.View != "" {
+		return q, nil, nil
 	}
 	if !filepath.IsLocal(q.File) {
 		return q, nil, fmt.Errorf("%s: file must be inside queries", path)

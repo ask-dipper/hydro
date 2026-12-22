@@ -132,8 +132,13 @@ func (e Env) showEvidence(input query.Evidence) {
 	mode := "live"
 	if input.Simulation {
 		mode = "simulation"
+	} else if input.View != "" {
+		mode = "published file"
 	}
 	e.printf("  Source: %s (%s, %s), read %s\n", input.Account, input.Connection, mode, input.ObservedAt.UTC().Format("2006-01-02 15:04:05 UTC"))
+	if input.View != "" {
+		e.printf("  View: %s, source version: %s\n", input.View, input.SourceVersion)
+	}
 	if stored := input.Stored; stored.Number > 0 {
 		selection := "pinned"
 		if stored.Latest {

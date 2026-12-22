@@ -16,7 +16,7 @@ import (
 	"github.com/ask-dipper/dipper/internal/workspace"
 )
 
-const queryUsage = "Usage: dipper query <saved-name> or dipper query <connection> --file <path> [--from YYYY-MM-DD --to YYYY-MM-DD]"
+const queryUsage = "Usage: dipper query <saved-name> or dipper query <connection> --file <path> [--from YYYY-MM-DD --to YYYY-MM-DD] or dipper query <connection> --view <view>"
 
 func (e Env) query(ctx context.Context, args []string) int {
 	name, file, request, err := parseRead(args, queryUsage, true)
@@ -39,12 +39,17 @@ func parseRead(args []string, usage string, allowFile bool) (string, string, que
 	options := map[string]string{}
 	for i := 1; i < len(args); i += 2 {
 		key, value := args[i], args[i+1]
-		if ((!allowFile || key != "--file") && key != "--from" && key != "--to") || value == "" || options[key] != "" {
+		period := key == "--from" || key == "--to"
+		direct := allowFile && (key == "--file" || key == "--view")
+		if (!period && !direct) || value == "" || options[key] != "" {
 			return "", "", query.Request{}, errors.New(usage)
 		}
 		options[key] = value
 	}
-	request := query.Request{From: options["--from"], To: options["--to"]}
+	if options["--view"] != "" && len(options) != 1 {
+		return "", "", query.Request{}, errors.New(usage)
+	}
+	request := query.Request{From: options["--from"], To: options["--to"], View: options["--view"]}
 	if err := request.Validate(); err != nil {
 		return "", "", query.Request{}, err
 	}
@@ -53,11 +58,11 @@ func parseRead(args []string, usage string, allowFile bool) (string, string, que
 }
 
 type queryPlan struct {
-	w                workspace.Workspace
-	name             string
-	saved            workspace.Query
-	connection, text string
-	setup            connectors.Setup
+	w                      workspace.Workspace
+	name                   string
+	saved                  workspace.Query
+	connection, text, view string
+	setup                  connectors.Settings
 }
 
 type openedQuery struct {
@@ -66,16 +71,16 @@ type openedQuery struct {
 	identity query.Observation
 }
 
-func loadQuery(w workspace.Workspace, name, file string) (queryPlan, error) {
+func loadQuery(w workspace.Workspace, name, file, view string) (queryPlan, error) {
 	connection := name
 	var text []byte
 	var err error
 	var empty queryPlan
 	var saved workspace.Query
-	if file == "" {
+	if file == "" && view == "" {
 		saved, text, err = w.Query(name)
-		connection = saved.Connection
-	} else {
+		connection, view = saved.Connection, saved.View
+	} else if file != "" {
 		if !filepath.IsAbs(file) {
 			file = filepath.Join(w.Dir, file)
 		}
@@ -88,11 +93,18 @@ func loadQuery(w workspace.Workspace, name, file string) (queryPlan, error) {
 	if err != nil {
 		return empty, err
 	}
-	return queryPlan{w: w, name: name, saved: saved, connection: connection, text: string(text), setup: setup}, nil
+	_, published := setup.(connectors.Views)
+	if published && view == "" {
+		return empty, errors.New("choose a published view with --view or a saved query; SQL files are not allowed")
+	}
+	if !published && view != "" {
+		return empty, errors.New("this connection does not support named views")
+	}
+	return queryPlan{w: w, name: name, saved: saved, connection: connection, text: string(text), setup: setup, view: view}, nil
 }
 
 func (e Env) readQuery(ctx context.Context, name, file string, request query.Request, days int) (query.Answer, error) {
-	plan, err := loadQuery(workspace.Workspace{Dir: e.Dir}, name, file)
+	plan, err := loadQuery(workspace.Workspace{Dir: e.Dir}, name, file, request.View)
 	if err != nil {
 		return query.Answer{}, err
 	}
@@ -105,7 +117,21 @@ func (e Env) readQuery(ctx context.Context, name, file string, request query.Req
 
 func (e Env) openQuery(ctx context.Context, plan queryPlan, request query.Request, days int) (openedQuery, error) {
 	var empty openedQuery
-	setup, connection := plan.setup, plan.connection
+	settings, connection := plan.setup, plan.connection
+	if local, ok := settings.(connectors.Views); ok {
+		if days != 0 || request.From != "" || request.To != "" {
+			return empty, errors.New("a published view does not accept dates")
+		}
+		source, err := local.OpenView(e.Dir, plan.view)
+		if err != nil {
+			return empty, err
+		}
+		return plan.opened(source)
+	}
+	setup, ok := settings.(connectors.Setup)
+	if !ok {
+		return empty, errors.New("this connection does not support queries")
+	}
 	request.Text = plan.text
 	if !setup.Simulated() {
 		live, ok := setup.(connectors.Live)
@@ -126,13 +152,18 @@ func (e Env) openQuery(ctx context.Context, plan queryPlan, request query.Reques
 	if err != nil {
 		return empty, err
 	}
+	return plan.opened(source)
+}
+
+func (q queryPlan) opened(source query.Source) (openedQuery, error) {
+	setup, connection := q.setup, q.connection
 	// A revision describes the question and account, not the dates or answer.
-	definition, err := json.Marshal([]any{connection, setup.Kind(), setup.Address(), setup.Simulated(), setup.Resources(), source.ID, plan.text})
+	definition, err := json.Marshal([]any{connection, setup.Kind(), setup.Address(), setup.Simulated(), setup.Resources(), source.ID, q.text})
 	if err != nil {
-		return empty, err
+		return openedQuery{}, err
 	}
 	identity := query.Observation{Connection: connection, Account: source.Name, Simulation: setup.Simulated(), Revision: fmt.Sprintf("%x", sha256.Sum256(definition))}
-	return openedQuery{queryPlan: plan, source: source, identity: identity}, nil
+	return openedQuery{queryPlan: q, source: source, identity: identity}, nil
 }
 
 func (q openedQuery) read(ctx context.Context, request query.Request, days int) (query.Answer, error) {
@@ -163,6 +194,11 @@ func (q openedQuery) read(ctx context.Context, request query.Request, days int) 
 		return empty, err
 	}
 	observation := q.identity
+	if q.view != "" {
+		observation.View = q.view
+		observation.SourceVersion = "unknown"
+		observation.Revision = fmt.Sprintf("%x", sha256.Sum256([]byte(observation.Revision+":"+result.Definition)))
+	}
 	observation.ObservedAt = time.Now().UTC()
 	observation.From, observation.To, observation.TimeZone = request.From, request.To, result.TimeZone
 	return query.Answer{Observation: observation, Data: result.Data}, nil
@@ -170,23 +206,25 @@ func (q openedQuery) read(ctx context.Context, request query.Request, days int) 
 
 func (q queryPlan) verify() error {
 	if q.saved.Connection != "" {
-		w, name, connection, saved, setup := q.w, q.name, q.connection, q.saved, q.setup
+		w, name, saved := q.w, q.name, q.saved
 		// A prompt or a multi-page read may have taken minutes. Don't silently
 		// publish an answer for a definition that changed in the meantime.
 		current, b, err := w.Query(name)
 		if err != nil || saved != current || string(b) != q.text {
 			return errors.New("saved query changed during the read; run again")
 		}
-		latest, err := querySetup(w, connection)
+	}
+	if q.saved.Connection != "" || q.view != "" {
+		latest, err := querySetup(q.w, q.connection)
+		setup := q.setup
 		if err != nil || latest.Kind() != setup.Kind() || latest.Address() != setup.Address() || latest.Simulated() != setup.Simulated() || !slices.Equal(latest.Resources(), setup.Resources()) {
 			return errors.New("connection changed during the read; run again")
 		}
 	}
-
 	return nil
 }
 
-func querySetup(w workspace.Workspace, name string) (connectors.Setup, error) {
+func querySetup(w workspace.Workspace, name string) (connectors.Settings, error) {
 	kind, err := w.ConnectionType(name)
 	if err != nil {
 		return nil, err

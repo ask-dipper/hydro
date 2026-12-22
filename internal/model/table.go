@@ -20,7 +20,7 @@ func (p Program) populate(ctx context.Context, conn *sql.Conn, names []string, c
 	cells, remaining := 0, maxBytes
 	for _, name := range names {
 		table := p.Inputs[name]
-		if err := table.validate(); err != nil {
+		if err := table.Validate(); err != nil {
 			return fmt.Errorf("input %s: %w", name, err)
 		}
 		if check {
@@ -87,6 +87,12 @@ func (t Table) load(ctx context.Context, tx *sql.Tx, name string, remaining *int
 		}
 	}
 	return nil
+}
+
+// Collect checks the complete output of a query, including its names, types,
+// row count and keys. The caller owns rows and must close it.
+func (s Schema) Collect(rows *sql.Rows) ([]item.Item, error) {
+	return s.collect(rows, false)
 }
 
 func (s Schema) collect(rows *sql.Rows, check bool) ([]item.Item, error) {

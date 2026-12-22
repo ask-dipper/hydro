@@ -6,6 +6,8 @@ Changes a user would notice. The format follows [Keep a Changelog](https://keepa
 
 ### Added
 
+- `dipper query reports --view shelf_life` reads selected fields of a published SQLite view. Saved queries, models and routines can use the same report without keeping a second copy.
+
 - Models can reuse other models. The shop’s `sales-report` adds item names to `net-units` using one shared query answer.
 
 - A routine can use `model: days-left` or another shared calculation. Dipper shows the inputs and rechecks each one at approval.

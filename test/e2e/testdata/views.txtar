@@ -1,0 +1,225 @@
+# Connections can be inspected before the reporting system has published.
+cd examples/cafe
+exec dipper connections
+stdout 'reports  sqlite  sources/reports.db  Read-only views: shelf_life \(not opened\)'
+! exec dipper connect sqlite
+stderr 'define a sqlite connection'
+! exec dipper query published-days
+stderr 'closed SQLite file'
+! exists sources
+! exists .dipper
+exec dipper models
+stdout 'reported-days'
+exec python3 publish-example.py
+cp sources/reports.db original.db
+! exec python3 publish-example.py
+cmp sources/reports.db original.db
+
+# Saved and direct reads are equivalent. No copy, cache or state.
+exec dipper query reports --view shelf_life
+stdout '"connection": "reports"'
+stdout '"sourceVersion": "unknown"'
+stdout '"view": "shelf_life"'
+stdout '"days_left": 15'
+! stdout 'on_shelf|CREATE|counts'
+cp stdout direct
+exec dipper query published-days
+cp stdout saved
+exec dipper model days-left
+cp stdout local
+exec dipper model reported-days
+stdout '"query": "published-days"'
+! stdout 'on_shelf|CREATE|counts'
+cp stdout external
+exec python3 $WORK/compare.py
+! exists .dipper
+cmp sources/reports.db original.db
+! exists sources/reports.db-wal
+! exists sources/reports.db-shm
+! exists sources/reports.db-journal
+
+# Only declared views and fields, never arbitrary SQL or underlying tables.
+! exec dipper query reports --file models/reported-days.sql
+stderr 'SQL files are not allowed'
+! exec dipper query reports --view counts
+stderr 'choose a view allowed'
+! exec dipper query reports --view 'shelf_life"; SELECT * FROM counts; --'
+! stdout .
+! exec dipper query reports --view shelf_life --file models/reported-days.sql
+stderr 'Usage: dipper query'
+! exec dipper query published-days --from 2026-12-01 --to 2026-12-02
+stderr 'does not accept dates'
+cp connections/reports.yaml original.yaml
+cp $WORK/table.yaml connections/reports.yaml
+! exec dipper query reports --view counts
+stderr 'not a view'
+! stdout .
+cp $WORK/missing.yaml connections/reports.yaml
+! exec dipper query published-days
+stderr 'cannot read the complete'
+! stdout .
+cp $WORK/invalid.yaml connections/reports.yaml
+! exec dipper query published-days
+stderr 'use a database'
+cp $WORK/invalid-field.yaml connections/reports.yaml
+! exec dipper query published-days
+stderr 'simple, non-reserved SQL name'
+cp original.yaml connections/reports.yaml
+
+# Preserve the exact text of DATE and TIMESTAMP columns. A wide internal
+# table and a long unrelated view do not change the narrow report's shape.
+exec python3 $WORK/dated.py
+cp $WORK/dated.yaml connections/reports.yaml
+exec dipper query reports --view dated
+stdout '"d": "2026-01-02"'
+stdout '"t": "2026-01-02 03:04:05"'
+! stdout 'NEVER_SHOW'
+cp original.yaml connections/reports.yaml
+cp original.db sources/reports.db
+
+# An unfinished, linked, WAL or invalid publication cannot be used.
+cp original.yaml sources/reports.db-journal
+! exec dipper query published-days
+stderr 'without links, WAL or journal'
+cmp sources/reports.db-journal original.yaml
+rm sources/reports.db-journal
+rm sources/reports.db
+symlink sources/reports.db -> ../original.db
+! exec dipper query published-days
+stderr 'without links, WAL or journal'
+rm sources/reports.db
+cp original.db sources/reports.db
+exec python3 $WORK/change.py wal
+! exec dipper query published-days
+stderr 'without links, WAL or journal'
+! exists sources/reports.db-shm
+! exists sources/reports.db-wal
+cp original.db sources/reports.db
+exec python3 $WORK/change.py invalid
+! exec dipper query published-days
+stderr 'needs days_left'
+! stdout .
+! stderr 'do-not-print'
+cp original.db sources/reports.db
+exec python3 $WORK/change.py duplicate
+! exec dipper query published-days
+stderr 'same key'
+! stdout .
+cp original.db sources/reports.db
+exec python3 $WORK/change.py volatile
+! exec dipper query published-days
+stderr 'cannot read the complete'
+! stdout .
+! exists .dipper
+
+# A model can use the published result in place. Revoke access, change a
+# count, then change only the external definition. Each stops approval.
+cp original.db sources/reports.db
+cp $WORK/check.yaml routines/check-shelf.yaml
+exec dipper check-shelf
+stdout '#1 Croissants'
+stdout 'Source: sources/reports.db \(reports, published file\)'
+stdout 'View: shelf_life, source version: unknown'
+stdout 'Destination: checks.json \(simulation\)'
+! grep 'Paper Cups' .dipper/state.db
+! exists .dipper/data
+rm sources/reports.db
+! exec dipper approve 1
+stderr 'could not recheck'
+cp original.db sources/reports.db
+exec python3 $WORK/change.py count
+! exec dipper approve 1
+stderr 'input changed'
+cp original.db sources/reports.db
+exec python3 $WORK/change.py equivalent
+! exec dipper approve 1
+stderr 'input changed'
+! grep 'Croissants' checks.json
+cp original.db sources/reports.db
+exec dipper approve 1
+stdout 'Done. Recorded as #1'
+grep 'Croissants' checks.json
+exec dipper history 1
+stdout 'View: shelf_life, source version: unknown'
+cmp sources/reports.db original.db
+cp $WORK/sync.yaml syncs/attempt.yaml
+! exec dipper sync attempt
+stderr 'published views are read in place'
+! exists .dipper/data
+-- dated.yaml --
+type: sqlite
+file: sources/reports.db
+views:
+  dated:
+    fields: { d: text, t: text }
+    key: [d]
+-- dated.py --
+import sqlite3
+from contextlib import closing
+with closing(sqlite3.connect('sources/reports.db')) as db:
+    db.executescript("""
+        CREATE TABLE events (d DATE, t TIMESTAMP);
+        INSERT INTO events VALUES ('2026-01-02', '2026-01-02 03:04:05');
+        CREATE VIEW dated AS SELECT d,t FROM events;
+    """)
+    db.execute("CREATE TABLE wide (" + ",".join("n"+str(i) for i in range(200)) + ")")
+    db.execute("CREATE VIEW unrelated AS SELECT '" + "NEVER_SHOW"*2000 + "' AS n")
+-- compare.py --
+import json
+from pathlib import Path
+def read(path):
+    return json.loads(Path(path).read_text())
+first, second = read('direct'), read('saved')
+assert first.pop('observedAt') and second.pop('observedAt')
+assert first == second
+assert read('local')['data'] == read('external')['data']
+-- table.yaml --
+type: sqlite
+file: sources/reports.db
+views:
+  counts:
+    fields: { name: text }
+    key: [name]
+-- missing.yaml --
+type: sqlite
+file: sources/reports.db
+views:
+  shelf_life:
+    fields: { name: text, invented: text }
+    key: [name]
+-- invalid.yaml --
+type: sqlite
+file: sources/../.dipper/state.db
+views:
+  shelf_life:
+    fields: { name: text }
+    key: [name]
+-- invalid-field.yaml --
+type: sqlite
+file: sources/reports.db
+views:
+  shelf_life:
+    fields: { name: text, 'x" FROM counts --': text }
+    key: [name]
+-- change.py --
+import sqlite3, sys
+from contextlib import closing
+with closing(sqlite3.connect('sources/reports.db')) as db:
+    db.executescript({
+        'wal': 'PRAGMA journal_mode=WAL;',
+        'duplicate': 'INSERT INTO counts SELECT * FROM counts LIMIT 1;',
+        'invalid': "DROP VIEW shelf_life; CREATE VIEW shelf_life AS SELECT name, 'do-not-print' AS days_left FROM counts;",
+        'count': 'UPDATE counts SET on_shelf=500;',
+        'equivalent': 'DROP VIEW shelf_life; CREATE VIEW shelf_life AS SELECT name, 7*on_shelf/sold AS days_left FROM counts;',
+        'volatile': 'DROP VIEW shelf_life; CREATE VIEW shelf_life AS SELECT name, random() AS days_left FROM counts;',
+    }[sys.argv[1]])
+-- check.yaml --
+description: Use the published days-left report
+model: reported-days
+proposes: checks.request-count
+run: python3 check-shelf.py
+-- sync.yaml --
+query: published-days
+collection: shelf_life
+key: [name]
+destination: local

@@ -52,7 +52,7 @@ func (p Program) execute(parent context.Context, check bool) ([]item.Item, error
 	if err := names(inputs); err != nil {
 		return nil, err
 	}
-	if err := p.Output.validate(); err != nil {
+	if err := p.Output.Validate(); err != nil {
 		return nil, fmt.Errorf("output: %w", err)
 	}
 	if len(p.Output.Key) == 0 {

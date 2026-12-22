@@ -42,6 +42,7 @@ Each entry in `inputs` names one SQL table. Use short names with letters, digits
 |---|---|---|
 | Workspace file | `reads: stock`, `collection: products` | A list in a `json-file` connection |
 | [Saved query](../examples/online-shop/models/net-units.yaml) | `query: reorder-inputs`, `collection: sales`, `last_complete_days: 30` | A fresh answer, with an optional period in the source's time zone |
+| [Published SQLite view](../connectors/sqlite/README.md) | `query: published-days`, `collection: shelf_life` | Existing results in a closed database, without syncing |
 | [Stored copy](../examples/builder/models/over-quote.yaml) | `sync: bills`, `version: latest`, `max_age: 24h` | A recent version of the list chosen by the sync |
 | [Another model](../examples/online-shop/models/sales-report.yaml) | `model: net-units` | The checked result of that calculation |
 | Specific copy | `sync: bills`, `version: 1` | Exactly that retained version, with an optional age limit |

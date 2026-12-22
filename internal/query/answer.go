@@ -10,14 +10,16 @@ import (
 
 // Observation identifies a read, without the statement, credentials or rows.
 type Observation struct {
-	Connection string    `json:"connection"`
-	Account    string    `json:"account"`
-	Simulation bool      `json:"simulation"`
-	Revision   string    `json:"revision"`
-	ObservedAt time.Time `json:"observedAt"`
-	From       string    `json:"from,omitempty"`
-	To         string    `json:"toExclusive,omitempty"`
-	TimeZone   string    `json:"timeZone"`
+	Connection    string    `json:"connection"`
+	Account       string    `json:"account"`
+	Simulation    bool      `json:"simulation"`
+	Revision      string    `json:"revision"`
+	ObservedAt    time.Time `json:"observedAt"`
+	From          string    `json:"from,omitempty"`
+	To            string    `json:"toExclusive,omitempty"`
+	TimeZone      string    `json:"timeZone,omitempty"`
+	View          string    `json:"view,omitempty"`
+	SourceVersion string    `json:"sourceVersion,omitempty"`
 }
 
 // Answer is what a person or a routine receives for the same question.

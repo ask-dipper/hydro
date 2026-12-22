@@ -1,0 +1,11 @@
+description: Days left as calculated by the café's reporting system
+file: reported-days.sql
+inputs:
+  published:
+    query: published-days
+    collection: shelf_life
+    fields: { name: text, days_left: integer }
+    key: [name]
+output:
+  fields: { name: text, days_left: integer }
+  key: [name]

@@ -62,9 +62,13 @@ func savedCredential(id string) (demoCredential, error) {
 const connectUsage = "Usage: dipper connect <type> [--live] [--name <name>] [--reads <list>]"
 
 func (e Env) connect(ctx context.Context, kind, name string, live bool, reads []string) error {
-	setup, err := connectors.New(kind)
+	settings, err := connectors.New(kind)
 	if err != nil {
 		return err
+	}
+	setup, ok := settings.(connectors.Setup)
+	if !ok {
+		return fmt.Errorf("define a %s connection in connections/ with its file and allowed views", kind)
 	}
 	path, err := workspace.ConnectionPath(name)
 	if err != nil {
@@ -281,15 +285,17 @@ func (e Env) showConnection(w workspace.Workspace, name string) error {
 		e.printf("%s  %s  %s  %s\n", name, kind, c.File, access)
 		return nil
 	}
-	setup, err := connectors.New(kind)
+	settings, err := querySetup(w, name)
 	if err != nil {
-		return err
-	}
-	if err := w.ReadConnection(name, setup); err != nil {
-		return err
-	}
-	if err := setup.Validate(); err != nil {
 		return fmt.Errorf("%s: %w", name, err)
+	}
+	if views, ok := settings.(connectors.Views); ok {
+		e.printf("%s  %s  %s  Read-only views: %s (not opened)\n", name, kind, settings.Address(), strings.Join(views.ViewsList(), ", "))
+		return nil
+	}
+	setup, ok := settings.(connectors.Setup)
+	if !ok {
+		return errors.New("this connection does not support interactive setup")
 	}
 	id, err := credentialID(e.Dir, name)
 	if err != nil {

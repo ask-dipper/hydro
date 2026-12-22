@@ -3,3 +3,6 @@
 /playground/
 .DS_Store
 /.pi/pr-reviews/
+# Published inputs are private. Keep database files out of example commits.
+**/sources/*.db*
+**/sources/*.sqlite*

@@ -29,9 +29,12 @@ type localSource struct {
 func (e Env) localSource(ctx context.Context, reads, saved string) (localSource, error) {
 	w := workspace.Workspace{Dir: e.Dir}
 	if saved != "" {
-		plan, err := loadQuery(w, saved, "")
+		plan, err := loadQuery(w, saved, "", "")
 		if err != nil {
 			return localSource{}, err
+		}
+		if plan.view != "" {
+			return localSource{}, errors.New("published views are read in place; use dipper query instead")
 		}
 		if !plan.setup.Simulated() {
 			return localSource{}, errors.New("local copies of live services are disabled; use dipper query instead")

@@ -49,7 +49,8 @@ func names(names []string) error {
 
 func (s Schema) columns() []string { return slices.Sorted(maps.Keys(s.Fields)) }
 
-func (s Schema) validate() error {
+// Validate checks field names, types and keys without reading any rows.
+func (s Schema) Validate() error {
 	columns := s.columns()
 	if len(columns) == 0 || len(columns) > 64 {
 		return errors.New("declare between 1 and 64 fields")

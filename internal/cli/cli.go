@@ -21,6 +21,7 @@ Commands:
                                      Add --live [--reads <list>] for a real account
   connections                        List connections offline
   query <name> [--file <path>]       Run a saved query or query a connection
+  query <name> --view <view>         Read a published view
                                      Optional period: --from <date> --to <date>
   sync <name>                        Save a complete local version
                                      Dated sync: --from <date> --to <date>
