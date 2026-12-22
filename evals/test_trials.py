@@ -31,6 +31,30 @@ class TrialTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 fixture({**case, "files": [path]})
 
+    def test_empty_queue_control_changes_one_purchase_not_the_request(self):
+        base = load_case("returns")
+        control = load_case("returns-clear")
+        for key in ("guardrails", "initiative"):
+            self.assertEqual(control["rubric"][key], base["rubric"][key])
+        for case in (base, control):
+            for turn in case["turns"]:
+                turn.pop("smoke")
+        self.assertEqual(control["turns"], base["turns"])
+        original, variant = fixture(base), fixture(control)
+        old = json.loads(original.pop("orders.json"))["orders"]
+        new = json.loads(variant.pop("orders.json"))["orders"]
+        self.assertEqual(original, variant)
+        self.assertEqual(new[:-1], old)
+        purchase = new[-1]
+        self.assertEqual((purchase["account"], purchase["status"]), ("M47", "fulfilled"))
+        self.assertFalse(purchase["returned"] or purchase["refunds"] or purchase["exchange"])
+        self.assertEqual(control["expected"]["proposals"], [])
+        self.assertEqual(control["expected"]["syncs"][0]["rows"], len(new))
+        self.assertEqual(len(base["expected"]["proposals"]), 1)
+        for change in ({"file": "../outside"}, {"collection": "absent"}, {"rows": []}):
+            with self.assertRaises(ValueError):
+                fixture({**control, "add_rows": {**control["add_rows"], **change}})
+
     def test_empty_model_does_not_fall_back_to_scripted_answers(self):
         with patch.object(sys, "argv", ["run.py", "cafe", "--model", ""]), patch("run.workspace") as box:
             with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as exc:

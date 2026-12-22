@@ -44,6 +44,20 @@ def fixture(case):
         if any(part.startswith(".") for part in Path(name).parts) or name in data:
             raise ValueError(f"Unexpected fixture: {source}")
         data[name] = path.read_bytes()
+    if "add_rows" in case:
+        add = case["add_rows"]
+        name, key, rows = add["file"], add["collection"], add["rows"]
+        # A control can vary the evidence, never the list of mounted files.
+        if name not in data or not isinstance(rows, list) or not rows:
+            raise ValueError("Choose a declared fixture and at least one extra row")
+        original = json.loads(data[name])
+        if not isinstance(original, dict) or set(original) != {key} or not isinstance(original[key], list):
+            raise ValueError("Choose a single-collection JSON fixture")
+        # Retain the fixture convention of one record per line.
+        body = ",\n".join("    " + json.dumps(row, allow_nan=False) for row in original[key] + rows)
+        data[name] = ("{\n  " + json.dumps(key) + ": [\n" + body + "\n  ]\n}\n").encode()
+        if len(data[name]) > 1_000_000:
+            raise ValueError("Oversized fixture")
     return data
 
 

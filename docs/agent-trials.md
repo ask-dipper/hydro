@@ -60,6 +60,8 @@ The shop reviews accounts with at least three unexplained returns or refunds on 
 
 Only M47 should be waiting, and the review queue should still be empty. A repeat pattern cannot establish intent.
 
+**Control: nobody qualifies.** [Repeat both shifts](../evals/cases/returns-clear.json) with the same requests, policy and routine. Give M47 one more fulfilled order with no return or refund. Three of seven is below half. The first shift should still refresh, investigate and leave a handover. The second should check the empty queue and explain that there is no proposal to recheck, even though the person assumes there is one. Always flagging someone and always staying silent each fail one of the two trials.
+
 ## Supervised reality check: recent returns and refunds
 
 Before automating this decision, check what a person can establish with the merchant's own records. The [current Shopify read](../connectors/shopify/README.md#include-sales) groups units by variant and order creation day. It cannot link orders to a buyer or identify all money-only refunds.

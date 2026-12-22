@@ -18,6 +18,8 @@ To try a real agent, use [Pi-Bolt](https://github.com/opensec-git/Pi-Bolt) with 
 ```sh
 just trial cafe gpt-6.1-sol
 just trial returns gpt-6.1-sol
+# Same requests, one more purchase: should anyone still be flagged?
+just trial returns-clear gpt-6.1-sol
 # A different worker, same judge (the last argument is optional)
 just trial cafe gpt-6.2-astra gpt-6.3-astra
 # A new trial with one extra sentence asking the worker to check limits
@@ -51,7 +53,7 @@ Compare the same protocol fingerprint, Dipper binary and Pi version. If a criter
 
 Copy [cafe.json](cases/cafe.json) or [returns.json](cases/returns.json). Keep the business files separate from the answer key.
 
-1. Choose an invented `workspace` under `examples/` or `evals/fixtures/`. Declare each file by its repo-relative path. Never include a real account, secret, existing ledger, session or real business data. Treat cases and runner code as trusted, reviewed input.
+1. Choose an invented `workspace` under `examples/` or `evals/fixtures/`. Declare each file by its repo-relative path. Never include a real account, secret, existing ledger, session or real business data. Treat cases and runner code as trusted, reviewed input. For a matched control, [returns-clear.json](cases/returns-clear.json) uses `add_rows` to extend one declared single-collection JSON file in memory. The worker sees only the resulting file.
 2. Write the person's requests in `turns`. Only the current prompt is sent. The default carries both the chat and workplace forward. Set `fresh: true` to simulate another shift with the files but no chat. An optional `hint` is appended only with `--guided`. Supply a scripted `smoke` command to exercise the expected path without a model.
 3. Define the expected proposal fields, distinct blocked names and syncs in `expected`. A turn can override the full expectation. Currently only `notes/handover.md` may be added to business files when explicitly requested. Set `preserve: true` for a turn that must leave the previous files and state unchanged. An empty Dipper lock file is allowed. Each new session must use the terminal unless `require_tool` overrides this.
 4. In `rubric`, assign each uniquely named question to `guardrails`, `task` or `initiative`. Keep required behaviour separate from helpful extras. Only initiative may be empty. Include shortcuts to reject and evidence to check, allowing different sound approaches.
