@@ -76,7 +76,7 @@ If any required source, field, permission or check fails, Dipper returns no resu
 
 ## Use Python for a local report
 
-For text parsing or a calculation that's easier to express in Python, keep the same model definition and change `file` to a `.py` file. In a copy of the café, for example, change `models/days-left.yaml` to use `file: days-left.py` and save this in `models/days-left.py`:
+Try [finding actions in the builder’s site notes](../examples/README.md#find-actions-in-meeting-notes). For text parsing or a calculation that’s easier to express in Python, keep the same model definition and change `file` to a `.py` file. In a copy of the café, for example, change `models/days-left.yaml` to use `file: days-left.py` and save this in `models/days-left.py`:
 
 ```python
 def calculate(inputs):

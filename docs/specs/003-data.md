@@ -78,11 +78,13 @@ A definition in `syncs/` names the source, selection, destination and retention 
 
 [Published SQLite views](../../connectors/sqlite/README.md) are the first externally maintained input. A connection names the permitted views and fields. Direct reads and saved queries use the same access checks. The [café example](../../examples/README.md#use-a-report-you-already-have) runs an equivalent report without a sync. Read time is distinct from the unknown source refresh time. Hosted warehouses are still to come.
 
+The [builder's site notes](../../examples/README.md#find-actions-in-meeting-notes) show the local document case. An unchecked box yields an unconfirmed action with page, revision, line and exact passage. Missing names and dates are null. This example uses one file per page. A missing source blocks access to its saved version and derived report through the CLI. This is a local check, not remote revocation or deletion of the copy.
+
 **Target behaviour across sources:**
 
 ```sh
 dipper model net-units
-dipper model commitments
+dipper model commitments --allow-python
 ```
 
 A definition in `models/` gives a result a shared meaning, named inputs, expected fields and checks. It can run over a live query, a synced version, an existing external dataset or another model. Compute on demand by default. Persisting the output is an explicit choice.

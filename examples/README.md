@@ -200,6 +200,27 @@ At last week's pace, the café has two whole days of oat milk and 15 days of pap
 
 These are [SQL models](../docs/models.md). The YAML files say which inputs and fields to use. The SQL files say how to calculate the answers. Dipper checks the result and shows the source and read time for each input.
 
+## Find actions in meeting notes
+
+Who agreed to check the width of the gate? In `playground/builder`, inspect [the site notes](builder/site-visit.json) and [the Python calculation](builder/models/commitments.py) before running:
+
+```sh
+../../bin/dipper models
+../../bin/dipper model commitments --allow-python
+```
+
+This runs local code with **your permissions**, so only allow Python you trust. The model finds three unchecked boxes. It shows the passage, page, revision and line number for each. The notes name Mina for the roof inspection. **Nobody is named** beside “Confirm the gate width”, so its owner is `null`. Everyone who attended is mentioned in the notes, but attendance doesn't assign the work. The actions are labelled `unconfirmed`. Dipper hasn't created tasks or contacted anyone.
+
+Add ` | owner: Jo` to the end of the gate line in `site-visit.json`, change `revision` to `"4"` and run again. The result now names Jo and points to revision 4. The page revision comes from the notes. The longer model revision identifies the calculation.
+
+This example uses a made-up file and a fixed format, with no Notion connection or AI. `- [ ]` starts an action. Tags after `|` can give an owner or a due date in YYYY-MM-DD form. Completed boxes and ordinary text are ignored. An invalid tag stops the report.
+
+### Keep a particular meeting
+
+Reading the file directly saves no copy. To keep it, run `../../bin/dipper sync visit-notes`. In [the model](builder/models/commitments.yaml), replace `reads: site-visit` and `collection: pages` with `sync: visit-notes` and `version: 1` at the same indentation. Running the model now uses the first saved copy, even after another edit.
+
+The example gives this one page its own file and connection. Move that file aside and both `data visit-notes --version 1` and the model refuse to return the copy. Restore the file afterwards. This checks access to the whole file. Deleting a paragraph doesn't remove it from previous versions. A local copy remains on disk, readable by the computer's owner. Don't sync notes with different readers or access rules this setup can't enforce.
+
 ## Use a report you already have
 
 If the café already calculates days left, Dipper can read its report. In a fresh copy of `playground/cafe`, run:

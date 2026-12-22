@@ -1,0 +1,20 @@
+description: Unconfirmed actions from unchecked boxes in the site notes
+file: commitments.py
+inputs:
+  notes:
+    reads: site-visit
+    collection: pages
+    fields: { page: text, revision: text, body: text }
+    key: [page]
+    require_rows: true
+output:
+  fields:
+    page: text
+    revision: text
+    line: integer
+    passage: text
+    action: text
+    owner: text?
+    due: text?
+    status: text
+  key: [page, revision, line]

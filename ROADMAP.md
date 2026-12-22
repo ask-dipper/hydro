@@ -19,7 +19,7 @@ This is the order we'll build in. A business can skip any capability it already 
 1. **Connect** to a source with explicit permissions.
 2. **Query** it directly, for example with GraphQL. Save definitions in Git so people and routines can ask the same question without storing the results.
 3. **Sync** when history, performance or reproducibility matter. Bring existing pipeline work into Dipper for incremental loads, backfills and quality checks. Start with local storage and support destinations the business controls.
-4. **Model** shared definitions over live, synced or externally maintained data. This includes both numbers like net sales and information extracted from documents, such as commitments in Notion meeting notes.
+4. **Model** shared definitions over live, synced or externally maintained data. This includes both numbers like net sales and information extracted from documents, such as [commitments in meeting notes](examples/README.md#find-actions-in-meeting-notes). The first example reads a local page. A Notion connection is still to come.
 
 Routines can use results at every stage. One routine might combine a sales model already in a warehouse, live stock from Shopify and meeting notes synced from Notion. Show where each answer came from and how current it is. Never require a second copy just to work with Dipper.
 
