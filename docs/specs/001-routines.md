@@ -159,7 +159,7 @@ Show accepted advice on new suggestions for the same file, list, identifying fie
 
 ### File receipts
 
-Dipper takes a workspace write lock before rechecking an approval or recovering a change. A second attempt reports that the workspace is busy rather than waiting with stale settings. It prepares two names (hard links) for one empty file inside `.dipper/` and records the receipt, destination and approval together before writing anything to the destination. Only an atomic rename can deliver that file. The other link preserves file identity until the outcome is recorded. This requires local hard links and one filesystem for the workspace. It handles a stopped process, not a restored or tampered workspace.
+Dipper takes a workspace write lock before rechecking an approval or recovering a change. A second attempt reports that the workspace is busy rather than waiting with stale settings. It prepares two names (hard links) for one empty file inside `.dipper/` and records the receipt, destination and approval together before writing anything to the destination. Only an atomic rename can deliver that file. The other link preserves file identity until the outcome is recorded. This requires local hard links and one filesystem for the workspace. It handles a stopped process, not a restored or tampered workspace. Validate and edit the same file contents. Check file identity, permissions and contents again just before delivery. An editor that ignores Dipper's lock could still write between that check and the rename. Avoid editing the file during approval.
 
 ## Not included
 

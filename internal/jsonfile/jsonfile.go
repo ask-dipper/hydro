@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -38,6 +39,10 @@ func (c Collection) Items() (map[string]item.Item, error) {
 	if err != nil {
 		return nil, err
 	}
+	return c.index(list)
+}
+
+func (c Collection) index(list []item.Item) (map[string]item.Item, error) {
 	items := map[string]item.Item{}
 	numeric := map[string]bool{}
 	for _, i := range list {
@@ -165,19 +170,33 @@ func (c Collection) edit(
 	if err := syscall.Flock(int(folder.Fd()), syscall.LOCK_EX); err != nil {
 		return err
 	}
-	now, err := c.Get(name)
+	// Validate and edit one read. Keep the descriptor through delivery so
+	// replacing the file cannot recycle the original file identity.
+	f, err := os.Open(c.Path)
 	if err != nil {
 		return err
 	}
-	if err := check(now); err != nil {
+	defer func() { _ = f.Close() }()
+	original, err := f.Stat()
+	if err != nil {
 		return err
 	}
-	raw, err := os.ReadFile(c.Path)
+	if !original.Mode().IsRegular() {
+		return fmt.Errorf("%s is not a regular file", c.Path)
+	}
+	raw, err := io.ReadAll(f)
 	if err != nil {
 		return err
 	}
 	list, err := c.list(raw)
 	if err != nil {
+		return err
+	}
+	current, err := c.index(list)
+	if err != nil {
+		return err
+	}
+	if err := check(current[item.Identity(name)]); err != nil {
 		return err
 	}
 	var want map[string]any
@@ -197,7 +216,7 @@ func (c Collection) edit(
 	if err := item.Decode(edited, &got); err != nil || !reflect.DeepEqual(got, want) {
 		return fmt.Errorf("%s isn't written in a way Dipper can safely edit", c.Path)
 	}
-	return receipt.publish(c.Path, edited)
+	return receipt.publish(original, raw, edited)
 }
 
 type span struct{ start, end int }

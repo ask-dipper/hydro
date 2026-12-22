@@ -6,6 +6,8 @@ Changes a user would notice. The format follows [Keep a Changelog](https://keepa
 
 ### Fixed
 
+- Dipper checks and edits the same file contents, and stops if it detects an outside edit or replacement before delivery.
+
 - Two destinations could look identical when `#` appeared in a list name. Dipper now refuses those list names. Older waiting proposals with ambiguous destinations need a fresh run. Completed and interrupted changes keep their original records.
 
 ### Added

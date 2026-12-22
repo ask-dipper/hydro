@@ -1,9 +1,11 @@
 package jsonfile
 
 import (
+	"bytes"
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -85,25 +87,44 @@ func (j *Journal) Stage(destination string) (Receipt, error) {
 	return r, nil
 }
 
-func (r Receipt) publish(path string, data []byte) error {
-	info, err := r.root.Lstat(r.Destination)
-	if err != nil {
-		return err
-	}
-	original, err := os.Stat(path)
-	if err != nil || !info.Mode().IsRegular() || !os.SameFile(original, info) {
-		return errors.New("the destination changed before writing")
-	}
+func (r Receipt) publish(original os.FileInfo, before, data []byte) error {
 	tmp, err := r.root.OpenFile(r.ready(), os.O_WRONLY, 0)
 	if err != nil {
 		return err
 	}
 	_, writeErr := tmp.Write(data)
-	if err := errors.Join(writeErr, tmp.Chmod(info.Mode().Perm()), tmp.Sync(), tmp.Close()); err != nil {
+	if err := errors.Join(writeErr, tmp.Chmod(original.Mode().Perm()), tmp.Sync(), tmp.Close()); err != nil {
 		return err
+	}
+	// Other applications don't necessarily take our directory lock. Detect
+	// both a replacement and an in-place edit before the final rename.
+	if !r.unchanged(original, before) {
+		return errors.New("the destination changed before writing")
 	}
 	// No failure after this point may be reported as a known non-write.
 	return r.root.Rename(r.ready(), r.Destination)
+}
+
+func (r Receipt) unchanged(original os.FileInfo, before []byte) bool {
+	current, err := r.root.Lstat(r.Destination)
+	if err != nil || current.Mode() != original.Mode() || !os.SameFile(original, current) {
+		return false
+	}
+	f, err := r.root.Open(r.Destination)
+	if err != nil {
+		return false
+	}
+	defer func() { _ = f.Close() }()
+	current, err = f.Stat()
+	if err != nil || !os.SameFile(original, current) {
+		return false
+	}
+	data, err := io.ReadAll(io.LimitReader(f, int64(len(before))+1))
+	if err != nil || !bytes.Equal(before, data) {
+		return false
+	}
+	latest, err := r.root.Lstat(r.Destination)
+	return err == nil && os.SameFile(original, latest) && latest.Mode() == original.Mode()
 }
 
 // Check returns true only if the staged file reached the original destination,
