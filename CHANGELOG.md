@@ -24,6 +24,8 @@ Changes a user would notice. The format follows [Keep a Changelog](https://keepa
 
 ### Added
 
+- [Agent trials](evals/README.md) run café ordering and a returns handover in disposable workplaces. Use `just trial-smoke` without a model or choose a worker and an independent judge.
+
 - `dipper validate --uses stock.json` lists the definitions that depend on a file, directly or through other definitions. It works offline.
 
 - `dipper history 2` keeps the exact rolling totals and limits checked at approval alongside the earlier estimate. Older decisions aren't recalculated.

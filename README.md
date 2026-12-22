@@ -33,6 +33,8 @@ just fmt     # format
 just check   # lint, test and look for secrets
 ```
 
+To see whether an agent can use Dipper, try the [resettable café and returns trials](evals/README.md). These are optional and use invented records.
+
 [AGENTS.md](AGENTS.md) has the working rules, [docs](docs/README.md) has the specs, and [releasing](docs/releasing.md) explains how versions ship. We aren't taking outside contributions for now.
 
 ## License

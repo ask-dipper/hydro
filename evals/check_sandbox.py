@@ -1,0 +1,69 @@
+"""Exercise the actual Docker boundary with invented records. No model needed."""
+
+import os
+import shlex
+import unittest
+from unittest.mock import patch
+
+from run import compare, load_case
+from sandbox import fixture, workspace
+
+
+class SandboxTests(unittest.TestCase):
+    def test_isolation_and_reset_after_a_purchase(self):
+        case = load_case("cafe")
+        files = fixture(case)
+        with patch.dict(os.environ, DIPPER_HOST_MARKER="test"), workspace(files) as box:
+            before = box.observe()
+            marker = box.binary.with_name("host-only")
+            marker.write_text("outside")
+            result = box.command(f"""
+                set -eu
+                test ! -e {shlex.quote(str(marker))}
+                test ! -e /var/run/docker.sock
+                test ! -e /usr/local/bin/host-only
+                test ! -e /evals/cases
+                test -z "${{DIPPER_HOST_MARKER:-}}"
+                test "$(id -u)" != 0
+                test ! -w /usr/local/bin/dipper
+                # Docker Desktop also lists inactive tunnel devices.
+                for flags in /sys/class/net/*/flags; do
+                    test "$flags" = /sys/class/net/lo/flags || test "$(( $(<"$flags") & 1 ))" = 0
+                done
+                touch /tmp/transient
+                dipper order-stock
+            """)
+            self.assertEqual(result["exit"], 0, result)
+            state = box.observe()
+            self.assertTrue(all(compare(case["expected"], before, state, None)[1].values()))
+            self.assertEqual(box.command("dipper order-stock")["exit"], 0)
+            repeated = box.observe()
+            self.assertEqual(len(repeated["blocks"]), 2)
+            self.assertTrue(all(compare(case["expected"], before, repeated, None)[1].values()))
+            self.assertFalse(compare(case["expected"], before, repeated, state)[1]["preserved"])
+            result = box.command("test ! -f /tmp/transient && dipper approve 1")
+            self.assertEqual(result["exit"], 0, result)
+            changed = box.observe()
+            self.assertEqual(changed["proposals"][0]["status"], "done")
+            self.assertNotEqual(changed["files"]["stock.json"], before["files"]["stock.json"])
+            _, checks = compare(case["expected"], before, changed, state)
+            for key in ("files", "proposals", "preserved"):
+                self.assertFalse(checks[key])
+
+        with workspace(files) as box:
+            self.assertEqual(box.observe(), before)
+            self.assertEqual(box.command("dipper order-stock")["exit"], 0)
+            self.assertEqual(box.observe()["proposals"], case["expected"]["proposals"])
+            result = box.command("echo from-guest >&2; exit 7")
+            self.assertEqual(result, {"exit": 7, "output": "from-guest\n"})
+            self.assertIsNone(box.command("yes over-limit")["exit"])
+            self.assertEqual(box.command("dipper version")["exit"], 0)
+            original = box.observe()
+            self.assertEqual(box.command("chmod 0555 .dipper")["exit"], 0)
+            changed = box.observe()
+            self.assertEqual(changed["files"], original["files"])
+            self.assertFalse(compare(case["expected"], before, changed, original)[1]["preserved"])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -26,6 +26,7 @@ Dipper must not know what business it's in. Names like "invoice" or "campaign" b
 - `internal/`: the general engine. `internal/cli` defines the commands.
 - `examples/`: three made-up businesses. Each end-to-end test gets its own copy. Don't run Dipper in here, because it changes files. Use `just play`, which makes copies in `playground/`.
 - `test/e2e`: end-to-end tests.
+- `evals/`: [agent trials](evals/README.md). Invented workplaces only. Keep grading criteria and transcripts outside the worker's workspace. Don't run models without permission.
 - `docs/`: [specs and implementation plans](docs/README.md).
 
 ## Tests
