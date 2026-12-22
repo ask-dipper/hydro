@@ -13,6 +13,12 @@ setup:
 build:
     go build -o bin/dipper ./cmd/dipper
 
+# Copy the examples to playground/, which Git ignores, to try things out
+play: build
+    mkdir -p playground
+    for b in online-shop cafe builder; do [ -e playground/$b ] || cp -R examples/$b playground/; done
+    @echo 'Now try: cd playground/cafe && ../../bin/dipper order-stock'
+
 # Format the code
 fmt:
     {{golangci}} fmt
@@ -21,6 +27,7 @@ fmt:
 lint:
     {{golangci}} run
     go mod tidy -diff
+    scripts/check-general.sh
 
 # Run all tests
 test:

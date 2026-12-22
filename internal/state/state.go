@@ -1,0 +1,298 @@
+// Package state keeps the workspace's record of proposals and what happened to
+// them, in .dipper/state.db.
+package state
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"io/fs"
+	"net/url"
+	"os"
+	"path/filepath"
+	"time"
+
+	_ "modernc.org/sqlite" // the database driver
+)
+
+// Status is where a proposal has got to.
+type Status string
+
+// A proposal starts as waiting. Approving it moves it to sending, which is
+// saved before the change is attempted, then to done or failed. One left at
+// sending was interrupted, so nobody knows whether the change was made.
+const (
+	Waiting  Status = "waiting"
+	Sending  Status = "sending"
+	Done     Status = "done"
+	Failed   Status = "failed"
+	Rejected Status = "rejected"
+	Replaced Status = "replaced"
+)
+
+// Proposal is a change waiting for a decision, or already decided.
+type Proposal struct {
+	ID         int64
+	Routine    string
+	Connection string
+	Action     string
+	Target     string // which items these are, whatever the connection is called
+	Name       string // the item
+	Before     string // the fields it was decided on, as JSON, or empty if it's new
+	Set        string // the fields to set, as JSON
+	Summary    string // the change, as shown to the person deciding
+	Reason     string
+	Expected   string
+	Note       string
+	Status     Status
+}
+
+// ErrNotFound means there is no proposal with that number.
+var ErrNotFound = errors.New("no such proposal")
+
+const schema = `
+CREATE TABLE proposals (
+	id         INTEGER PRIMARY KEY AUTOINCREMENT,
+	routine    TEXT NOT NULL,
+	connection TEXT NOT NULL,
+	action     TEXT NOT NULL,
+	target     TEXT NOT NULL,
+	name       TEXT NOT NULL,
+	before     TEXT NOT NULL,
+	set_to     TEXT NOT NULL,
+	summary    TEXT NOT NULL,
+	reason     TEXT NOT NULL,
+	expected   TEXT NOT NULL,
+	note       TEXT NOT NULL,
+	status     TEXT NOT NULL,
+	created_at TEXT NOT NULL,
+	decided_at TEXT,
+	decided_by TEXT,
+	comment    TEXT, -- why it was rejected, or how it failed
+	ended_at   TEXT
+) STRICT;
+-- One change at a time to each item, even if two people approve at once.
+CREATE UNIQUE INDEX one_sending ON proposals (target, name) WHERE status = 'sending';
+PRAGMA user_version = 1;
+`
+
+const columns = `id, routine, connection, action, target, name, before, set_to, summary, reason, expected, note, status`
+
+// Store is an open state database.
+type Store struct{ db *sql.DB }
+
+// Exists says whether the workspace has any state yet.
+func Exists(dir string) (bool, error) {
+	_, err := os.Stat(filepath.Join(dir, ".dipper", "state.db"))
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+// Open opens the workspace's state, creating it if needed.
+func Open(ctx context.Context, dir string) (*Store, error) {
+	folder, err := filepath.Abs(filepath.Join(dir, ".dipper"))
+	if err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(folder, 0o700); err != nil {
+		return nil, err
+	}
+	// State isn't a definition, so it stays out of the workspace's Git history.
+	if err := os.WriteFile(filepath.Join(folder, ".gitignore"), []byte("*\n"), 0o600); err != nil {
+		return nil, err
+	}
+	dsn := url.URL{
+		Scheme:   "file",
+		Path:     filepath.Join(folder, "state.db"),
+		RawQuery: "_txlock=immediate&_pragma=busy_timeout(5000)&_pragma=synchronous(full)",
+	}
+	db, err := sql.Open("sqlite", dsn.String())
+	if err != nil {
+		return nil, err
+	}
+	db.SetMaxOpenConns(1)
+	s := &Store{db}
+	if err := s.migrate(ctx); err != nil {
+		return nil, errors.Join(fmt.Errorf("opening Dipper's records: %w", err), db.Close())
+	}
+	return s, nil
+}
+
+// Close closes the database.
+func (s *Store) Close() error { return s.db.Close() }
+
+func (s *Store) migrate(ctx context.Context) error {
+	return s.transaction(ctx, func(tx *sql.Tx) error {
+		var version int
+		if err := tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
+			return err
+		}
+		switch version {
+		case 0:
+			_, err := tx.ExecContext(ctx, schema)
+			return err
+		case 1:
+			return nil
+		default:
+			return errors.New("they were made by a newer version of Dipper, so update Dipper first")
+		}
+	})
+}
+
+// Suggest records the result of a run. The routine's earlier waiting proposals
+// are replaced, as are other routines' for the same items. A proposal that
+// is unchanged keeps its number.
+func (s *Store) Suggest(ctx context.Context, routine string, proposals []Proposal) ([]Proposal, error) {
+	saved := make([]Proposal, 0, len(proposals))
+	err := s.transaction(ctx, func(tx *sql.Tx) error {
+		waiting, err := list(ctx, tx, Waiting)
+		if err != nil {
+			return err
+		}
+		same := map[Proposal]int64{}
+		for _, old := range waiting {
+			id := old.ID
+			old.ID = 0
+			same[old] = id
+		}
+		keep := map[int64]bool{}
+		replacing := map[[2]string]bool{}
+		for _, p := range proposals {
+			p.ID, p.Routine, p.Status = 0, routine, Waiting
+			p.ID = same[p]
+			keep[p.ID] = true
+			replacing[[2]string{p.Target, p.Name}] = true
+			saved = append(saved, p)
+		}
+		for _, old := range waiting {
+			if keep[old.ID] || (old.Routine != routine && !replacing[[2]string{old.Target, old.Name}]) {
+				continue
+			}
+			if _, err := tx.ExecContext(ctx, `UPDATE proposals SET status = ?, ended_at = ? WHERE id = ?`,
+				Replaced, now(), old.ID); err != nil {
+				return err
+			}
+		}
+		for i, p := range saved {
+			if p.ID != 0 {
+				continue
+			}
+			result, err := tx.ExecContext(ctx, `INSERT INTO proposals
+				(routine, connection, action, target, name, before, set_to, summary, reason, expected, note, status, created_at)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				p.Routine, p.Connection, p.Action, p.Target, p.Name, p.Before, p.Set, p.Summary, p.Reason, p.Expected, p.Note, p.Status, now())
+			if err != nil {
+				return err
+			}
+			if saved[i].ID, err = result.LastInsertId(); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	return saved, err
+}
+
+// Waiting lists the proposals nobody has decided on, oldest first.
+func (s *Store) Waiting(ctx context.Context) ([]Proposal, error) {
+	var found []Proposal
+	err := s.transaction(ctx, func(tx *sql.Tx) (err error) {
+		found, err = list(ctx, tx, Waiting)
+		return err
+	})
+	return found, err
+}
+
+// Get returns one proposal.
+func (s *Store) Get(ctx context.Context, id int64) (Proposal, error) {
+	p, err := scan(s.db.QueryRowContext(ctx, `SELECT `+columns+` FROM proposals WHERE id = ?`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return p, ErrNotFound
+	}
+	return p, err
+}
+
+// Reject says no to a waiting proposal.
+func (s *Store) Reject(ctx context.Context, id int64, by, why string) error {
+	return s.transaction(ctx, func(tx *sql.Tx) error {
+		return decide(ctx, tx, id, Rejected, by, why)
+	})
+}
+
+// Start records an approval, just before the change is attempted.
+func (s *Store) Start(ctx context.Context, id int64, by string) error {
+	return s.transaction(ctx, func(tx *sql.Tx) error {
+		var other int64
+		err := tx.QueryRowContext(ctx, `SELECT o.id FROM proposals o JOIN proposals p USING (target, name)
+			WHERE p.id = ? AND o.id <> p.id AND o.status = ?`, id, Sending).Scan(&other)
+		if err == nil {
+			return fmt.Errorf("nobody knows yet whether #%d, for the same item, was made, so nothing else can change it", other)
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		return decide(ctx, tx, id, Sending, by, "")
+	})
+}
+
+// Finish records how an attempted change ended. A nil failure means it was made.
+func (s *Store) Finish(ctx context.Context, id int64, failure error) error {
+	status, comment := Done, ""
+	if failure != nil {
+		status, comment = Failed, failure.Error()
+	}
+	_, err := s.db.ExecContext(ctx, `UPDATE proposals SET status = ?, comment = ?, ended_at = ? WHERE id = ? AND status = ?`,
+		status, comment, now(), id, Sending)
+	return err
+}
+
+// decide moves a proposal on from waiting, and fails if it already has been.
+func decide(ctx context.Context, tx *sql.Tx, id int64, to Status, by, comment string) error {
+	result, err := tx.ExecContext(ctx, `UPDATE proposals SET status = ?, decided_at = ?, decided_by = ?, comment = ?
+		WHERE id = ? AND status = ?`, to, now(), by, comment, id, Waiting)
+	if err != nil {
+		return err
+	}
+	if n, err := result.RowsAffected(); err != nil || n == 1 {
+		return err
+	}
+	return errors.New("it isn't waiting any more")
+}
+
+func (s *Store) transaction(ctx context.Context, do func(*sql.Tx) error) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	if err := do(tx); err != nil {
+		return errors.Join(err, tx.Rollback())
+	}
+	return tx.Commit()
+}
+
+func list(ctx context.Context, tx *sql.Tx, status Status) (found []Proposal, err error) {
+	rows, err := tx.QueryContext(ctx, `SELECT `+columns+` FROM proposals WHERE status = ? ORDER BY id`, status)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, rows.Close()) }()
+	for rows.Next() {
+		p, err := scan(rows)
+		if err != nil {
+			return nil, err
+		}
+		found = append(found, p)
+	}
+	return found, rows.Err()
+}
+
+func scan(row interface{ Scan(...any) error }) (Proposal, error) {
+	var p Proposal
+	err := row.Scan(&p.ID, &p.Routine, &p.Connection, &p.Action, &p.Target, &p.Name, &p.Before, &p.Set, &p.Summary, &p.Reason, &p.Expected, &p.Note, &p.Status)
+	return p, err
+}
+
+func now() string { return time.Now().UTC().Format(time.RFC3339) }

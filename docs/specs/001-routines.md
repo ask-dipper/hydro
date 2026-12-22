@@ -1,0 +1,157 @@
+# Routines that ask before they act
+
+**Status:** draft, being built. Suggestions, limits and approvals work. `dipper history` and `dipper check` come next.
+
+## Problem
+
+Someone running a business has regular decisions to make: what to order, what to pay, what to spend. Today they do it by hand, or trust an AI that could change anything. We want routines that suggest changes and can't go past the limits they set.
+
+Dipper must not know what business it's in. Three made-up ones, in [examples](../../examples/README.md), keep us honest:
+
+| Business | Action | Kind |
+|---|---|---|
+| Online shop | Change an ad budget | Update a number |
+| Cafe | Order more stock | Add something new |
+| Builder | Approve an invoice | Update a status, limited by the amount |
+
+If one of them needs Go code of its own, this design has failed.
+
+## Behaviour
+
+### What you write
+
+A workspace is a folder of files. You can write them yourself or have an AI do it. This is the builder's:
+
+```
+routines/approve-invoices.yaml   what the routine is
+routines/approve-invoices.py     how it decides
+connections/invoices.yaml        the system it works with, what may be done to it, and the limits
+notes/invoices.md                what you know, shown beside each proposal
+```
+
+`routines/approve-invoices.yaml`:
+
+```yaml
+description: Suggest approving invoices that match their quote
+reads: invoices
+proposes: invoices.approve-invoice
+notes: invoices.md
+run: python3 approve-invoices.py
+```
+
+`connections/invoices.yaml`:
+
+```yaml
+type: json-file
+file: invoices.json
+actions:
+  approve-invoice:
+    update: invoices
+    sets: [status]
+    show: [supplier, job, amount]
+    shown_as:
+      amount: $#
+    limits:
+      status: { only: [approved] }
+      amount: { max: 1000 }
+```
+
+**Actions.** An action updates something that exists (`update`) or adds something new (`add`). It can only set the fields in `sets`. An action that isn't listed isn't allowed.
+
+An action that adds must set every field in `sets`, apart from any listed in `optional`. An update can fill in or clear a field, but can't turn a number into text or the like.
+
+**Names.** Something has to tell items apart. That's the `name` field, unless `named_by` picks another, such as `id`. Adding a name that already exists is blocked, so a good name, such as "Oat Milk, count of 2026-12-21", stops the same thing being ordered twice.
+
+**Limits** check what the result would be, including fields the action doesn't change:
+
+| Limit | Meaning |
+|---|---|
+| `min`, `max` | The least and most a number may be |
+| `max_change` | The most a number may change by, such as `20%` or `2` |
+| `only` | The only values allowed. Text and numbers are different, so `5` doesn't allow `"5"` |
+| `never` | Values that aren't allowed, whether written as text or a number. `*` stands for any text, and capitals don't matter |
+
+Limits on a connection apply to every routine that uses it. A routine can add tighter ones under its own `limits`, but can't loosen the connection's. If a field can't be checked, the change is blocked. A blank setting is a mistake, never "no limit".
+
+**The script** can be in any language. It receives the data as JSON and returns proposals as JSON. It can't make changes through Dipper, only propose them.
+
+```json
+{"proposals": [{
+  "name": "INV-104",
+  "set": {"status": "approved"},
+  "reason": "it's within the $850 quote",
+  "expected": "Hill Timber can be paid $840"
+}]}
+```
+
+**Notes** are advice for the person deciding. Text under an item's name is shown beside its proposals. Only limits are enforced.
+
+### What you see
+
+Saving the routine file creates the command.
+
+```
+$ dipper approve-invoices
+Blocked: INV-105 (approve-invoice)
+  supplier: Dale Roofing
+  job: Loft, 9 Oak Rd
+  amount: $2400
+  status: waiting → approved
+  Because: amount is 2400, and the most allowed is 1000.
+
+#1 INV-104 (approve-invoice)
+  supplier: Hill Timber
+  job: Loft, 9 Oak Rd
+  amount: $840
+  status: waiting → approved
+  Why: it's within the $850 quote
+  Expected: Hill Timber can be paid $840
+  Notes: Two boards were returned. Check the credit note has come through.
+Approve? y, n, or Enter to decide later: y
+Done. Recorded as #1.
+```
+
+You don't have to be there. Without a terminal, proposals wait for you:
+
+```
+dipper approvals     list what is waiting
+dipper approve 2     approve and make the change
+dipper reject 2      say no, with an optional --reason
+dipper history       list everything proposed, and what happened to it
+dipper history 2     show one in full
+```
+
+### When things go wrong
+
+- **Something changed while a proposal waited.** Approving checks everything again. If a field that was set, shown or limited has changed, or the connection has moved, or a limit now forbids it, nothing happens and Dipper says why.
+- **The outside system doesn't answer.** The change is recorded as unknown and isn't sent again. `dipper check 2` asks what happened and records the answer. Until then, nothing else can change that item.
+- **The routine runs again before you decide.** The new run replaces everything that routine had waiting, and any other routine's proposal for the same item. An identical proposal keeps its number.
+- **The script fails or returns nonsense.** Nothing is proposed, and the command exits non-zero.
+- **A file has a mistake.** Dipper names the file and what's wrong.
+
+## Not included
+
+- Real systems. `json-file` stands in for them. Each real one will need code that knows how to talk to it, kept out of the core.
+- Noticing that the data behind a new item has changed. If the cafe's stock is recounted while an order waits, approving still places it. Updates do notice.
+- Limits across several changes, such as "no more than $2,000 a week". Until then, many small changes can each pass.
+- Checking the script's own sums. A limit on an order's cost relies on the cost the script gives.
+- Several changes that must happen together.
+- Schedules, a server, passwords, or more than one person.
+- AI models. The scripts are plain code.
+- A sandbox for scripts, proof that a person rather than an AI approved, and approval for changes to the limits themselves. All three are needed before real changes.
+
+## Done when
+
+1. All three examples work with no Go code of their own, and so does a fourth business made only of files.
+2. Adding a routine file makes its command work and appear in `dipper help`.
+3. An approved change happens once, and history shows the reason, expected result, who approved it and when.
+4. A change that breaks a limit never happens, whichever routine proposes it. A routine's own limits can only tighten.
+5. A rejected or waiting proposal changes nothing.
+6. Approving an update is refused when a field it set, showed or limited has changed.
+7. When a change is made but the answer is lost, or Dipper is killed partway, history says unknown, approving again sends nothing, and `dipper check` settles it.
+8. A failing script and a mistake in each kind of file give a clear error and a non-zero exit.
+
+## Open questions
+
+1. Is YAML plus a script right, or should a routine be one file?
+2. Are "routine", "connection" and "action" the words we want?

@@ -11,11 +11,19 @@ This repo is public. Never commit customer data, credentials or internal discuss
 - `just fmt` formats. Don't format by hand.
 - `just snapshot` builds the release archives locally. Run it after changing `.goreleaser.yaml`.
 
+## Keep the core general
+
+Dipper must not know what business it's in. Names like "invoice" or "campaign" belong in workspace files, never in Go code. `just lint` checks for the obvious words, but the real test is the design:
+
+- Every feature has to work for all three businesses in `examples/`, which should only need changes to their own files.
+- Code for talking to one outside system stays in its own package, away from limits, approvals and records.
+- If you're about to take a shortcut that makes the core less general, stop and ask first.
+
 ## Layout
 
 - `cmd/dipper`: the entry point. Keep logic out of it, because the tests don't run it.
 - `internal/`: everything else. `internal/cli` defines the commands.
-- `examples/`: workspaces to try by hand. Each end-to-end test gets its own copy.
+- `examples/`: three made-up businesses. Each end-to-end test gets its own copy. Don't run Dipper in here, because it changes files. Use `just play`, which makes copies in `playground/`.
 - `test/e2e`: end-to-end tests.
 - `docs/`: [specs and implementation plans](docs/README.md).
 

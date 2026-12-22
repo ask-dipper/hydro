@@ -1,0 +1,12 @@
+{
+  "counted_on": "2026-12-21",
+  "products": [
+    { "name": "Oat Milk", "on_shelf": 10, "sold_last_7_days": 28, "unit_cost": 2.50 },
+    { "name": "Coffee Beans", "on_shelf": 4, "sold_last_7_days": 21, "unit_cost": 14 },
+    { "name": "Paper Cups", "on_shelf": 900, "sold_last_7_days": 400, "unit_cost": 0.10 },
+    { "name": "Croissants", "on_shelf": 6, "sold_last_7_days": 45, "unit_cost": 1.20 }
+  ],
+  "orders": [
+    { "name": "Croissants, count of 2026-12-18", "product": "Croissants", "quantity": 40, "cost": 48, "arrived": false }
+  ]
+}

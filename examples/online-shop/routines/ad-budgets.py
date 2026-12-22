@@ -20,8 +20,8 @@ for ad in json.load(sys.stdin)["campaigns"]:
         if 0 < new < old:
             proposals.append(
                 {
-                    "campaign": ad["name"],
-                    "daily_budget": new,
+                    "name": ad["name"],
+                    "set": {"daily_budget": new},
                     "reason": f"spent ${spend} last week with no sales",
                     "expected": f"about ${(old - new) * 7} a week saved",
                 }
@@ -34,8 +34,8 @@ for ad in json.load(sys.stdin)["campaigns"]:
     sales = round(abs(new - old) * 7 / cost)
     proposals.append(
         {
-            "campaign": ad["name"],
-            "daily_budget": new,
+            "name": ad["name"],
+            "set": {"daily_budget": new},
             "reason": f"each sale costs ${cost:.2f}, against a target of ${TARGET}",
             "expected": f"about {sales} {'more' if new > old else 'fewer'} sales a week",
         }

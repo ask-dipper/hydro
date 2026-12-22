@@ -1,0 +1,13 @@
+type: json-file
+file: invoices.json
+actions:
+  approve-invoice:
+    update: invoices
+    sets: [status]
+    show: [supplier, job, amount]
+    shown_as:
+      amount: $#
+    limits:
+      status: { only: [approved] }
+      amount: { max: 1000 }
+    approval: required

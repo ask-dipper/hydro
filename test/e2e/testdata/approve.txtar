@@ -1,0 +1,86 @@
+# Without a terminal, suggestions wait and nothing changes.
+cp things.json before.json
+exec dipper approvals
+stdout 'Nothing is waiting'
+! exists .dipper
+exec dipper tidy
+stdout 'Waiting for you: 2'
+cmp things.json before.json
+
+# Running again keeps the same numbers.
+exec dipper tidy
+stdout '#1 One'
+stdout '#2 Two'
+! stdout '#3'
+
+# Approving changes only what was approved, and leaves the rest of the file alone.
+exec dipper approve 2
+stdout 'size: 100 → 90'
+stdout 'state: new → old'
+cmp things.json after.json
+
+# It can't be made twice.
+! exec dipper approve 2
+stderr '#2 was already approved and made'
+cmp things.json after.json
+
+# Rejecting changes nothing, and is final.
+exec dipper reject 1 --reason 'too soon'
+stdout 'Rejected #1, One'
+! exec dipper approve 1
+stderr '#1 was already rejected'
+cmp things.json after.json
+exec dipper approvals
+stdout 'Nothing is waiting'
+
+# Dipper's records stay out of Git.
+grep '^\*$' .dipper/.gitignore
+
+# Commands used wrongly.
+! exec dipper approve
+stderr 'dipper approve 2'
+! exec dipper approve two
+stderr 'dipper approve 2'
+! exec dipper approve 1 2
+stderr 'dipper approve 2'
+! exec dipper reject 2 --raeson no
+stderr 'dipper reject 2 --reason'
+! exec dipper approve 99
+stderr 'no proposal #99'
+
+-- after.json --
+{
+  "note": "keep  my   spacing",
+  "things": [
+    {"name": "One", "size": 100, "state": "new", "owner": "Ann"},
+    {"name": "Two", "size": 90, "state": "old", "owner": "Bob"}
+  ]
+}
+-- routines/tidy.yaml --
+description: Tidy up
+reads: things
+proposes: things.adjust
+run: cat ../answer.json
+-- connections/things.yaml --
+type: json-file
+file: things.json
+actions:
+  adjust:
+    update: things
+    sets: [size, state]
+    show: [owner]
+    limits:
+      size: { max_change: 20% }
+-- things.json --
+{
+  "note": "keep  my   spacing",
+  "things": [
+    {"name": "One", "size": 100, "state": "new", "owner": "Ann"},
+    {"name": "Two", "size": 100, "state": "new", "owner": "Bob"}
+  ]
+}
+-- answer.json --
+{"proposals": [
+  {"name": "One", "set": {"size": 110}, "reason": "r", "expected": "e"},
+  {"name": "Two", "set": {"size": 90, "state": "old"}, "reason": "r", "expected": "e"}
+]}

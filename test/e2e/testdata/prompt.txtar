@@ -1,0 +1,69 @@
+# At a terminal, Dipper asks about each one. Anything unclear is asked again, and
+# anything typed before the question appears is ignored.
+atterminal early.txt screen.txt output.txt dipper tidy
+grep -count=3 'Approve\?' screen.txt
+# Output is going to a file here, so the change is shown on the terminal too.
+grep '#1 One' screen.txt
+grep 'size: 100 → 110' screen.txt
+grep 'Rejected. Nothing was changed' output.txt
+grep 'Done. Recorded as #2' output.txt
+! grep 'Waiting for you' output.txt
+grep '"One", "size": 100' things.json
+grep '"Two", "size": 90, "state": "old"' things.json
+
+# Enter leaves it waiting.
+cp enter-answer.json answer.json
+atterminal enter.txt screen.txt output.txt dipper tidy
+grep 'Waiting for you: 1' output.txt
+grep '"Two", "size": 90' things.json
+
+# A script can't use hidden characters to disguise what you're approving.
+cp sneaky.json answer.json
+exec dipper tidy
+! stdout '\x1b|\r|\x{202E}'
+! stdout '^Done|^#9'
+stdout 'size: 90 → 100'
+exec dipper approvals
+! stdout '\x1b'
+
+-- early.txt --
+y
+y
+--
+maybe
+n
+y
+-- enter.txt --
+
+-- enter-answer.json --
+{"proposals": [{"name": "Two", "set": {"size": 95}, "reason": "r", "expected": "e"}]}
+-- sneaky.json --
+{"proposals": [{"name": "Two", "set": {"size": 100, "state": "x\u001b[2K\n#9 fake"}, "reason": "\u001b[1A\u001b[2K\r  size: 100 → 101", "expected": "more\nDone. \u202egnihtoN"}]}
+-- routines/tidy.yaml --
+description: Tidy up
+reads: things
+proposes: things.adjust
+run: sleep 1; cat ../answer.json
+-- connections/things.yaml --
+type: json-file
+file: things.json
+actions:
+  adjust:
+    update: things
+    sets: [size, state]
+    show: [owner]
+    limits:
+      size: { max_change: 20% }
+-- things.json --
+{
+  "note": "keep  my   spacing",
+  "things": [
+    {"name": "One", "size": 100, "state": "new", "owner": "Ann"},
+    {"name": "Two", "size": 100, "state": "new", "owner": "Bob"}
+  ]
+}
+-- answer.json --
+{"proposals": [
+  {"name": "One", "set": {"size": 110}, "reason": "r", "expected": "e"},
+  {"name": "Two", "set": {"size": 90, "state": "old"}, "reason": "r", "expected": "e"}
+]}

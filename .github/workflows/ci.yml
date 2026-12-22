@@ -21,6 +21,7 @@ jobs:
         with:
           version-file: .golangci-lint-version
       - run: go mod tidy -diff
+      - run: scripts/check-general.sh
 
   test:
     strategy:

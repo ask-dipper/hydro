@@ -11,5 +11,6 @@ import (
 var version = "dev"
 
 func main() {
-	os.Exit(cli.Run(os.Args[1:], version, ".", os.Stdout, os.Stderr))
+	env := cli.Env{Version: version, Dir: ".", Stdin: os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr}
+	os.Exit(env.Run(os.Args[1:]))
 }

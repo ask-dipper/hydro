@@ -1,4 +1,5 @@
 /bin/
 /dist/
+/playground/
 .DS_Store
 /.pi/pr-reviews/

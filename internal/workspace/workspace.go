@@ -7,9 +7,11 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -35,8 +37,89 @@ type Connection struct {
 	Type string `yaml:"type"`
 	File string `yaml:"file"`
 
+	// Path is where the file really is, following links. Target identifies it
+	// whatever the connection is called.
+	Path   string `yaml:"-"`
+	Target string `yaml:"-"`
+
 	// Actions are the only changes the connection allows, with their limits.
-	Actions map[string]limits.Limits `yaml:"actions"`
+	Actions map[string]Action `yaml:"actions"`
+}
+
+// Action is a change a connection allows. It updates something that exists or
+// adds something new.
+type Action struct {
+	Update string `yaml:"update"`
+	Add    string `yaml:"add"`
+
+	// NamedBy is the field that tells items apart, or "name" if left out.
+	NamedBy string `yaml:"named_by"`
+
+	// Sets are the only fields the action may set.
+	Sets []string `yaml:"sets"`
+	// Optional are the fields in Sets that something new can do without.
+	Optional []string `yaml:"optional"`
+	// Show are other fields the person deciding needs to see.
+	Show []string `yaml:"show"`
+	// ShownAs says how to write a field, with # for its value.
+	ShownAs map[string]string `yaml:"shown_as"`
+
+	Limits limits.Limits `yaml:"limits"`
+
+	// Approval is always required for now, so this only makes it visible.
+	Approval string `yaml:"approval"`
+}
+
+// Collection is the list the action works on.
+func (a Action) Collection() string { return a.Update + a.Add }
+
+// Key is the field that tells items apart.
+func (a Action) Key() string {
+	if a.NamedBy != "" {
+		return a.NamedBy
+	}
+	return "name"
+}
+
+func (a Action) validate() error {
+	if (a.Update == "") == (a.Add == "") {
+		return errors.New(`needs either "update" or "add", and not both`)
+	}
+	if len(a.Sets) == 0 {
+		return errors.New(`"sets" is missing`)
+	}
+	if slices.Contains(a.Sets, a.Key()) {
+		return fmt.Errorf("sets can't include %s, because that's how Dipper tells things apart", a.Key())
+	}
+	if a.Approval != "" && a.Approval != "required" {
+		return fmt.Errorf("approval is %q, but it can only be \"required\" for now", a.Approval)
+	}
+	for field, format := range a.ShownAs {
+		if strings.Count(format, "#") != 1 {
+			return fmt.Errorf("shown_as for %s needs one # where the value goes", field)
+		}
+	}
+	for _, field := range a.Optional {
+		if !slices.Contains(a.Sets, field) {
+			return fmt.Errorf("%s is optional, but isn't in sets", field)
+		}
+	}
+	if a.Add == "" {
+		if len(a.Optional) > 0 {
+			return errors.New("optional only makes sense with \"add\"")
+		}
+		return nil
+	}
+	// Something new only has the fields being set, so nothing else can be used.
+	for _, field := range slices.Concat(a.Show, slices.Sorted(maps.Keys(a.Limits))) {
+		if field != a.Key() && !slices.Contains(a.Sets, field) {
+			return fmt.Errorf("%s isn't in sets, so something new won't have it", field)
+		}
+		if a.Limits[field].MaxChange != nil {
+			return fmt.Errorf("%s has a max_change, but something new has nothing to change from", field)
+		}
+	}
+	return nil
 }
 
 // Workspace is a folder holding routines, connections and notes.
@@ -76,8 +159,8 @@ func (w Workspace) Routine(name string) (Routine, error) {
 	if err != nil {
 		return r, err
 	}
-	if want := r.Reads + ".set-budget"; r.Proposes != want {
-		return r, fmt.Errorf("%s: proposes is %q, but the only action available is %q", path, r.Proposes, want)
+	if _, action, ok := strings.Cut(r.Proposes, "."); !ok || action == "" {
+		return r, fmt.Errorf("%s: proposes is %q, but it should be a connection and an action, such as %s.do-something", path, r.Proposes, r.Reads)
 	}
 	return r, nil
 }
@@ -98,18 +181,51 @@ func (w Workspace) Connection(name string) (Connection, error) {
 	if err := required(path, "type", c.Type, "file", c.File); err != nil {
 		return c, err
 	}
-	if c.Type != "fake-ads" {
-		return c, fmt.Errorf("%s: type is %q, but the only type available is \"fake-ads\"", path, c.Type)
+	if c.Type != "json-file" {
+		return c, fmt.Errorf("%s: type is %q, but the only type available is \"json-file\"", path, c.Type)
 	}
-	for action := range c.Actions {
-		if action != "set-budget" {
-			return c, fmt.Errorf("%s: %q isn't an action, and the only one available is \"set-budget\"", path, action)
+	for name, action := range c.Actions {
+		if !validName.MatchString(name) {
+			return c, fmt.Errorf("%s: action %q: names use lowercase letters, numbers and dashes", path, name)
+		}
+		if err := action.validate(); err != nil {
+			return c, fmt.Errorf("%s: %s: %w", path, name, err)
 		}
 	}
 	if !filepath.IsLocal(c.File) {
 		return c, fmt.Errorf("%s: file must be inside the workspace", path)
 	}
+	root, err := filepath.EvalSymlinks(w.Dir)
+	if err != nil {
+		return c, err
+	}
+	if c.Path, err = filepath.EvalSymlinks(filepath.Join(w.Dir, c.File)); err != nil {
+		return c, fmt.Errorf("%s: %w", path, err)
+	}
+	inside, err := filepath.Rel(root, c.Path)
+	if err != nil || !filepath.IsLocal(inside) {
+		return c, fmt.Errorf("%s: file must be inside the workspace, but it links to %s", path, c.Path)
+	}
+	// Some systems ignore capitals, so two spellings could be one file.
+	if err := spelledAsOnDisk(root, inside); err != nil {
+		return c, fmt.Errorf("%s: %w", path, err)
+	}
+	c.Target = c.Type + ":" + filepath.ToSlash(inside)
 	return c, nil
+}
+
+func spelledAsOnDisk(folder, path string) error {
+	for part := range strings.SplitSeq(filepath.ToSlash(path), "/") {
+		entries, err := os.ReadDir(folder)
+		if err != nil {
+			return err
+		}
+		if !slices.ContainsFunc(entries, func(e fs.DirEntry) bool { return e.Name() == part }) {
+			return fmt.Errorf("file is %q, but it's spelled differently on disk", path)
+		}
+		folder = filepath.Join(folder, part)
+	}
+	return nil
 }
 
 // Notes reads a notes file and returns the text under each heading.
@@ -170,12 +286,18 @@ func blank(value any, name string) string {
 	case nil:
 		return name
 	case map[string]any:
+		if len(v) == 0 {
+			return name
+		}
 		for key, inner := range v {
 			if found := blank(inner, strconv.Quote(key)); found != "" {
 				return found
 			}
 		}
 	case []any:
+		if len(v) == 0 {
+			return name
+		}
 		for _, inner := range v {
 			if found := blank(inner, "an item in "+name); found != "" {
 				return found

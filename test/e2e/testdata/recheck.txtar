@@ -1,0 +1,184 @@
+# Approving checks everything again, because things change while a proposal waits.
+exec dipper tidy
+cp things.json before.json
+cp connections/things.yaml saved.yaml
+
+# A limit got tighter on the connection.
+cp tight.yaml connections/things.yaml
+! exec dipper approve 1
+stderr '#1 wasn''t made: size would go up by 10%, and the limit is 5%'
+
+# A new limit covers something that wasn't limited before.
+cp newlimit.yaml connections/things.yaml
+! exec dipper approve 1
+stderr 'owner matches "A\*"'
+
+# The action may no longer set that field, or is gone.
+cp fewer.yaml connections/things.yaml
+! exec dipper approve 1
+stderr 'adjust doesn''t allow setting size'
+cp noaction.yaml connections/things.yaml
+! exec dipper approve 1
+stderr 'doesn''t allow "adjust"'
+cp saved.yaml connections/things.yaml
+
+# A limit got tighter on the routine, or the routine does something else now.
+cp routines/tidy.yaml saved-routine.yaml
+cp tight-routine.yaml routines/tidy.yaml
+! exec dipper approve 1
+stderr 'the limit is 5%'
+cp other-routine.yaml routines/tidy.yaml
+! exec dipper approve 1
+stderr 'now proposes something else'
+cp saved-routine.yaml routines/tidy.yaml
+
+# The connection points at a different file.
+cp things.json elsewhere.json
+cp elsewhere.yaml connections/things.yaml
+! exec dipper approve 1
+stderr 'now points somewhere else'
+cmp elsewhere.json before.json
+cp saved.yaml connections/things.yaml
+cmp things.json before.json
+
+# Someone changed the thing itself, including a field that was only shown.
+cp resized.json things.json
+! exec dipper approve 1
+stderr 'size has changed, or wasn''t shown, since this was suggested. Run dipper tidy again'
+cp reowned.json things.json
+! exec dipper approve 1
+stderr 'owner has changed'
+cp appeared.json things.json
+! exec dipper approve 1
+stderr 'owner has changed|hold has changed'
+cp gone.json things.json
+! exec dipper approve 1
+stderr 'has changed|isn''t one with this name'
+
+# None of that used up the proposal.
+cp before.json things.json
+exec dipper approve 1
+stdout 'Done'
+
+# A new run replaces what was waiting, whichever routine it came from.
+cp routines/tidy.yaml routines/again.yaml
+exec dipper again
+! exec dipper approve 2
+stderr '#2 was replaced by a later run'
+
+# A file Dipper can't edit without touching something else is left alone.
+cp twice.json things.json
+cp twice-answer.json answer.json
+rm .dipper
+exec dipper tidy
+! exec dipper approve 1
+stderr '"size" is there twice'
+cmp things.json twice.json
+! exec dipper approve 1
+stderr 'already approved, but the change failed'
+
+# A link is followed, so the real file changes.
+mkdir real
+cp before.json real/things.json
+rm things.json
+symlink things.json -> real/things.json
+exec dipper tidy
+exec dipper approve 2
+grep '"One", "size": 110' real/things.json
+
+# A link out of the workspace isn't.
+mkdir inner
+mv connections inner/connections
+mv routines inner/routines
+cd inner
+symlink things.json -> ../before.json
+! exec dipper tidy
+stderr 'file must be inside the workspace'
+
+-- tight.yaml --
+type: json-file
+file: things.json
+actions:
+  adjust:
+    update: things
+    sets: [size, state]
+    limits:
+      size: { max_change: 5% }
+-- newlimit.yaml --
+type: json-file
+file: things.json
+actions:
+  adjust:
+    update: things
+    sets: [size, state]
+    limits:
+      owner: { never: [A*] }
+-- fewer.yaml --
+type: json-file
+file: things.json
+actions:
+  adjust:
+    update: things
+    sets: [state]
+-- noaction.yaml --
+type: json-file
+file: things.json
+-- elsewhere.yaml --
+type: json-file
+file: elsewhere.json
+actions:
+  adjust:
+    update: things
+    sets: [size, state]
+-- tight-routine.yaml --
+description: Tidy up
+reads: things
+proposes: things.adjust
+run: cat ../answer.json
+limits:
+  size: { max_change: 5% }
+-- other-routine.yaml --
+description: Tidy up
+reads: things
+proposes: things.something-else
+run: cat ../answer.json
+-- resized.json --
+{"things": [{"name": "One", "size": 105, "state": "new", "owner": "Ann"}]}
+-- reowned.json --
+{"things": [{"name": "One", "size": 100, "state": "new", "owner": "Cat"}]}
+-- appeared.json --
+{"things": [{"name": "One", "size": 100, "state": "new", "owner": "Ann", "hold": "wait"}]}
+-- gone.json --
+{"things": [{"name": "Two", "size": 100, "state": "new", "owner": "Bob"}]}
+-- twice.json --
+{"things": [{"name": "One", "size": 100, "size": 100, "state": "new", "owner": "Ann"}]}
+-- twice-answer.json --
+{"proposals": [{"name": "One", "set": {"size": 110}, "reason": "r", "expected": "e"}]}
+-- routines/tidy.yaml --
+description: Tidy up
+reads: things
+proposes: things.adjust
+run: cat ../answer.json
+-- connections/things.yaml --
+type: json-file
+file: things.json
+actions:
+  adjust:
+    update: things
+    sets: [size, state]
+    show: [owner, hold]
+    limits:
+      size: { max_change: 20% }
+-- things.json --
+{
+  "note": "keep  my   spacing",
+  "things": [
+    {"name": "One", "size": 100, "state": "new", "owner": "Ann"},
+    {"name": "Two", "size": 100, "state": "new", "owner": "Bob"}
+  ]
+}
+-- answer.json --
+{"proposals": [
+  {"name": "One", "set": {"size": 110}, "reason": "r", "expected": "e"},
+  {"name": "Two", "set": {"size": 90, "state": "old"}, "reason": "r", "expected": "e"}
+]}

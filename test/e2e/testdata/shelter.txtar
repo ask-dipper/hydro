@@ -1,0 +1,143 @@
+# An animal shelter, with the awkward data real systems have: two dogs with one
+# name, empty and missing fields, lists, and codes that look like numbers.
+exec dipper place
+cmp stdout want.txt
+exec dipper approve 1
+exec dipper approve 2
+exec dipper approve 3
+cmp animals.json after.json
+
+# Something new can leave out optional fields, but nothing else.
+exec dipper book
+stdout '#4 Visit 1 \(book-visit\)'
+stdout 'day is missing'
+exec dipper approve 4
+grep '"visits": \[\{ "name": "Visit 1", "day": "Mon" \}\]' animals.json
+
+-- routines/place.yaml --
+description: Suggest foster homes
+reads: animals
+proposes: animals.place
+run: cat place.json
+-- routines/book.yaml --
+description: Suggest visits
+reads: animals
+proposes: animals.book-visit
+run: cat book.json
+-- connections/animals.yaml --
+type: json-file
+file: animals.json
+actions:
+  place:
+    update: animals
+    named_by: id
+    sets: [foster, area, level, heat, chipped]
+    show: [name, allergies]
+    limits:
+      area: { never: [02134, 1.10] }
+      level: { never: [13] }
+      heat: { max_change: 2 }
+      chipped: { only: [true] }
+  book-visit:
+    add: visits
+    sets: [day, remark]
+    optional: [remark]
+-- animals.json --
+{
+  "animals": [
+    {"id": 1, "name": "Rex", "foster": null, "allergies": ["chicken", "beef"], "area": "02139", "level": 1, "heat": 0, "chipped": true},
+    {"id": 2, "name": "Rex", "foster": "Bob", "area": "02139", "level": 1, "heat": 0, "chipped": true},
+    {"id": 3, "name": "Tim", "area": "02139", "level": 1, "heat": 0, "chipped": true},
+    {"id": 4, "name": "Una", "area": "02139", "level": 1, "heat": 0, "chipped": true},
+    {"id": 5, "name": "Vic", "area": "02139", "level": 1, "heat": 0, "chipped": true},
+    {"id": 6, "name": "Wes", "area": "02139", "level": 1, "heat": 0, "chipped": true},
+    {"id": 7, "name": "Xan", "area": "02139", "level": 1, "heat": 0, "chipped": true},
+    {"id": 8, "name": "Yip", "area": "02139", "level": 1, "heat": 0}
+  ],
+  "visits": []
+}
+-- routines/place.json --
+{"proposals": [
+  {"name": "1", "set": {"foster": "Ann"}, "reason": "r", "expected": "e"},
+  {"name": "2", "set": {"foster": null, "heat": 2}, "reason": "r", "expected": "e"},
+  {"name": "3", "set": {"foster": "Cat"}, "reason": "r", "expected": "e"},
+  {"name": "4", "set": {"area": "02134"}, "reason": "r", "expected": "e"},
+  {"name": "5", "set": {"level": 13.0}, "reason": "r", "expected": "e"},
+  {"name": "6", "set": {"heat": 3}, "reason": "r", "expected": "e"},
+  {"name": "7", "set": {"chipped": "true"}, "reason": "r", "expected": "e"},
+  {"name": "8", "set": {"foster": "Dee"}, "reason": "r", "expected": "e"}
+]}
+-- routines/book.json --
+{"proposals": [
+  {"name": "Visit 1", "set": {"day": "Mon"}, "reason": "r", "expected": "e"},
+  {"name": "Visit 2", "set": {"remark": "hi"}, "reason": "r", "expected": "e"}
+]}
+-- want.txt --
+Blocked: 4 (place)
+  name: Una
+  allergies: (empty)
+  area: 02139 → 02134
+  Because: area matches "02134", which is never allowed.
+
+Blocked: 5 (place)
+  name: Vic
+  allergies: (empty)
+  level: 1 → 13
+  Because: level matches "13", which is never allowed.
+
+Blocked: 6 (place)
+  name: Wes
+  allergies: (empty)
+  heat: 0 → 3
+  Because: heat would go up by 3, and the limit is 2.
+
+Blocked: 7 (place)
+  name: Xan
+  allergies: (empty)
+  chipped: true → "true"
+  Because: chipped is true or false, and this would make it text.
+  Because: chipped would be "true", and the only values allowed are [true].
+
+Blocked: 8 (place)
+  name: Yip
+  allergies: (empty)
+  foster: (empty) → Dee
+  Because: chipped has a limit, but its value isn't known.
+
+#1 1 (place)
+  name: Rex
+  allergies: ["chicken","beef"]
+  foster: (empty) → Ann
+  Why: r
+  Expected: e
+
+#2 2 (place)
+  name: Rex
+  allergies: (empty)
+  foster: Bob → (empty)
+  heat: 0 → 2
+  Why: r
+  Expected: e
+
+#3 3 (place)
+  name: Tim
+  allergies: (empty)
+  foster: (empty) → Cat
+  Why: r
+  Expected: e
+
+Waiting for you: 3. To decide, use dipper approve or dipper reject with the number.
+-- after.json --
+{
+  "animals": [
+    {"id": 1, "name": "Rex", "foster": "Ann", "allergies": ["chicken", "beef"], "area": "02139", "level": 1, "heat": 0, "chipped": true},
+    {"id": 2, "name": "Rex", "foster": null, "area": "02139", "level": 1, "heat": 2, "chipped": true},
+    {"id": 3, "name": "Tim", "area": "02139", "level": 1, "heat": 0, "chipped": true, "foster": "Cat"},
+    {"id": 4, "name": "Una", "area": "02139", "level": 1, "heat": 0, "chipped": true},
+    {"id": 5, "name": "Vic", "area": "02139", "level": 1, "heat": 0, "chipped": true},
+    {"id": 6, "name": "Wes", "area": "02139", "level": 1, "heat": 0, "chipped": true},
+    {"id": 7, "name": "Xan", "area": "02139", "level": 1, "heat": 0, "chipped": true},
+    {"id": 8, "name": "Yip", "area": "02139", "level": 1, "heat": 0}
+  ],
+  "visits": []
+}

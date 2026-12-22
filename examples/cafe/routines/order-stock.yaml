@@ -1,0 +1,4 @@
+description: Suggest orders for anything running low
+reads: stock
+proposes: stock.place-order
+run: python3 order-stock.py

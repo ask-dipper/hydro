@@ -7,67 +7,119 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"os"
+	"strconv"
 
-	"github.com/ask-dipper/dipper/internal/routine"
 	"github.com/ask-dipper/dipper/internal/workspace"
 )
 
 const usage = `Usage: dipper <command>
 
 Commands:
-  help     Show this help
-  version  Print the version
+  approvals                          List the changes waiting for you
+  approve <number>                   Approve a change and make it
+  reject <number> [--reason <text>]  Say no to a change
+  help                               Show this help
+  version                            Print the version
 `
 
 // builtin commands always win, so routines can't use their names.
-var builtin = map[string]bool{"help": true, "version": true}
+var builtin = map[string]bool{"approvals": true, "approve": true, "reject": true, "help": true, "version": true}
 
-// Run executes one command in the workspace at dir and returns the process
-// exit code: 0 for success, 1 for failure and 2 for a command used wrongly.
-func Run(args []string, version, dir string, stdout, stderr io.Writer) int {
-	w := workspace.Workspace{Dir: dir}
-	if len(args) == 0 {
-		return help(w, stdout, stderr)
+// Env is what a command runs with.
+type Env struct {
+	Version string
+	Dir     string // the workspace
+	Stdin   *os.File
+	Stdout  io.Writer
+	Stderr  io.Writer
+}
+
+// Run executes one command and returns the process exit code: 0 for success,
+// 1 for failure and 2 for a command used wrongly.
+func (e Env) Run(args []string) int {
+	ctx := context.Background()
+	name := "help"
+	if len(args) > 0 {
+		name, args = args[0], args[1:]
 	}
-	if len(args) > 1 {
-		_, _ = fmt.Fprintf(stderr, "dipper %s takes nothing after it.\n", args[0])
-		return 2
+	switch name {
+	case "approve":
+		id, ok := number(args)
+		if !ok || len(args) != 1 {
+			return e.misused("Use it like this: dipper approve 2")
+		}
+		return e.result(e.approve(ctx, id))
+	case "reject":
+		id, ok := number(args)
+		why := ""
+		if len(args) == 3 && args[1] == "--reason" {
+			why = args[2]
+		} else if len(args) != 1 {
+			ok = false
+		}
+		if !ok {
+			return e.misused(`Use it like this: dipper reject 2 --reason "too soon"`)
+		}
+		return e.result(e.reject(ctx, id, why))
 	}
-	switch args[0] {
+
+	if len(args) > 0 {
+		return e.misused(fmt.Sprintf("dipper %s takes nothing after it.", name))
+	}
+	switch name {
 	case "help", "-h", "--help":
-		return help(w, stdout, stderr)
+		return e.help()
 	case "version", "--version":
-		_, _ = fmt.Fprintln(stdout, "dipper "+version)
+		e.printf("dipper %s\n", e.Version)
 		return 0
+	case "approvals":
+		return e.result(e.approvals(ctx))
 	}
 
-	r, err := w.Routine(args[0])
+	r, err := workspace.Workspace{Dir: e.Dir}.Routine(name)
 	if errors.Is(err, fs.ErrNotExist) {
-		_, _ = fmt.Fprintf(stderr, "There is no command or routine called %q here. Run dipper help to see what there is.\n", args[0])
-		return 2
-	}
-	if err == nil {
-		err = suggest(w, r, stdout, stderr)
+		return e.misused(fmt.Sprintf("There is no command or routine called %q here. Run dipper help to see what there is.", name))
 	}
 	if err != nil {
-		_, _ = fmt.Fprintln(stderr, "Error:", err)
+		return e.result(err)
+	}
+	return e.result(e.suggest(ctx, name, r))
+}
+
+func number(args []string) (int64, bool) {
+	if len(args) == 0 {
+		return 0, false
+	}
+	id, err := strconv.ParseInt(args[0], 10, 64)
+	return id, err == nil && id > 0
+}
+
+func (e Env) misused(message string) int {
+	_, _ = fmt.Fprintln(e.Stderr, message)
+	return 2
+}
+
+func (e Env) result(err error) int {
+	if err != nil {
+		_, _ = fmt.Fprintln(e.Stderr, "Error:", cleanLines(err.Error()))
 		return 1
 	}
 	return 0
 }
 
-func help(w workspace.Workspace, stdout, stderr io.Writer) int {
-	_, _ = fmt.Fprint(stdout, usage)
+func (e Env) help() int {
+	_, _ = fmt.Fprint(e.Stdout, usage)
+	w := workspace.Workspace{Dir: e.Dir}
 	names, err := w.RoutineNames()
 	if err != nil {
-		_, _ = fmt.Fprintln(stderr, "Error:", err)
-		return 1
+		return e.result(err)
 	}
 	if len(names) == 0 {
-		_, _ = fmt.Fprint(stdout, "\nThere are no routines in this folder.\n")
+		e.printf("\nThere are no routines in this folder.\n")
 		return 0
 	}
-	_, _ = fmt.Fprint(stdout, "\nRoutines:\n")
+	e.printf("\nRoutines:\n")
 	code := 0
 	for _, name := range names {
 		r, err := w.Routine(name)
@@ -75,44 +127,10 @@ func help(w workspace.Workspace, stdout, stderr io.Writer) int {
 			err = fmt.Errorf("routines/%s.yaml: %q is already a dipper command, so rename the file", name, name)
 		}
 		if err != nil {
-			_, _ = fmt.Fprintln(stderr, "Error:", err)
-			code = 1
+			code = e.result(err)
 			continue
 		}
-		_, _ = fmt.Fprintf(stdout, "  %s  %s\n", name, r.Description)
+		e.printf("  %s  %s\n", name, r.Description)
 	}
 	return code
-}
-
-func suggest(w workspace.Workspace, r workspace.Routine, stdout, stderr io.Writer) error {
-	proposals, err := routine.Propose(context.Background(), w, r, stderr)
-	if err != nil {
-		return err
-	}
-	if len(proposals) == 0 {
-		_, _ = fmt.Fprintln(stdout, "Nothing to suggest.")
-		return nil
-	}
-	for _, p := range proposals {
-		if p.Blocked != "" {
-			_, _ = fmt.Fprintf(stdout, "Blocked: %s, %s to %s a day: %s.\n\n", p.Campaign, p.Current, p.Budget, p.Blocked)
-		}
-	}
-	for _, p := range proposals {
-		if p.Blocked != "" {
-			continue
-		}
-		verb := "raise"
-		if p.Budget < p.Current {
-			verb = "lower"
-		}
-		_, _ = fmt.Fprintf(stdout, "%s: %s from %s to %s a day\n", p.Campaign, verb, p.Current, p.Budget)
-		_, _ = fmt.Fprintf(stdout, "  Why:      %s\n  Expected: %s\n", p.Reason, p.Expected)
-		if p.Note != "" {
-			_, _ = fmt.Fprintf(stdout, "  Notes:    %s\n", p.Note)
-		}
-		_, _ = fmt.Fprintln(stdout)
-	}
-	_, _ = fmt.Fprintln(stdout, "Nothing was changed. Dipper can only suggest for now.")
-	return nil
 }

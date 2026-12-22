@@ -1,6 +1,0 @@
-type: fake-ads
-file: fake-ads.json
-actions:
-  set-budget:
-    max_change: 20%
-    never: ["Brand *"]

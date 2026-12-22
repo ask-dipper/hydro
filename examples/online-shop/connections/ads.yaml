@@ -1,0 +1,12 @@
+type: json-file
+file: ads.json
+actions:
+  set-budget:
+    update: campaigns
+    sets: [daily_budget]
+    shown_as:
+      daily_budget: $# a day
+    limits:
+      name: { never: ["Brand *"] }
+      daily_budget: { max_change: 20% }
+    approval: required
