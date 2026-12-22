@@ -2,7 +2,6 @@ package workspace
 
 import (
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -77,7 +76,7 @@ func (w Workspace) noteFile(name string, read bool) ([]byte, error) {
 	if err != nil || !info.IsDir() {
 		return nil, fmt.Errorf("%s: use a notes folder inside this workspace, not a link", path)
 	}
-	root, err := os.OpenRoot(folder)
+	root, err := w.definitionFolder("notes")
 	if err != nil {
 		return nil, err
 	}
@@ -86,20 +85,14 @@ func (w Workspace) noteFile(name string, read bool) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s: expected a file inside the notes folder", path)
 	}
-	const maxBytes = 1 << 20
-	if !info.Mode().IsRegular() || info.Size() > maxBytes {
+	if !info.Mode().IsRegular() || info.Size() > maxDefinitionSize {
 		return nil, fmt.Errorf("%s: use a regular notes file of at most 1 MiB", path)
 	}
 	if !read {
 		return nil, nil
 	}
-	f, err := root.Open(name)
-	if err != nil {
-		return nil, fmt.Errorf("could not open %s", path)
-	}
-	defer func() { _ = f.Close() }()
-	data, err := io.ReadAll(io.LimitReader(f, maxBytes+1))
-	if err != nil || len(data) > maxBytes || !utf8.Valid(data) {
+	data, err := readSmallFile(root, name, info)
+	if err != nil || !utf8.Valid(data) {
 		return nil, fmt.Errorf("%s: use valid UTF-8 text of at most 1 MiB", path)
 	}
 	return data, nil

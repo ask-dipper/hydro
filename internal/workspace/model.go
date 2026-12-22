@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
 	"path/filepath"
 
 	"github.com/ask-dipper/dipper/internal/item"
@@ -61,14 +60,9 @@ func (w Workspace) Model(name string) (Model, model.Program, error) {
 		}
 		program.Inputs[table] = model.Table{Schema: src.Schema}
 	}
-	root, err := os.OpenRoot(filepath.Join(w.Dir, "models"))
+	statement, err := w.definitionFile("models", def.File)
 	if err != nil {
 		return def, program, err
-	}
-	defer func() { _ = root.Close() }()
-	statement, err := root.ReadFile(def.File)
-	if err != nil {
-		return def, program, fmt.Errorf("%s: cannot read %s inside models", path, def.File)
 	}
 	program.Code = string(statement)
 	program.Python = ext == ".py"

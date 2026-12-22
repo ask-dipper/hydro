@@ -41,6 +41,8 @@ Try changing `model: days-left` to `model: missing` in `routines/check-shelf.yam
 
 Dipper checks the `.yaml` files under `connections/`, `queries/`, `syncs/`, `models/` and `routines/`, including ones you haven't run. It checks references, names, required settings, SQL against empty tables, saved queries against their local definitions and whether the requested periods make sense. A saved query with fixed dates can be run by hand with matching dates. A rolling period needs variables. For a published view, the model must name the declared list and use compatible fields. It checks file paths for local JSON connections and routine notes. A missing published database is fine at this stage.
 
+Keep definitions and their documents inside the corresponding folders. A relative link to another file in the same folder works. A linked folder must stay inside the workspace. Use regular files up to 1 MiB for YAML and saved query documents. Model code has a 64 KiB limit.
+
 This is an offline check. Dipper doesn't run scripts, ask for access, read source rows, open saved versions or create history. It can't tell you whether a script works, whether a stored version is recent enough or whether an account actually grants access. Run the corresponding command to check those.
 
 ## See what uses a file

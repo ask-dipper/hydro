@@ -78,7 +78,7 @@ rm models/copy.yaml connections/twin.yaml syncs/second.yaml
 cp connections/stock.yaml $WORK/away.yaml
 symlink connections/outside.yaml -> ../../../away.yaml
 ! exec dipper validate --uses stock.json
-stderr 'cannot verify|inside this workspace'
+stderr 'inside the workspace.s connections folder'
 ! stdout .
 rm connections/outside.yaml
 

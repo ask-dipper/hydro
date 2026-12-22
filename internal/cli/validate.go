@@ -93,6 +93,7 @@ func definitionProblem(path string, err error) string {
 		}
 		return "check the YAML settings and spelling"
 	}
+	detail = strings.TrimPrefix(detail, "open "+path+": ")
 	return strings.TrimPrefix(detail, path+": ")
 }
 

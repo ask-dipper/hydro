@@ -40,6 +40,9 @@ func (w Workspace) Query(name string) (Query, []byte, error) {
 		if errors.Is(err, fs.ErrNotExist) {
 			return q, nil, fmt.Errorf("no saved query at %s; use --file to query a connection directly", path)
 		}
+		if _, failed := errors.AsType[*fs.PathError](err); failed {
+			return q, nil, err
+		}
 		return q, nil, fmt.Errorf("%s: expected connection and file or view", path)
 	}
 	if err := required(path, "connection", q.Connection); err != nil {
@@ -54,15 +57,7 @@ func (w Workspace) Query(name string) (Query, []byte, error) {
 	if !filepath.IsLocal(q.File) {
 		return q, nil, fmt.Errorf("%s: file must be inside queries", path)
 	}
-	root, err := os.OpenRoot(filepath.Join(w.Dir, "queries"))
-	if err != nil {
-		return q, nil, err
-	}
-	defer func() { _ = root.Close() }()
-	data, err := root.ReadFile(q.File)
-	if failure, ok := errors.AsType[*fs.PathError](err); ok {
-		err = &fs.PathError{Op: failure.Op, Path: filepath.Join("queries", q.File), Err: failure.Err}
-	}
+	data, err := w.definitionFile("queries", q.File)
 	return q, data, err
 }
 
@@ -246,10 +241,15 @@ func (w Workspace) QueryNames() ([]string, error) { return w.names("queries") }
 func (w Workspace) ConnectionNames() ([]string, error) { return w.names("connections") }
 
 func (w Workspace) names(folder string) ([]string, error) {
-	entries, err := os.ReadDir(filepath.Join(w.Dir, folder))
+	group, err := w.definitionFolder(folder)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = group.Close() }()
+	entries, err := fs.ReadDir(group.FS(), ".")
 	if err != nil {
 		return nil, err
 	}
@@ -302,7 +302,7 @@ func (w Workspace) ConnectionType(name string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	data, err := os.ReadFile(filepath.Join(w.Dir, path))
+	data, err := w.yamlFile(path)
 	if err != nil {
 		return "", err
 	}
@@ -452,7 +452,7 @@ func spelledAsOnDisk(folder, path string) error {
 }
 
 func (w Workspace) read(path string, into any) error {
-	b, err := os.ReadFile(filepath.Join(w.Dir, path))
+	b, err := w.yamlFile(path)
 	if err != nil {
 		return err
 	}

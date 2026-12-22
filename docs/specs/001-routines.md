@@ -20,6 +20,8 @@ If one of them needs Go code of its own, this design has failed.
 
 ### What you write
 
+YAML definitions, saved query documents and model code must be readable, regular files of at most 1 MiB each. Calculations also have a 64 KiB code limit. Use relative links only within the corresponding folder, for example `models/`. The folder itself must be inside the workspace. Keep `notes/` as a real directory. These checks do not confine the commands in `run`. Those still run as you.
+
 A workspace is a folder of files. You can write them yourself or have an AI do it. This is the builder's:
 
 ```

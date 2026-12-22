@@ -1,0 +1,108 @@
+# Definition folders are rooted at the workspace. A whole linked folder
+# or an individual link must not point to files outside it.
+cd examples/cafe
+symlink routines/outside.yaml -> ../../../secret
+! exec dipper outside
+stderr 'routines/outside.yaml.*regular file.*routines folder'
+! stderr 'never-print'
+! exec dipper help
+stderr 'routines/outside.yaml.*regular file'
+! stderr 'never-print'
+! exec dipper validate
+stderr 'routines/outside.yaml.*regular file'
+! stdout .
+! stderr 'never-print'
+rm routines/outside.yaml
+mv routines local
+symlink routines -> ../../external
+! exec dipper help
+stderr 'routines: use a folder inside this workspace'
+! stdout 'outside|never-print'
+! exec dipper validate
+stderr 'routines: use a folder inside this workspace'
+! stdout .
+rm routines
+symlink routines -> local
+exec dipper validate
+! exists .dipper
+
+# A saved definition can't switch to reading a file in a different folder.
+symlink queries/elsewhere.yaml -> ../local/order-stock.yaml
+! exec dipper query elsewhere
+stderr 'queries/elsewhere.yaml.*inside the workspace.s queries folder'
+rm queries/elsewhere.yaml
+mv connections/stock.yaml backup.yaml
+symlink connections/stock.yaml -> ../backup.yaml
+! exec dipper order-stock
+stderr 'connections/stock.yaml.*regular file'
+! stdout .
+! exists .dipper
+rm connections/stock.yaml
+mv backup.yaml connections/stock.yaml
+
+# The size check is inclusive. No source excerpt on refusal. Named pipes
+# must fail rather than waiting for someone to start a writer.
+exec python3 $WORK/size.py connections/stock.yaml 1048576
+exec dipper validate
+exec python3 $WORK/size.py connections/stock.yaml 1048577
+! exec dipper validate
+stderr 'connections/stock.yaml.*at most 1 MiB'
+! stderr 'never-print'
+! exec dipper order-stock
+stderr 'at most 1 MiB'
+! exists .dipper
+cd ../builder
+exec python3 $WORK/pipes.py
+! exists .dipper
+
+# Model and saved-query code use the same guard. A linked folder that
+# stays inside the workspace can still supply real definitions.
+cd ../online-shop
+cp $WORK/sim connections/shopify.yaml
+mv models calculations
+symlink models -> calculations
+exec dipper validate
+mv calculations/net-units.sql original.sql
+symlink calculations/net-units.sql -> ../original.sql
+! exec dipper model net-units
+stderr 'models/net-units.sql.*regular file'
+! stdout .
+rm calculations/net-units.sql
+mv original.sql calculations/net-units.sql
+exec python3 $WORK/size.py queries/sales.graphql 1048577
+! exec dipper validate
+stderr 'queries/sales.graphql.*at most 1 MiB'
+! stderr 'never-print'
+! exec dipper query reorder-inputs
+stderr 'queries/sales.graphql.*at most 1 MiB'
+! stderr 'token|never-print'
+! exists .dipper
+-- secret --
+description: never-print
+unknown: ignored
+-- external/outside.yaml --
+description: never-print
+-- size.py --
+from pathlib import Path
+import sys
+p = Path(sys.argv[1])
+data = p.read_bytes().split(b"\n# never-print")[0] + b"\n# never-print"
+p.write_bytes(data.ljust(int(sys.argv[2]), b"x"))
+-- pipes.py --
+from pathlib import Path
+import os, subprocess
+for name in ("connections/site-visit.yaml", "models/over-quote.sql", "syncs/bills.yaml", "notes/invoices.md", "routines/check-quotes.yaml"):
+    p = Path(name)
+    original = p.read_bytes()
+    p.unlink()
+    os.mkfifo(p)
+    r = subprocess.run(["dipper", "validate"], capture_output=True, text=True, timeout=20)
+    assert r.returncode == 1 and not r.stdout, r
+    assert name in r.stderr and "regular" in r.stderr, r.stderr
+    p.unlink()
+    p.write_bytes(original)
+-- sim --
+type: shopify
+simulation: true
+store: example-shop.myshopify.com
+reads: [products, inventory, orders]

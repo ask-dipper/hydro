@@ -6,6 +6,8 @@ Changes a user would notice. The format follows [Keep a Changelog](https://keepa
 
 ### Fixed
 
+- Workspace definitions and saved documents refuse links outside their folder, pipes and files over 1 MiB. Dipper checks the folders themselves stay inside the workspace.
+
 - A waiting change needs a fresh suggestion if the display changes, even when the underlying numbers are the same. This covers a change of units in `shown_as`.
 
 - A routine can no longer keep Dipper waiting indefinitely or return an unlimited answer. Scripts have 15 seconds, 64 MiB of input, 1 MiB of output and 1,000 proposals and skips combined. A failed run leaves earlier suggestions alone. Routine scripts and Python reports now run without a controlling terminal. They cannot ask questions through `/dev/tty`.
