@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 // Item is one thing, by field. Simple values are string, bool or json.Number.
@@ -96,6 +97,33 @@ func Usable(v any) bool {
 	}
 	_, ok := Text(v)
 	return ok
+}
+
+// ColumnValue accepts the same exact JSON values for a saved field or
+// a calculation. Never turn a missing field, null or a fraction into zero.
+func ColumnValue(row Item, field, kind string) (any, bool) {
+	v, ok := row[field]
+	if !ok {
+		return nil, false
+	}
+	base, nullable := strings.CutSuffix(kind, "?")
+	if v == nil {
+		return nil, nullable
+	}
+	switch base {
+	case "text":
+		text, ok := v.(string)
+		return text, ok && utf8.ValidString(text) && !strings.ContainsRune(text, 0)
+	case "boolean":
+		b, ok := v.(bool)
+		return b, ok
+	case "integer":
+		if n, ok := v.(json.Number); ok {
+			i, err := n.Int64()
+			return i, err == nil
+		}
+	}
+	return nil, false
 }
 
 // Kind says what sort of value this is, as people would put it.

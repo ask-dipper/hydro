@@ -7,8 +7,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"time"
 
@@ -83,7 +85,10 @@ func (e Env) localSource(ctx context.Context, reads, saved string) (localSource,
 }
 
 func syncInfo(name string, def workspace.Sync, observation query.Observation) dataset.Info {
-	return dataset.Info{Observation: observation, Sync: name, Query: def.Query, Collection: def.Collection, Key: def.Key, DateField: def.DateField}
+	return dataset.Info{
+		Observation: observation, Sync: name, Query: def.Query, Collection: def.Collection,
+		Key: def.Key, DateField: def.DateField, Fields: def.Fields, RequireRows: def.RequireRows,
+	}
 }
 
 func (e Env) sync(ctx context.Context, args []string) int {
@@ -115,6 +120,11 @@ func (e Env) refresh(ctx context.Context, w workspace.Workspace, name string, de
 	stage := "source access"
 	defer func() { err = errors.Join(err, run.Close(stage)) }()
 	_, _ = fmt.Fprintf(e.Stderr, "Local copy in .dipper/data. Keep the last %d complete versions of %s.\n", def.Keep, clean(name))
+	if len(def.Fields) > 0 {
+		_, _ = fmt.Fprintf(e.Stderr, "Keeping only: %s.\n", strings.Join(slices.Sorted(maps.Keys(def.Fields)), ", "))
+	} else {
+		_, _ = fmt.Fprintf(e.Stderr, "Keeping every field in %s.\n", clean(def.Collection))
+	}
 	source, err := e.localSource(ctx, def.Reads, def.Query)
 	if err != nil {
 		return err
@@ -247,8 +257,16 @@ func (e Env) readVersion(ctx context.Context, name string, version int64) (datas
 			return fmt.Errorf("no stored data; run dipper sync %s", name)
 		}
 		snapshot, err := store.Snapshot(ctx, syncInfo(name, def, source.identity), version)
+		if err != nil {
+			return err
+		}
+		if def.RequireRows {
+			if err := snapshot.CheckNonempty(); err != nil {
+				return err
+			}
+		}
 		result = snapshot
-		return err
+		return nil
 	})
 	return result, err
 }

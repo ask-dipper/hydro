@@ -193,13 +193,7 @@ func (v validator) source(ctx context.Context, input workspace.ModelSource) erro
 			if input.Collection != plan.view {
 				return fmt.Errorf("use collection %s for this published view", plan.view)
 			}
-			fields := views.ViewFields(plan.view)
-			for _, name := range slices.Sorted(maps.Keys(input.Fields)) {
-				have, want := fields[name], input.Fields[name]
-				if have != want && have+"?" != want {
-					return fmt.Errorf("view %s must provide field %s as %s", plan.view, name, want)
-				}
-			}
+			return input.CheckSource("view "+plan.view, views.ViewFields(plan.view))
 		}
 		return nil
 	}

@@ -229,9 +229,16 @@ func (s *Store) migrate(ctx context.Context) error {
 			}
 			fallthrough
 		case 10:
-			_, err := tx.ExecContext(ctx, fileSchema, now())
-			return err
+			if _, err := tx.ExecContext(ctx, fileSchema, now()); err != nil {
+				return err
+			}
+			fallthrough
 		case 11:
+			// Selection metadata now includes the exact fields stored. Don't
+			// let an older reader silently ignore these and mix histories.
+			_, err := tx.ExecContext(ctx, "PRAGMA user_version=12;")
+			return err
+		case 12:
 			return nil
 		default:
 			return errors.New("they were made by a newer version of Dipper, so update Dipper first")

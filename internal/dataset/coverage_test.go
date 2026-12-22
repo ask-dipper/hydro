@@ -19,6 +19,24 @@ func dated(t *testing.T, from, to string, second int64, rows string) Snapshot {
 	return result
 }
 
+func TestEarlierBatchWithoutProof(t *testing.T) {
+	old := dated(t, "2026-01-01", "2026-01-07", 1, `[{"day":"2026-01-03","id":"one"}]`)
+	old.Coverage[0].BatchRows = 0
+	if old.CheckNonempty() == nil {
+		t.Fatal("accepted an old period without a batch record")
+	}
+	patch := dated(t, "2026-01-03", "2026-01-04", 2, `[{"day":"2026-01-03","id":"one"}]`)
+	patch.RequireRows = true
+	if _, err := patch.Extend(old); err == nil {
+		t.Fatal("accepted retained dates without a batch record")
+	}
+	full := dated(t, "2026-01-01", "2026-01-07", 3, `[{"day":"2026-01-03","id":"one"}]`)
+	full.RequireRows = true
+	if _, err := full.Extend(old); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestFreshnessAcrossWindows(t *testing.T) {
 	old := dated(t, "2026-01-01", "2026-01-07", 1, "[]")
 	patch := dated(t, "2026-01-06", "2026-01-07", 3601, "[]")
@@ -55,7 +73,7 @@ func TestDatedCorrections(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantSpans := []Span{{old.From, patch.From, old.ObservedAt}, patch.Coverage[0], {patch.To, old.To, old.ObservedAt}}
+	wantSpans := []Span{{old.From, patch.From, old.ObservedAt, 4}, patch.Coverage[0], {patch.To, old.To, old.ObservedAt, 4}}
 	if got.Rows != 3 || string(got.Data) != string(want.Data) || !slices.Equal(got.Coverage, wantSpans) {
 		t.Fatalf("after correction: %+v, %s", got.Info, got.Data)
 	}

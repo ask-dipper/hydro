@@ -74,6 +74,17 @@ func (b *builder) visit(ctx context.Context, name string, path []string) error {
 	for _, table := range slices.Sorted(maps.Keys(step.Definition.Inputs)) {
 		spec := step.Definition.Inputs[table]
 		b.query = b.query || spec.Query != ""
+		if spec.Sync != "" {
+			def, err := b.workspace.Sync(spec.Sync)
+			if err != nil {
+				return fmt.Errorf("model %s, input %s: %w", name, table, err)
+			}
+			if def.Fields != nil {
+				if err := spec.CheckSource("sync "+spec.Sync, def.Fields); err != nil {
+					return fmt.Errorf("model %s, input %s: %w", name, table, err)
+				}
+			}
+		}
 		if spec.Model == "" {
 			continue
 		}

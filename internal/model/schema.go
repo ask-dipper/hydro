@@ -114,34 +114,19 @@ func (t Table) Fingerprint() (string, error) {
 }
 
 func (s Schema) value(row item.Item, col string) (any, bool) {
-	v, exists := row[col]
-	if !exists {
-		return nil, false
-	}
-	return inputValue(v, s.Fields[col])
+	return item.ColumnValue(row, col, s.Fields[col])
 }
 
-// Convert only exact representations. Don't let SQLite's column affinity
-// silently turn an empty string, decimal, boolean or missing field into zero.
-func inputValue(v any, kind string) (any, bool) {
-	base, nullable := strings.CutSuffix(kind, "?")
-	if v == nil {
-		return nil, nullable
-	}
-	switch base {
-	case "text":
-		text, ok := v.(string)
-		return text, ok && validText(text)
-	case "boolean":
-		b, ok := v.(bool)
-		return b, ok
-	case "integer":
-		if n, ok := v.(json.Number); ok {
-			i, err := n.Int64()
-			return i, err == nil
+// CheckSource verifies a declared input against the fields a source can
+// supply, even when there are no rows to check.
+func (s Schema) CheckSource(name string, fields map[string]string) error {
+	for _, field := range s.columns() {
+		have, want := fields[field], s.Fields[field]
+		if have != want && have+"?" != want {
+			return fmt.Errorf("%s must provide field %s as %s", name, field, want)
 		}
 	}
-	return nil, false
+	return nil
 }
 
 func outputValue(v any, kind string) (any, bool) {

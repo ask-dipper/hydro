@@ -17,6 +17,27 @@ type Span struct {
 	From       string    `json:"from"`
 	To         string    `json:"toExclusive"`
 	ObservedAt time.Time `json:"observedAt"`
+	// Count for the original read, even if a later edit splits the span.
+	// Zero means there is no proof that the batch contained any records.
+	BatchRows int `json:"batchRows,omitempty"`
+}
+
+// CheckNonempty applies the current requirement to every contributing read.
+// A successful but empty read and an older read without proof both need
+// replacing, even when rows from other dates keep the total above zero.
+func (i Info) CheckNonempty() error {
+	if i.Rows == 0 {
+		return errors.New("expected at least one record")
+	}
+	if i.DateField != "" && len(i.Coverage) == 0 {
+		return errors.New("no batch history; refresh the complete range")
+	}
+	for _, part := range i.Coverage {
+		if part.BatchRows <= 0 {
+			return fmt.Errorf("expected at least one record per batch; cannot confirm %s to %s (end excluded), refresh that range", part.From, part.To)
+		}
+	}
+	return nil
 }
 
 // OldestRead reports the age of the least recently refreshed part.

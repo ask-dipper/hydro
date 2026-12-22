@@ -282,20 +282,27 @@ Try this in a fresh `playground/cafe`:
 
 Version 1 still shows 10. The new version shows 6. Both include the time Dipper read the file. Each refresh reads the whole list, so corrections and deletions appear once. If you rename `products` in `stock.json` and sync again, the attempt fails. `dipper syncs` shows the failure beside the last success. Choose `--version 2` explicitly to read that copy. Restore the field name before trying again.
 
-[The definition](cafe/syncs/shelf.yaml) chooses one list and the fields that identify each record:
+[The café](cafe/syncs/shelf.yaml) keeps the counts it needs to estimate how long supplies will last. It leaves out unit costs and refuses an empty delivery of counts:
 
 ```yaml
 reads: stock
 collection: products
 key: [name]
+fields: { name: text, on_shelf: integer, sold_last_7_days: integer }
+require_rows: true
 destination: local
 ```
 
-Each record needs a distinct key. A key can combine fields, such as `[date, variantId]`. Missing keys, duplicates and broken files stop the refresh. An empty list counts as a complete answer. Keep JSON files under 64 MiB.
+Each record needs a distinct key. A key can combine fields, such as `[date, variantId]`. Missing keys, duplicates and broken files stop the refresh. Try changing a count to `"unknown"` in `stock.json`. The refresh tells you which row needs an integer, without printing the value or saving a new version. Restore the count afterwards.
+
+Both checks are optional:
+
+- `fields` lists **everything to keep**, including the key. Without it, Dipper saves every field on every record in the chosen list. With it, each row must include all the named fields. Use the [model types](../docs/models.md): `text`, `integer` or `boolean`. A trailing `?` allows an explicit null, never a missing field. Use non-null text or integers for keys and text for the date field. Dipper reads the whole source answer in memory but writes only the selected fields.
+- `require_rows: true` rejects an empty result, including a single empty backfill window. It also prevents reading an empty stored version while the rule applies. For dated history, every contributing read must have returned at least one row. Refresh any earlier empty or unrecorded windows as part of a complete, nonempty range. Leave it out when an empty list is a real answer. Keep JSON files under 64 MiB.
 
 Try `sync bills` in the builder, or `sync spending` in the shop. After connecting the simulated shop, `sync sales` uses [a saved query](online-shop/syncs/sales.yaml) to keep only the sales list. Ordinary queries still save nothing.
 
-**Where it goes.** The default is the last 30 successful versions of each sync, not 30 days. Set `keep_versions: 10` to keep ten from the next successful refresh. Expired versions stay in the list of attempts but their rows are removed. A change to the source, query text, collection, `date_field` or key needs a new sync name. Local storage is under `.dipper/data/<connection>/<sync>/`, separate from decisions in `.dipper/state.db`. Both are ignored by Git. Nothing runs on a schedule.
+**Where it goes.** The default is the last 30 successful versions of each sync, not 30 days. Set `keep_versions: 10` to keep ten from the next successful refresh. Expired versions stay in the list of attempts but their rows are removed. A change to the source, query text, collection, `date_field`, key or selected fields and types needs a new sync name. Changing a definition doesn't erase earlier copies. Local storage is under `.dipper/data/<connection>/<sync>/`, separate from decisions in `.dipper/state.db`. Both are ignored by Git. Nothing runs on a schedule.
 
 Use this only on a private computer with data you control. These are ordinary local files, not encrypted archives. Keep the source readable and the definition in place to reopen a version. Dipper checks access again, but anyone who can read the files directly can bypass the CLI. Dipper refuses to sync live services.
 

@@ -1,4 +1,6 @@
 reads: stock
 collection: products
 key: [name]
+fields: { name: text, on_shelf: integer, sold_last_7_days: integer }
+require_rows: true
 destination: local

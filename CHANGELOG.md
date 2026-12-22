@@ -20,6 +20,8 @@ Changes a user would notice. The format follows [Keep a Changelog](https://keepa
 
 ### Added
 
+- A sync can keep only the fields you name, check their types and refuse an empty refresh. The café example keeps shelf counts without copying costs. Use a new sync name when changing the fields kept.
+
 - Put `notes:` on an action to share item advice across routines. Dipper shows notes beside blocked changes too and asks for a fresh suggestion if that item's advice changes. Notes must be UTF-8 files of at most 1 MiB inside the workspace's own `notes/` folder.
 
 - `dipper validate` checks workspace definitions and their references offline. JSON-file connections must point to regular files outside `.dipper`. An addition now refuses routine limits on impossible fields or on changes from a previous value.

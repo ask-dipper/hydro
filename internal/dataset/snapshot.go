@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 
@@ -15,14 +16,16 @@ import (
 // Info describes a complete version, without the source rows.
 type Info struct {
 	query.Observation
-	Sync       string   `json:"sync"`
-	Version    int64    `json:"version"`
-	Query      string   `json:"query,omitempty"`
-	Collection string   `json:"collection"`
-	Key        []string `json:"key"`
-	DateField  string   `json:"dateField,omitempty"`
-	Coverage   []Span   `json:"coverage,omitempty"`
-	Rows       int      `json:"rows"`
+	Sync        string            `json:"sync"`
+	Version     int64             `json:"version"`
+	Query       string            `json:"query,omitempty"`
+	Collection  string            `json:"collection"`
+	Key         []string          `json:"key"`
+	Fields      map[string]string `json:"fields,omitempty"`
+	RequireRows bool              `json:"requireRows,omitempty"`
+	DateField   string            `json:"dateField,omitempty"`
+	Coverage    []Span            `json:"coverage,omitempty"`
+	Rows        int               `json:"rows"`
 }
 
 // SameSource protects against combining, or exposing, versions under a
@@ -30,6 +33,7 @@ type Info struct {
 func (i Info) SameSource(other Info) bool {
 	return i.Sync == other.Sync && i.Query == other.Query &&
 		i.Collection == other.Collection && slices.Equal(i.Key, other.Key) && i.DateField == other.DateField &&
+		maps.Equal(i.Fields, other.Fields) &&
 		i.Connection == other.Connection && i.Account == other.Account &&
 		i.Revision == other.Revision && i.Simulation == other.Simulation
 }
@@ -48,12 +52,33 @@ func Select(info Info, data json.RawMessage) (Snapshot, error) {
 		return Snapshot{}, err
 	}
 	if info.DateField != "" {
-		info.Coverage = []Span{{From: info.From, To: info.To, ObservedAt: info.ObservedAt}}
+		info.Coverage = []Span{{From: info.From, To: info.To, ObservedAt: info.ObservedAt, BatchRows: len(rows)}}
 	}
 	return build(info, rows)
 }
 
 func build(info Info, rows []item.Item) (Snapshot, error) {
+	// Check each incoming batch before overlaying it on older dates. Exclude
+	// unselected fields before any serialization or writing to local storage.
+	info.Rows = len(rows)
+	if info.RequireRows {
+		if err := info.CheckNonempty(); err != nil {
+			return Snapshot{}, err
+		}
+	}
+	if len(info.Fields) > 0 {
+		columns := slices.Sorted(maps.Keys(info.Fields))
+		for i, row := range rows {
+			selected := make(item.Item, len(columns))
+			for _, field := range columns {
+				if _, ok := item.ColumnValue(row, field, info.Fields[field]); !ok {
+					return Snapshot{}, fmt.Errorf("row %d needs %s (%s)", i+1, field, info.Fields[field])
+				}
+				selected[field] = row[field]
+			}
+			rows[i] = selected
+		}
+	}
 	if info.DateField != "" {
 		if err := validateDates(info, rows); err != nil {
 			return Snapshot{}, err
@@ -66,7 +91,6 @@ func build(info Info, rows []item.Item) (Snapshot, error) {
 	if err != nil {
 		return Snapshot{}, errors.New("could not encode the selected records")
 	}
-	info.Rows = len(rows)
 	return Snapshot{Info: info, Data: data}, nil
 }
 

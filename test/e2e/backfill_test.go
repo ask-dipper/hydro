@@ -88,4 +88,58 @@ func testBackfill(t *testing.T, dir string) {
 	run(1, "sync period", "does not report dated history")
 	put(strings.Replace(string(definition), "[date, variantId]", "[variantId]", 1))
 	run(1, "sync period", "a key including that field")
+	// An empty new slice must not pass a nonempty check just because a
+	// previous version has other dates. Keep only the requested columns.
+	projected := string(definition) + "\nfields: {date: text, variantId: text, fulfilled: integer}\nrequire_rows: true\n"
+	if err := root.WriteFile("syncs/selected.yaml", []byte(projected), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	run(0, "sync selected --from 2026-05-01 --to 2026-05-09", "version 1: 4 records")
+	run(1, "sync selected --from 2026-05-09 --to 2026-05-11", "expected at least one record")
+	run(1, "data selected", "latest attempt is failed")
+	run(0, "sync selected --from 2026-05-08 --to 2026-05-11", "version 2: 4 records")
+	for _, version := range []string{"1", "2"} {
+		body := data("data selected --version " + version)
+		if strings.Contains(body, "returned") || !strings.Contains(body, "fulfilled") {
+			t.Fatalf("wrong fields retained in %s", version)
+		}
+	}
+	// Tightening a rule later cannot rely on other dates hiding an empty
+	// batch. Replacing all the affected days restores a usable history.
+	write := func(name, body string) {
+		t.Helper()
+		if err := root.WriteFile(name, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	loose := strings.Replace(projected, "require_rows: true", "require_rows: false", 1)
+	write("syncs/selected.yaml", loose)
+	run(0, "sync selected --from 2026-05-11 --to 2026-05-13", "version 3: 4 records")
+	write("syncs/selected.yaml", projected)
+	if err := root.MkdirAll("models", 0o700); err != nil {
+		t.Fatal(err)
+	}
+	write("models/chosen.yaml", `description: The retained range
+file: chosen.sql
+inputs:
+  periods:
+    sync: selected
+    version: 3
+    fields: {date: text, variantId: text}
+output:
+  key: [date, variantId]
+  fields: {date: text, variantId: text}
+`)
+	write("models/chosen.sql", "SELECT date, variantId FROM periods ORDER BY date,variantId")
+	run(1, "data selected", "2026-05-11 to 2026-05-13", "refresh")
+	run(1, "data selected --version 3", "2026-05-11 to 2026-05-13")
+	run(1, "model chosen", "2026-05-11 to 2026-05-13")
+	run(1, "sync selected --from 2026-05-08 --to 2026-05-12", "2026-05-12 to 2026-05-13")
+	run(0, "sync selected --from 2026-05-08 --to 2026-05-13", "version 4: 4 records")
+	// The last retained piece from a nonempty batch can have no rows.
+	run(0, "sync selected --from 2026-05-08 --to 2026-05-09", "version 5: 4 records")
+	run(0, "data selected", `"version": 5`)
+	run(1, "model chosen", "2026-05-11 to 2026-05-13")
+	put(strings.Replace(projected, "date: text", "date: integer", 1))
+	run(1, "sync period", "date_field must be declared as text")
 }

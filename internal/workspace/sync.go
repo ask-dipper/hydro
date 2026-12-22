@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/ask-dipper/dipper/internal/item"
+	"github.com/ask-dipper/dipper/internal/model"
 )
 
 // Versions is the number of complete local versions to keep.
@@ -28,14 +29,16 @@ func (v *Versions) UnmarshalYAML(data []byte) error {
 
 // Sync names one selected list, its source and an explicit destination.
 type Sync struct {
-	Reads       string   `yaml:"reads"`
-	Query       string   `yaml:"query"`
-	LastDays    Days     `yaml:"last_complete_days"`
-	Collection  string   `yaml:"collection"`
-	DateField   string   `yaml:"date_field"`
-	Key         []string `yaml:"key"`
-	Destination string   `yaml:"destination"`
-	Keep        Versions `yaml:"keep_versions"`
+	Reads       string            `yaml:"reads"`
+	Query       string            `yaml:"query"`
+	LastDays    Days              `yaml:"last_complete_days"`
+	Collection  string            `yaml:"collection"`
+	DateField   string            `yaml:"date_field"`
+	Key         []string          `yaml:"key"`
+	Fields      map[string]string `yaml:"fields"`
+	RequireRows bool              `yaml:"require_rows"`
+	Destination string            `yaml:"destination"`
+	Keep        Versions          `yaml:"keep_versions"`
 }
 
 // Sync reads a local sync definition. Access to the definition alone does
@@ -72,6 +75,15 @@ func (w Workspace) Sync(name string) (Sync, error) {
 			return s, fmt.Errorf("%s: key fields must be distinct and nonempty", path)
 		}
 		seen[field] = true
+	}
+	if s.Fields != nil {
+		schema := model.Schema{Fields: s.Fields, Key: s.Key}
+		if err := schema.Validate(); err != nil {
+			return s, fmt.Errorf("%s: %w", path, err)
+		}
+		if s.DateField != "" && s.Fields[s.DateField] != "text" {
+			return s, fmt.Errorf("%s: date_field must be declared as text", path)
+		}
 	}
 	if s.Keep == 0 {
 		s.Keep = 30
