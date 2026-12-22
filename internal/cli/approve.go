@@ -277,6 +277,11 @@ func (e Env) attempt(ctx context.Context, store *state.Store, p state.Proposal) 
 	if err := check(now); err != nil {
 		return err
 	}
+	// The same raw number can mean something different under a new unit
+	// or display rule. Rebuild exactly the part the person is approving.
+	if summary(plan.Action, routine.Proposal{Before: before, Set: set}) != p.Summary {
+		return fmt.Errorf("the displayed change is different. %s", stale)
+	}
 
 	var fileInput query.Evidence
 	if p.Input.File {

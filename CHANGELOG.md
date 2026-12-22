@@ -6,6 +6,8 @@ Changes a user would notice. The format follows [Keep a Changelog](https://keepa
 
 ### Fixed
 
+- A waiting change needs a fresh suggestion if the display changes, even when the underlying numbers are the same. This covers a change of units in `shown_as`.
+
 - A routine can no longer keep Dipper waiting indefinitely or return an unlimited answer. Scripts have 15 seconds, 64 MiB of input, 1 MiB of output and 1,000 proposals and skips combined. A failed run leaves earlier suggestions alone. Routine scripts and Python reports now run without a controlling terminal. They cannot ask questions through `/dev/tty`.
 
 - Routine inputs, file destinations and proposals now refuse repeated JSON field names. A script must use exact proposal field names. Use `[]` for an empty list. Dipper refuses repeated fields in `sets`, `show` and `optional`, so it can't write a field twice when adding a record.

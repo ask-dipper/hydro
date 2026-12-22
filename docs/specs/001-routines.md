@@ -157,7 +157,7 @@ Show accepted advice on new suggestions for the same file, list, identifying fie
 
 ### When things go wrong
 
-- **Something changed while a proposal waited.** Approving checks everything again. If a field that was set, shown or limited has changed, or the connection has moved, or a limit now forbids it, nothing happens and Dipper says why.
+- **Something changed while a proposal waited.** Approving checks everything again. If a field that was set, shown or limited has changed, the displayed change is different (including units), the connection has moved or a limit now forbids it, nothing happens and Dipper says why.
 - **The answer is lost.** History says Unknown and approval won't repeat the change. `dipper check 2` looks at the original file receipt. It can prove the staged file was delivered or was still waiting to be delivered. A matching value alone proves neither. Dipper refuses further changes to the same file until the outcome is known. If the evidence is lost, verify independently, then use `--confirm made` or `--confirm not-made` with `--reason`. The checker, time and explanation are recorded.
 - **The routine runs again before you decide.** The new run replaces everything that routine had waiting, and any other routine's proposal for the same item. An identical proposal keeps its number.
 - **The script fails or returns nonsense.** Nothing is proposed, and the command exits non-zero.

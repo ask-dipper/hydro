@@ -32,6 +32,17 @@ cp other-routine.yaml routines/tidy.yaml
 stderr 'now proposes something else'
 cp saved-routine.yaml routines/tidy.yaml
 
+# The raw number has not moved, but its displayed unit changed.
+cp format.yaml connections/things.yaml
+! exec dipper approve 1
+stderr 'the displayed change is different.*Run dipper tidy again'
+! stdout 'per month'
+cmp things.json before.json
+exec dipper history 1
+stdout 'size: 100 → 110'
+stdout 'Result: Waiting'
+cp saved.yaml connections/things.yaml
+
 # The connection points at a different file.
 cp things.json elsewhere.json
 cp elsewhere.yaml connections/things.yaml
@@ -122,6 +133,18 @@ actions:
 -- noaction.yaml --
 type: json-file
 file: things.json
+-- format.yaml --
+type: json-file
+file: things.json
+actions:
+  adjust:
+    update: things
+    sets: [size, state]
+    show: [owner, hold]
+    shown_as:
+      size: "# per month"
+    limits:
+      size: { max_change: 20% }
 -- elsewhere.yaml --
 type: json-file
 file: elsewhere.json
