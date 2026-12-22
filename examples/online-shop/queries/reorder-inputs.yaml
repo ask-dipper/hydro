@@ -1,0 +1,2 @@
+connection: shopify
+file: sales.graphql

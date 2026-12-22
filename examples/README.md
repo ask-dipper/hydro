@@ -45,4 +45,32 @@ For the second store use `outlet.myshopify.com` and `demo-outlet`. Run `dipper c
 
 Try running `dipper connect shopify` again. Choose `r` and try `demo-write` to see Dipper refuse write access. Run it once more and choose `v` to verify the original still works.
 
-Only setup and listing are available. There is no data pull or live Shopify access yet. The simulation tests the setup flow, not isolation from scripts running as your user.
+There is no live Shopify access yet. The simulation tests the setup flow, not isolation from scripts running as your user.
+
+## Query a simulated store
+
+In the same workspace, create a file named `shop.graphql` with this query:
+
+```graphql
+{ shop { name myshopifyDomain ianaTimezone } }
+```
+
+Run it against either store:
+
+```sh
+dipper query shopify --file shop.graphql
+dipper query outlet --file shop.graphql
+```
+
+To try a saved query, copy the [example queries](online-shop/queries/) into `queries/` in that workspace. The YAML file chooses the connection and points to a GraphQL file relative to `queries/`. Both files can go in Git.
+
+```sh
+dipper query reorder-inputs --from 2026-05-01 --to 2026-05-08
+dipper query shopify --file queries/sales.graphql --from 2026-05-01 --to 2026-05-08
+```
+
+Both commands return the same data. May 1 is included, May 8 is excluded. For the blue mug, the two sales rows show 34 units fulfilled and 4 returned. Current inventory is 2 units in the north and 4 in the south. Try changing the end date to May 7 to exclude the second sale.
+
+The demo uses a small **simulated GraphQL schema**, not Shopify's live Admin API. It supports `shop`, `variants` and `sales(from: $from, to: $to)`. Sales cover May 2026 in the store's time zone. Each row counts fulfilled and physically returned units by order date and variant, excluding cancelled and test orders. Inventory is current as of `observedAt`, regardless of the sales period. An untracked item has no inventory readings.
+
+Results go to standard output as JSON. The revision identifies the connection, store and query text, including uncommitted edits. Changing only the dates leaves it unchanged. Dipper does not save results. Redirect output yourself if you want to keep it.

@@ -29,8 +29,11 @@ func TestConnect(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer func() { _ = master.Close() }()
-		var out bytes.Buffer
+		var out, diagnostics bytes.Buffer
 		env := cli.Env{Dir: dir, Stdin: tty, Stdout: &out, Stderr: tty}
+		if strings.HasPrefix(command, "query ") {
+			env.Stderr = &diagnostics
+		}
 		done := make(chan int, 1)
 		go func() { code := env.Run(strings.Fields(command)); _ = tty.Close(); done <- code }()
 		timer := time.AfterFunc(5*time.Second, func() { _ = master.Close(); _ = tty.Close() })
@@ -52,7 +55,7 @@ func TestConnect(t *testing.T) {
 		}
 		select {
 		case code := <-done:
-			result := screen.String() + out.String()
+			result := screen.String() + out.String() + diagnostics.String()
 			if code != want || !strings.Contains(result, match) || len(answers) != 0 || strings.Contains(result, "unique-secret") {
 				t.Fatalf("%s: exit %d, output %q", command, code, result)
 			}
@@ -88,6 +91,7 @@ func TestConnect(t *testing.T) {
 	run(0, "Verified (simulation): Example Shop", cmd, "v")
 	run(0, "Example Outlet", cmd+" --name outlet", "outlet.myshopify.com", "demo-outlet")
 	run(0, "Example Outlet  Read-only", "connections")
+	testQueries(t, dir)
 	if read() != original {
 		t.Fatal("settings overwritten")
 	}
@@ -97,12 +101,14 @@ func TestConnect(t *testing.T) {
 		t.Fatal(err)
 	}
 	run(0, "Not verified", "connections")
+	run(1, "no verified access", "query reorder-inputs --from 2026-05-01 --to 2026-05-08")
 	run(0, "Example Shop", cmd, "demo-shop")
 	dir = first
 	if err := os.WriteFile(file(), []byte(strings.ReplaceAll(original, domain, "outlet.myshopify.com")), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	run(1, "bound to another account", cmd)
+	run(1, "no verified access", "query reorder-inputs --from 2026-05-01 --to 2026-05-08")
 	run(0, "Example Outlet", cmd+" --name outlet", "v")
 	keyring.MockInitWithError(errors.New("locked"))
 	run(1, "protected storage unavailable", cmd+" --name locked", domain)

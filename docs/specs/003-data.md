@@ -1,6 +1,6 @@
 # Connect, query, sync, model
 
-**Status:** draft. Only simulated connection setup and listing are available today.
+**Status:** draft. Setup, listing and [direct and saved queries](../../examples/README.md#query-a-simulated-store) are available for simulated stores. Routine inputs, sync and models are proposed.
 
 ## Problem
 
@@ -42,7 +42,7 @@ Reject writes, unsupported operations and access outside the connection's permis
 dipper query weekly-sales --from 2026-05-01 --to 2026-05-08
 ```
 
-Save the query in `queries/` with its source, parameter definitions, time zone rules and expected output. Commit the definition to Git. People, AI tools and routines can use the same named query. A routine names the definition directly; it does not need to run a CLI subprocess or receive a token.
+Save `queries/weekly-sales.yaml` with `connection: shopify` and `file: sales.graphql`. The adjacent GraphQL document declares the parameters and selects the result fields. Dates use the source's time zone. Commit the definition to Git. People, AI tools and routines can use the same named query. A routine names the definition directly; it does not need to run a CLI subprocess or receive a token.
 
 Show the definition revision, source account, effective period and read time with the result. Identify local edits even if they have not been committed. A rerun against live data can legitimately differ. If a return is recorded tomorrow, yesterday's query definition can be identical and its answer different.
 

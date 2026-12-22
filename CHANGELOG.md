@@ -6,6 +6,8 @@ Changes a user would notice. The format follows [Keep a Changelog](https://keepa
 
 ### Added
 
+- `dipper query` runs read-only GraphQL files or saved queries against the simulated stores without storing results. [Try a date range](examples/README.md#query-a-simulated-store).
+
 - `dipper connect shopify` sets up a simulated read-only store. `dipper connections` lists local files and simulated stores offline. [Try it](examples/README.md#connect-a-simulated-store).
 
 - A file in `routines/` becomes a `dipper` command that suggests changes and asks before making each one. It can update something or add something new. Try the [examples](examples/README.md).

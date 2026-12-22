@@ -5,6 +5,7 @@ go 1.27.5
 require (
 	github.com/creack/pty v1.1.24
 	github.com/goccy/go-yaml v1.19.2
+	github.com/graph-gophers/graphql-go v1.11.2
 	github.com/rogpeppe/go-internal v1.15.0
 	github.com/zalando/go-keyring v0.2.9
 	golang.org/x/sys v0.51.0

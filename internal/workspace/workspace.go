@@ -20,6 +20,41 @@ import (
 	"github.com/ask-dipper/dipper/internal/limits"
 )
 
+// Query names a connection and a query file relative to queries/.
+type Query struct {
+	Connection string `yaml:"connection"`
+	File       string `yaml:"file"`
+}
+
+// Query reads a saved definition and its document without following links out
+// of the queries folder.
+func (w Workspace) Query(name string) (Query, []byte, error) {
+	var q Query
+	if !validName.MatchString(name) {
+		return q, nil, errors.New("query names use lowercase letters, numbers and dashes")
+	}
+	path := filepath.Join("queries", name+".yaml")
+	if err := w.read(path, &q); err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return q, nil, fmt.Errorf("no saved query at %s; use --file to query a connection directly", path)
+		}
+		return q, nil, fmt.Errorf("%s: expected connection and file", path)
+	}
+	if err := required(path, "connection", q.Connection, "file", q.File); err != nil {
+		return q, nil, err
+	}
+	if !filepath.IsLocal(q.File) {
+		return q, nil, fmt.Errorf("%s: file must be inside queries", path)
+	}
+	root, err := os.OpenRoot(filepath.Join(w.Dir, "queries"))
+	if err != nil {
+		return q, nil, err
+	}
+	defer func() { _ = root.Close() }()
+	data, err := root.ReadFile(q.File)
+	return q, data, err
+}
+
 // Routine is a file in routines/. Its file name is its command.
 type Routine struct {
 	Description string `yaml:"description"`

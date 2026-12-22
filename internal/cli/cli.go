@@ -18,6 +18,8 @@ const usage = `Usage: dipper <command>
 Commands:
   connect <type> [--name <name>]     Set up a simulated read-only connection
   connections                        List connections offline
+  query <name> [--file <path>]       Run a saved query or query a connection
+                                     Optional period: --from <date> --to <date>
   approvals                          List the changes waiting for you
   approve <number>                   Approve a change and make it
   reject <number> [--reason <text>]  Say no to a change
@@ -26,7 +28,7 @@ Commands:
 `
 
 // builtin commands always win, so routines can't use their names.
-var builtin = map[string]bool{"connect": true, "connections": true, "approvals": true, "approve": true, "reject": true, "help": true, "version": true}
+var builtin = map[string]bool{"query": true, "connect": true, "connections": true, "approvals": true, "approve": true, "reject": true, "help": true, "version": true}
 
 // Env is what a command runs with.
 type Env struct {
@@ -46,6 +48,8 @@ func (e Env) Run(args []string) int {
 		name, args = args[0], args[1:]
 	}
 	switch name {
+	case "query":
+		return e.query(ctx, args)
 	case "connect":
 		if len(args) != 1 && (len(args) != 3 || args[1] != "--name") {
 			return e.misused("Usage: dipper connect <type> [--name <name>]")

@@ -1,6 +1,6 @@
 # Connectors and the first read-only shop
 
-**Status:** draft. Setup and offline listing work with simulated stores only. The query, routine and live account steps are proposed.
+**Status:** draft. Setup, offline listing and [read-only queries](../../examples/README.md#query-a-simulated-store) work with simulated stores only. The routine and live account steps are proposed.
 
 ## Problem
 
@@ -55,7 +55,7 @@ store: example-shop.myshopify.com
 reads: [products, inventory, orders]
 ```
 
-The filename gives the connection its name. The default is `shopify`. Support named connections from day one: `dipper connect shopify --name outlet` creates `connections/outlet.yaml`, and `dipper query outlet --file sales.graphql` reads only that store. Names must be unique across connector types. Reusing a name for a different store or connector fails and leaves the original untouched. A person may edit the file or write it by hand. Running `dipper connect shopify` again offers to verify the existing settings or replace the credential. It never silently overwrites a file, broadens access or changes accounts.
+The filename gives the connection its name. The default is `shopify`. Support named connections from day one: `dipper connect shopify --name outlet` creates `connections/outlet.yaml`, and `dipper query outlet --file shop.graphql` reads only that store. Names must be unique across connector types. Reusing a name for a different store or connector fails and leaves the original untouched. A person may edit the file or write it by hand. Running `dipper connect shopify` again offers to verify the existing settings or replace the credential. It never silently overwrites a file, broadens access or changes accounts.
 
 - Store credentials outside the workspace in protected storage, bound to the workspace, connection and verified account. Never put them in arguments, files in Git, logs, errors, routine input or AI context.
 - A copied workspace needs its own authorization. Editing the domain cannot redirect an existing token. Validate the destination before sending credentials.
@@ -65,7 +65,7 @@ The filename gives the connection its name. The default is `shopify`. Support na
 ### 2. Query on demand
 
 ```sh
-dipper query shopify --file sales.graphql --from 2026-05-01 --to 2026-05-08
+dipper query shopify --file queries/sales.graphql --from 2026-05-01 --to 2026-05-08
 dipper query reorder-inputs --from 2026-05-01 --to 2026-05-08
 ```
 

@@ -1,0 +1,42 @@
+exec dipper help
+stdout 'query <name>'
+! exec dipper query
+stderr 'Usage: dipper query'
+! exec dipper query invalid --from 2026-05-01
+stderr 'later --to'
+! exec dipper query invalid --from 2026-05-08 --to 2026-05-01
+stderr 'later --to'
+! exec dipper query invalid --from 2026-02-30 --to 2026-05-01
+stderr 'later --to'
+! exec dipper query invalid --file a --file b
+stderr 'Usage: dipper query'
+! exec dipper query not-here
+stderr 'no saved query'
+! exec dipper query ../escape
+stderr 'query names'
+! exec dipper query unsafe
+stderr 'inside queries'
+! exec dipper query malformed
+stderr 'expected connection and file'
+! stderr 'DO_NOT_PRINT'
+! exec dipper query shopify --file query.graphql
+stderr 'no verified access'
+! stdout .
+! exists .dipper
+cd examples/online-shop
+! exec dipper query ads --file queries/sales.graphql
+stderr 'local file connections'
+-- queries/unsafe.yaml --
+connection: shopify
+file: ../query.graphql
+-- queries/malformed.yaml --
+connection: shopify
+file: query.graphql
+secret: DO_NOT_PRINT
+-- connections/shopify.yaml --
+type: shopify
+simulation: true
+store: example-shop.myshopify.com
+reads: [products, inventory, orders]
+-- query.graphql --
+{shop{name}}
