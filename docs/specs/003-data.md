@@ -1,0 +1,96 @@
+# Connect, query, sync, model
+
+**Status:** draft. Only simulated connection setup and listing are available today.
+
+## Problem
+
+A shop owner wants to ask how many units sold last week without setting up a warehouse. A month later, two teams need to agree on what counts as a sale. At year end, they need to reproduce the numbers they used in January, even if the shop has since corrected them.
+
+Those are three different needs. Saving a query shares a definition. Keeping its inputs preserves evidence. Modelling lets other work build on the definition. A business should be able to start with any infrastructure it already has and add only what's missing.
+
+## Behaviour
+
+### Four capabilities, not four required steps
+
+| Capability | Shop | Meeting notes |
+|---|---|---|
+| **Connect** | Authorize a store for read access | Authorize selected Notion pages |
+| **Query** | Fetch sales for a period | Find last week's meeting notes |
+| **Sync** | Keep sales history, including corrections | Keep permitted document revisions |
+| **Model** | Define net units sold by variant | Extract commitments with an owner, due date and source passage |
+
+The same choices apply to a database, warehouse or lake. A business with an existing sales model can query it in place. Another can use Dipper's built-in pipelines and local storage. A third can have Dipper sync into its own warehouse and use its existing transformation tools there. None has to maintain a second copy just to use a routine.
+
+The following commands illustrate the proposed CLI. Names refer to definitions in the workspace, not to built-in business concepts.
+
+### Connect once, query directly
+
+```sh
+dipper connect shopify
+dipper query shopify --file sales.graphql --from 2026-05-01 --to 2026-05-08
+```
+
+Run a read-only request using the connection's own query language where supported. The example covers May 1 through May 7: start inclusive, end exclusive, in the store's time zone. The query declares how the parameters bind. A current stock reading must be labelled with its observation time, not presented as historical stock.
+
+Return results to the caller without creating a dataset, cache or sync job. A caller can explicitly redirect output. Dipper must not put result rows, document contents, secrets or raw query parameters in its logs or state. A routine that proposes a change still records the proposal and its explanation under the [routine rules](001-routines.md). Tell the user that distinction before they use sensitive data in a proposal.
+
+Reject writes, unsupported operations and access outside the connection's permissions before execution. If the connector cannot guarantee a read-only operation, refuse it. A failed page fails the query. Never silently substitute cached data or pass partial results to a routine.
+
+### Share the question before storing the answers
+
+```sh
+dipper query weekly-sales --from 2026-05-01 --to 2026-05-08
+```
+
+Save the query in `queries/` with its source, parameter definitions, time zone rules and expected output. Commit the definition to Git. People, AI tools and routines can use the same named query. A routine names the definition directly; it does not need to run a CLI subprocess or receive a token.
+
+Show the definition revision, source account, effective period and read time with the result. Identify local edits even if they have not been committed. A rerun against live data can legitimately differ. If a return is recorded tomorrow, yesterday's query definition can be identical and its answer different.
+
+### Sync when history matters
+
+```sh
+dipper sync sales
+dipper sync sales --from 2026-01-01 --to 2026-05-01
+```
+
+A definition in `syncs/` names the source, selection, destination and retention policy. The first command refreshes it. The second fills a historical range without disturbing newer data. Report what history the source can actually supply. A backfill today cannot recreate January's view of the world unless the source kept it.
+
+- Provide built-in pipelines for initial loads, incremental updates, backfills, corrections, deletions and quality checks. Reuse existing pipeline work where it can ship with Dipper. Report unsupported history or change tracking explicitly.
+- Start locally in `.dipper/data/<connection>/<sync>/`, excluded from Git. Keep the last 30 complete versions per sync by default. A version is a successful refresh, not a day. Show the retention policy before the first sync. Businesses can choose longer retention or a warehouse or lake they control.
+- Publish only complete, validated results. Retries and overlapping ranges must not duplicate records. A failed run neither advances progress nor removes a good version. Show the last attempt separately from the last success. Record every attempt independently of data retention.
+- Keep the source identity, coverage, observation time and version with each result. A routine may request a particular retained version. If it has expired, say so. Never substitute the latest version.
+
+### Model once, reuse across routines
+
+```sh
+dipper model net-units
+dipper model commitments
+```
+
+A definition in `models/` gives a result a shared meaning, named inputs, expected fields and checks. It can run over a live query, a synced version, an existing external dataset or another model. Compute on demand by default. Persisting the output is an explicit choice.
+
+For example, `net-units` subtracts physical returns from fulfilled units. Both a reorder routine and a weekly report use that definition. If the business already maintains it in a warehouse, reference that model rather than rewriting it. Report the external version when available and say when it is unknown.
+
+`commitments` turns meeting notes into proposed commitments. Each result links to the source page, revision and passage. An unstated owner stays unknown. Distinguish extracted claims from confirmed facts. If AI is used, identify the model and instructions revision. A generated interpretation never grants permission to act.
+
+### Combine sources responsibly
+
+A routine investigating a sales decline can use warehouse sales, live Shopify stock and synced meeting notes together. Show which inputs were live, when each was observed, the definitions used and which versions can be replayed. Never imply that all sources describe one instant. If required freshness, coverage or access cannot be established, stop and name the affected input.
+
+Access to a saved definition does not confer access to its data. Enforce permissions on reads, sync destinations and derived results. A revoked document must not remain readable through a cached copy, an extract or a source quotation. Where permissions cannot be enforced, do not sync or serve that content.
+
+## Not included
+
+- Requiring a Dipper-managed warehouse, rewriting existing pipelines or forcing all connectors to support the same query language.
+- Shipping all four capabilities in the first Shopify release. [The connector spec](002-connectors.md) defines that first slice.
+- Granting write access to a source through a query, sync or model. A sync may write only to its declared, authorized destination.
+
+## Done when
+
+1. A direct period query and a saved equivalent return the same fixture data. Neither leaves result data in the workspace, state or logs. A write request and a failed second page produce no usable result.
+2. Two routines use the same saved definition. Editing it changes the reported revision for both. Correcting a source record changes a live result without changing the definition revision.
+3. With unchanged inputs, a retry and overlapping backfill give the same totals. Corrections and deletions appear once. After 31 successful local refreshes and one failure, 30 versions and 32 attempt records remain. The last good version is unchanged by the failure.
+4. A routine can replay a retained version after live data changes. An expired version or stale required input produces an explicit error.
+5. Run the same report against a local model and an equivalent external warehouse view. The external path creates no local dataset and runs no sync.
+6. A meeting-note fixture produces a commitment with a source passage and no invented owner. Revoking page access prevents retrieval through both the synced notes and derived model.
+7. A mixed-source routine identifies every source and observation time. Missing access to one required input prevents a proposal.

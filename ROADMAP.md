@@ -4,13 +4,24 @@ What we plan to build, in order. There are no dates, and later steps may change.
 
 We build with three made-up businesses at once: an online shop, a cafe and a builder. Each step has to work for all of them without Dipper knowing which is which.
 
-1. **Routines, start to finish.** Pretend data in, an approved change out, and a record of why. Suggestions, limits and approvals work now. History, settling interrupted changes, and limits across several changes are next. [Draft spec](docs/specs/001-routines.md)
-2. **Real data in, read-only.** Setup and offline listing work for simulated stores. Next, pull on demand and keep the history before trying a real source. Changes stay pretend. [Draft connector spec](docs/specs/002-connectors.md)
-3. **Analysis and schedules.** SQL first, then Python, running every Monday. A shared model of the business's numbers waits until two routines need the same one.
+1. **Routines, start to finish.** Pretend data in, an approved change out, and a record of why. Suggestions, limits and approvals work now. History, settling interrupted changes and limits across several changes remain. [Draft spec](docs/specs/001-routines.md)
+2. **Real data in, read-only.** Setup and offline listing work for simulated stores. Next, run direct and saved queries against simulated Shopify, use the results in a routine, then validate with a real store. No warehouse required. Changes stay pretend. [Draft connector spec](docs/specs/002-connectors.md)
+3. **History, shared analysis and schedules.** Add optional sync, reusable data models and scheduled runs. Start with SQL, then Python. Support existing warehouses and lakes as well as built-in pipelines.
 4. **Look back.** Compare what happened with what was expected, and keep the lesson.
 5. **Real changes out.** Last, because it needs the most safety work: `dipper serve` to hold the credentials, a sandbox for routine code, approvals only a person can give, and protection against a restored or copied server acting on old information.
 
 A choice of AI model for each job, with its cost recorded, comes in when a routine first needs judgement.
+
+## Connect → Query → Sync → Model
+
+This is the order we'll build in. A business can skip any capability it already has. [Data spec](docs/specs/003-data.md)
+
+1. **Connect** to a source with explicit permissions.
+2. **Query** it directly, for example with GraphQL. Save definitions in Git so people and routines can ask the same question without storing the results.
+3. **Sync** when history, performance or reproducibility matter. Bring existing pipeline work into Dipper for incremental loads, backfills and quality checks. Start with local storage and support destinations the business controls.
+4. **Model** shared definitions over live, synced or externally maintained data. This includes both numbers like net sales and information extracted from documents, such as commitments in Notion meeting notes.
+
+Routines can use results at every stage. One routine might combine a sales model already in a warehouse, live stock from Shopify and meeting notes synced from Notion. Show where each answer came from and how current it is. Never require a second copy just to work with Dipper.
 
 ## State and context
 
@@ -19,13 +30,13 @@ These grow with every step.
 - **State** is what is happening and what happened. Dipper writes it, in its own database.
 - **Context** is what the business knows. People and Dipper write it, in files or wherever it's already kept, such as Notion.
 
-Business data, such as sales, is separate from both. It lives in storage the business chooses.
+Business data can stay at its source. When the business chooses to keep a copy, store it separately from Dipper's operational state. A meeting note can be data for one routine and context for another.
 
 | Step | State | Context |
 |---|---|---|
 | 1. Routines | Proposals, approvals and results | A notes file, shown beside each proposal |
-| 2. Real data in | When each source was last pulled, and whether it worked | What the data means, such as "spend excludes tax" |
-| 3. Analysis and schedules | Work that waits for days, and who has it | Notes about one thing, such as a supplier, shared by every routine that touches it |
+| 2. Real data in | Verified connections and the sources behind proposals | What the data means, such as "spend excludes tax" |
+| 3. History, analysis and schedules | Sync attempts, data versions and scheduled work | Notes about one thing, such as a supplier, shared by every routine that touches it |
 | 4. Look back | Expected against actual | Lessons Dipper suggests and a person accepts |
 | 5. Real changes out | Safe recovery after a crash or restore | Who may see what |
 
