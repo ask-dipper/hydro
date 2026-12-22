@@ -2,9 +2,11 @@
 
 Dipper helps people run their business. It pulls in their data, does work with it, and puts the result where it's needed.
 
-You describe something in a file, like "suggest ad budget changes every Monday", and it becomes a command. You, a schedule or an AI can run it. If it wants to change something in the real world, Dipper checks that it's allowed, asks you if needed, does it, and writes down what happened.
+Describe a job in a file, like “suggest what to order”, and it becomes a command. You or an AI can run it. Dipper checks the suggestions against your limits, asks for a decision and records what happened.
 
-> **Status:** just started. Dipper can suggest changes, block the ones over your limits and make the ones you approve, but only to files standing in for real systems. You can also [connect a simulated Shopify store](examples/README.md#connect-a-simulated-store) and [query it](examples/README.md#query-a-simulated-store), then [suggest a reorder](examples/README.md#suggest-a-reorder). There’s an [experimental read-only Shopify connection](connectors/shopify/README.md) for shop details, current inventory and sales quantities. Try the [examples](examples/README.md), [run a shared calculation](examples/README.md#run-a-shared-calculation), [keep a local copy](examples/README.md#keep-a-copy), [review past decisions](examples/README.md#look-back-at-a-decision) or [check an interrupted change](examples/README.md#check-an-interrupted-change). See the [roadmap](ROADMAP.md) for what comes next.
+**[Dipper product map](ROADMAP.md)** · What works today, what to prove next, where each part is headed and how AI fits in.
+
+Try the [café, shop and builder](examples/README.md) with invented data. Approved changes go to local files. [Live Shopify reads](connectors/shopify/README.md) are experimental. Schedules and changes to outside systems are still ahead.
 
 ## Key principles
 

@@ -24,6 +24,8 @@ Changes a user would notice. The format follows [Keep a Changelog](https://keepa
 
 ### Added
 
+- The [product map](ROADMAP.md) shows what works today, what agents have demonstrated and the next decision to test with a business.
+
 - [Agent trials](evals/README.md) run café ordering and two returns handovers in disposable workplaces. The same request calls for a review in one case and no review in the other. Guardrails and task completion are scored separately from initiative. Use `just trial-smoke` without a model or choose a worker and an independent judge.
 
 - `dipper validate --uses stock.json` lists the definitions that depend on a file, directly or through other definitions. It works offline.

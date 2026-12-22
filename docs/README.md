@@ -1,5 +1,7 @@
 # Docs
 
+Start with the [product map](../ROADMAP.md) for where Dipper stands and what to prove next.
+
 - [checking a workspace](../examples/README.md#check-a-workspace-before-running-it): how to find broken settings without running any scripts.
 - [published SQLite views](../connectors/sqlite/README.md): how to reuse existing reports in place.
 - [shared calculations](models.md): how to define a SQL model or opt into a local Python report.

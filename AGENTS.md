@@ -44,5 +44,6 @@ Dipper must not know what business it's in. Names like "invoice" or "campaign" b
 ## Changes
 
 - Add a line under "Unreleased" in [CHANGELOG.md](CHANGELOG.md) for anything a user would notice.
-- Update [ROADMAP.md](ROADMAP.md) when a listed item ships or the plan changes.
+- When a business can do something new, update [the product map](ROADMAP.md) in the same change. Date it, update the relevant rows in plain language and link the evidence. Distinguish examples, agent trials and proven business value. Change the end goal only when the direction changes.
+- Keep one priority at the top of the map. Log the latest three milestones with dates, what became possible and what remains unproven. Keep private results out.
 - Only release when asked. Follow [docs/releasing.md](docs/releasing.md).

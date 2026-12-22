@@ -114,7 +114,7 @@ Use the [existing proposal rules](001-routines.md). Over-limit proposals are blo
 
 An outbound connector describes supported actions, required permissions, what will be sent and how to check the outcome. The core decides whether a specific change may proceed. A connector cannot grant approval, relax a limit or replace the approved change.
 
-Before a real write, recheck the account, permissions, limits and relevant data. Record the attempt first. If the outcome is uncertain, do not retry blindly. Block conflicting changes until the result is known. Real writes still depend on the safeguards in [roadmap step 5](../../ROADMAP.md).
+Before a real write, recheck the account, permissions, limits and relevant data. Record the attempt first. If the outcome is uncertain, do not retry blindly. Block conflicting changes until the result is known. Real writes still depend on the safeguards in [the roadmap](../../ROADMAP.md#before-real-changes).
 
 ### Maintaining the library
 
