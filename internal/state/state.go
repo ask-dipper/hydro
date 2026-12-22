@@ -89,7 +89,10 @@ PRAGMA user_version = 1;
 const columns = `id, routine, connection, action, target, item_key, name, before, set_to, summary, reason, expected, note, status, input, projection`
 
 // Store is an open state database.
-type Store struct{ db *sql.DB }
+type Store struct {
+	db     *sql.DB
+	folder string
+}
 
 // Exists says whether the workspace has any state yet.
 func Exists(dir string) (bool, error) {
@@ -109,6 +112,18 @@ func Open(ctx context.Context, dir string) (*Store, error) {
 	if err := os.MkdirAll(folder, 0o700); err != nil {
 		return nil, err
 	}
+	if info, err := os.Lstat(folder); err != nil || !info.IsDir() {
+		return nil, errors.New("the .dipper folder must be a local directory, not a link")
+	}
+	for _, file := range []string{".gitignore", "state.db"} {
+		info, err := os.Lstat(filepath.Join(folder, file))
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return nil, err
+		}
+		if err == nil && !info.Mode().IsRegular() {
+			return nil, errors.New("expected regular files for Dipper's local records")
+		}
+	}
 	// State isn't a definition, so it stays out of the workspace's Git history.
 	if err := os.WriteFile(filepath.Join(folder, ".gitignore"), []byte("*\n"), 0o600); err != nil {
 		return nil, err
@@ -123,7 +138,7 @@ func Open(ctx context.Context, dir string) (*Store, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
-	s := &Store{db}
+	s := &Store{db: db, folder: folder}
 	if err := s.migrate(ctx); err != nil {
 		return nil, errors.Join(fmt.Errorf("opening Dipper's records: %w", err), db.Close())
 	}
@@ -179,8 +194,14 @@ func (s *Store) migrate(ctx context.Context) error {
 			_, err := tx.ExecContext(ctx, `ALTER TABLE proposals ADD COLUMN projection TEXT NOT NULL DEFAULT '';
  CREATE INDEX commitments ON proposals(target,status,decided_at);
  PRAGMA user_version=6;`)
-			return err
+			if err != nil {
+				return err
+			}
+			fallthrough
 		case 6:
+			_, err := tx.ExecContext(ctx, syncSchema)
+			return err
+		case 7:
 			return nil
 		default:
 			return errors.New("they were made by a newer version of Dipper, so update Dipper first")

@@ -1,0 +1,189 @@
+package cli
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"reflect"
+	"strings"
+	"time"
+
+	"github.com/ask-dipper/dipper/internal/dataset"
+	"github.com/ask-dipper/dipper/internal/query"
+	"github.com/ask-dipper/dipper/internal/state"
+	"github.com/ask-dipper/dipper/internal/workspace"
+)
+
+type localSource struct {
+	identity query.Observation
+	read     func(ctx context.Context, request query.Request, days int) (query.Answer, error)
+}
+
+// Recheck access even to stored data. Live services are deliberately excluded:
+// a local copy cannot enforce revocation by the service.
+func (e Env) localSource(ctx context.Context, reads, saved string) (localSource, error) {
+	w := workspace.Workspace{Dir: e.Dir}
+	if saved != "" {
+		plan, err := loadQuery(w, saved, "")
+		if err != nil {
+			return localSource{}, err
+		}
+		if !plan.setup.Simulated() {
+			return localSource{}, errors.New("local copies of live services are disabled; use dipper query instead")
+		}
+		opened, err := e.openQuery(ctx, plan, query.Request{}, 0)
+		if err != nil {
+			return localSource{}, err
+		}
+		return localSource{opened.identity, opened.read}, nil
+	}
+	c, err := w.Connection(reads)
+	if err != nil {
+		return localSource{}, err
+	}
+	path := strings.TrimPrefix(c.Target, "json-file:")
+	if strings.HasPrefix(path, ".dipper/") {
+		return localSource{}, errors.New("the private .dipper folder cannot be a data source")
+	}
+	info, err := os.Stat(c.Path)
+	if err != nil || !info.Mode().IsRegular() {
+		return localSource{}, errors.New("the source must be a regular local file")
+	}
+	f, err := os.Open(c.Path)
+	if err != nil {
+		return localSource{}, fmt.Errorf("cannot read %s", reads)
+	}
+	if err := f.Close(); err != nil {
+		return localSource{}, err
+	}
+	identity := query.Observation{Connection: reads, Account: path, Simulation: true, Revision: fmt.Sprintf("%x", sha256.Sum256([]byte(c.Target))), TimeZone: "UTC"}
+	return localSource{identity, func(_ context.Context, _ query.Request, _ int) (query.Answer, error) {
+		f, err := os.Open(c.Path)
+		if err != nil {
+			return query.Answer{}, err
+		}
+		defer func() { _ = f.Close() }()
+		const maxBytes = 64 << 20
+		b, err := io.ReadAll(io.LimitReader(f, maxBytes+1))
+		if err != nil || len(b) > maxBytes {
+			return query.Answer{}, errors.New("expected a complete file of at most 64 MiB")
+		}
+		when := identity
+		when.ObservedAt = time.Now().UTC()
+		return query.Answer{Observation: when, Data: b}, nil
+	}}, nil
+}
+
+func syncInfo(name string, def workspace.Sync, observation query.Observation) dataset.Info {
+	return dataset.Info{Observation: observation, Sync: name, Query: def.Query, Collection: def.Collection, Key: def.Key}
+}
+
+func (e Env) sync(ctx context.Context, args []string) int {
+	if len(args) != 1 {
+		return e.misused("Use dipper sync <name>")
+	}
+	name := args[0]
+	w := workspace.Workspace{Dir: e.Dir}
+	def, err := w.Sync(name)
+	if err != nil {
+		return e.result(err)
+	}
+	return e.result(e.refresh(ctx, w, name, def))
+}
+
+func (e Env) refresh(ctx context.Context, w workspace.Workspace, name string, def workspace.Sync) (err error) {
+	store, err := state.Open(ctx, e.Dir)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, store.Close()) }()
+	run, err := store.BeginSync(ctx, name)
+	if err != nil {
+		return err
+	}
+	stage := "source access"
+	defer func() { err = errors.Join(err, run.Close(stage)) }()
+	_, _ = fmt.Fprintf(e.Stderr, "Local copy in .dipper/data. Keep the last %d complete versions of %s.\n", def.Keep, clean(name))
+	source, err := e.localSource(ctx, def.Reads, def.Query)
+	if err != nil {
+		return err
+	}
+	stage = "reading the source"
+	answer, err := source.read(ctx, query.Request{}, int(def.LastDays))
+	if err != nil {
+		return err
+	}
+	stage = "validating the data"
+	snapshot, err := dataset.Select(syncInfo(name, def, answer.Observation), answer.Data)
+	if err != nil {
+		return err
+	}
+	stage = "rechecking settings"
+	current, err := w.Sync(name)
+	if err != nil || !reflect.DeepEqual(current, def) {
+		return errors.New("the sync definition changed during the read; run again")
+	}
+	again, err := e.localSource(ctx, def.Reads, def.Query)
+	if err != nil || again.identity != source.identity {
+		return errors.New("the source changed during the read; run again")
+	}
+	stage = "publishing the version"
+	version, err := run.Publish(ctx, snapshot, int(def.Keep))
+	if err != nil {
+		return err
+	}
+	unit := "records"
+	if snapshot.Rows == 1 {
+		unit = "record"
+	}
+	e.printf("Saved %s version %d: %d %s from %s (%s), read %s.\n", name, version, snapshot.Rows, unit, snapshot.Account, snapshot.Connection, displayTime(snapshot.ObservedAt.Format(time.RFC3339)))
+	e.printf("Read it with dipper data %s --version %d.\n", name, version)
+	return nil
+}
+
+func (e Env) data(ctx context.Context, args []string) int {
+	const usage = "Use dipper data <name> [--version <number>]"
+	var version int64
+	if len(args) == 3 && args[1] == "--version" {
+		var ok bool
+		version, ok = number(args[2:])
+		if !ok {
+			return e.misused(usage)
+		}
+	} else if len(args) != 1 {
+		return e.misused(usage)
+	}
+	snapshot, err := e.readVersion(ctx, args[0], version)
+	if err != nil {
+		return e.result(err)
+	}
+	encoder := json.NewEncoder(e.Stdout)
+	encoder.SetIndent("", "  ")
+	return e.result(encoder.Encode(snapshot))
+}
+
+func (e Env) readVersion(ctx context.Context, name string, version int64) (dataset.Snapshot, error) {
+	w := workspace.Workspace{Dir: e.Dir}
+	var result dataset.Snapshot
+	def, err := w.Sync(name)
+	if err != nil {
+		return result, err
+	}
+	source, err := e.localSource(ctx, def.Reads, def.Query)
+	if err != nil {
+		return result, err
+	}
+	err = e.withState(ctx, func(store *state.Store) error {
+		if store == nil {
+			return fmt.Errorf("no stored data; run dipper sync %s", name)
+		}
+		snapshot, err := store.Snapshot(ctx, syncInfo(name, def, source.identity), version)
+		result = snapshot
+		return err
+	})
+	return result, err
+}

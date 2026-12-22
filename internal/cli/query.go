@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -44,30 +43,61 @@ func (e Env) query(ctx context.Context, args []string) int {
 	return e.result(encoder.Encode(answer))
 }
 
-func (e Env) readQuery(ctx context.Context, name, file string, request query.Request, days int) (query.Answer, error) {
-	w := workspace.Workspace{Dir: e.Dir}
+type queryPlan struct {
+	w                workspace.Workspace
+	name             string
+	saved            workspace.Query
+	connection, text string
+	setup            connectors.Setup
+}
+
+type openedQuery struct {
+	queryPlan
+	source   query.Source
+	identity query.Observation
+}
+
+func loadQuery(w workspace.Workspace, name, file string) (queryPlan, error) {
 	connection := name
 	var text []byte
 	var err error
-	var empty query.Answer
+	var empty queryPlan
 	var saved workspace.Query
 	if file == "" {
 		saved, text, err = w.Query(name)
 		connection = saved.Connection
 	} else {
 		if !filepath.IsAbs(file) {
-			file = filepath.Join(e.Dir, file)
+			file = filepath.Join(w.Dir, file)
 		}
 		text, err = os.ReadFile(file)
 	}
 	if err != nil {
 		return empty, err
 	}
-	request.Text = string(text)
 	setup, err := querySetup(w, connection)
 	if err != nil {
 		return empty, err
 	}
+	return queryPlan{w: w, name: name, saved: saved, connection: connection, text: string(text), setup: setup}, nil
+}
+
+func (e Env) readQuery(ctx context.Context, name, file string, request query.Request, days int) (query.Answer, error) {
+	plan, err := loadQuery(workspace.Workspace{Dir: e.Dir}, name, file)
+	if err != nil {
+		return query.Answer{}, err
+	}
+	opened, err := e.openQuery(ctx, plan, request, days)
+	if err != nil {
+		return query.Answer{}, err
+	}
+	return opened.read(ctx, request, days)
+}
+
+func (e Env) openQuery(ctx context.Context, plan queryPlan, request query.Request, days int) (openedQuery, error) {
+	var empty openedQuery
+	setup, connection := plan.setup, plan.connection
+	request.Text = plan.text
 	if !setup.Simulated() {
 		live, ok := setup.(connectors.Live)
 		if !ok {
@@ -87,6 +117,19 @@ func (e Env) readQuery(ctx context.Context, name, file string, request query.Req
 	if err != nil {
 		return empty, err
 	}
+	// A revision describes the question and account, not the dates or answer.
+	definition, err := json.Marshal([]any{connection, setup.Kind(), setup.Address(), setup.Simulated(), setup.Resources(), source.ID, plan.text})
+	if err != nil {
+		return empty, err
+	}
+	identity := query.Observation{Connection: connection, Account: source.Name, Simulation: setup.Simulated(), Revision: fmt.Sprintf("%x", sha256.Sum256(definition))}
+	return openedQuery{queryPlan: plan, source: source, identity: identity}, nil
+}
+
+func (q openedQuery) read(ctx context.Context, request query.Request, days int) (query.Answer, error) {
+	var empty query.Answer
+	request.Text = q.text
+	source := q.source
 	if days != 0 {
 		today, err := source.Today()
 		if err != nil {
@@ -107,11 +150,12 @@ func (e Env) readQuery(ctx context.Context, name, file string, request query.Req
 			return empty, errors.New("the source rolled into a new day during the read; run again")
 		}
 	}
-	if file == "" {
+	if q.saved.Connection != "" {
+		w, name, connection, saved, setup := q.w, q.name, q.connection, q.saved, q.setup
 		// A prompt or a multi-page read may have taken minutes. Don't silently
 		// publish an answer for a definition that changed in the meantime.
 		current, b, err := w.Query(name)
-		if err != nil || saved != current || !bytes.Equal(b, text) {
+		if err != nil || saved != current || string(b) != q.text {
 			return empty, errors.New("saved query changed during the read; run again")
 		}
 		latest, err := querySetup(w, connection)
@@ -119,17 +163,9 @@ func (e Env) readQuery(ctx context.Context, name, file string, request query.Req
 			return empty, errors.New("connection changed during the read; run again")
 		}
 	}
-	// A revision describes the question and account, not the dates or answer.
-	// Encode each part separately so arbitrary text can't move a boundary.
-	definition, err := json.Marshal([]any{connection, setup.Kind(), setup.Address(), setup.Simulated(), setup.Resources(), source.ID, request.Text})
-	if err != nil {
-		return empty, err
-	}
-	observation := query.Observation{
-		Connection: connection, Account: source.Name, Simulation: setup.Simulated(),
-		Revision: fmt.Sprintf("%x", sha256.Sum256(definition)), ObservedAt: time.Now().UTC(),
-		From: request.From, To: request.To, TimeZone: result.TimeZone,
-	}
+	observation := q.identity
+	observation.ObservedAt = time.Now().UTC()
+	observation.From, observation.To, observation.TimeZone = request.From, request.To, result.TimeZone
 	return query.Answer{Observation: observation, Data: result.Data}, nil
 }
 

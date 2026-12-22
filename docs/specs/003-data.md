@@ -1,6 +1,6 @@
 # Connect, query, sync, model
 
-**Status:** draft. Setup, listing and [direct and saved queries](../../examples/README.md#query-a-simulated-store) are available for simulated stores and [experimental read-only Shopify access](../../connectors/shopify/README.md). [Saved query inputs](../../examples/README.md#suggest-a-reorder) work for routines. Sync and models are proposed.
+**Status:** draft. Setup, listing and [direct and saved queries](../../examples/README.md#query-a-simulated-store) are available for simulated stores and [experimental read-only Shopify access](../../connectors/shopify/README.md). [Saved query inputs](../../examples/README.md#suggest-a-reorder) work for routines. [Local snapshots](../../examples/README.md#keep-a-copy) are available for files and simulated stores. Incremental loads, backfills and models are proposed.
 
 ## Problem
 
@@ -47,6 +47,12 @@ Save `queries/weekly-sales.yaml` with `connection: shopify` and `file: sales.gra
 Show the definition revision, source account, effective period and read time with the result. Identify local edits even if they have not been committed. A rerun against live data can legitimately differ. If a return is recorded tomorrow, yesterday's query definition can be identical and its answer different.
 
 ### Sync when history matters
+
+**Available now:** a full refresh of a selected list from a workspace JSON file or a simulated saved query. The definition requires a local destination and a unique key. An explicit empty list replaces every record. A missing list, repeated key, failed query or unreadable source fails the refresh. Dipper records the attempt once it has valid settings and the lock for that sync. The data versions and attempt records are separate, published together. A lost process leaves an unfinished attempt, marked interrupted on the next refresh.
+
+`dipper syncs` compares the last attempt with the last success. `dipper syncs sales` lists the attempts. `dipper data sales --version 1` rechecks source access and the current definition before returning that exact version. Without a version the last attempt must have succeeded. Live services are excluded: the current local store can't enforce a remote permission change. See [the example](../../examples/README.md#keep-a-copy) for retention, storage and limits.
+
+**Target behaviour, including backfills:**
 
 ```sh
 dipper sync sales

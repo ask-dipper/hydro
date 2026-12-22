@@ -120,12 +120,13 @@ func testLive(t *testing.T, dir string, run func(int, string, string, ...string)
 		t.Fatal(err)
 	}
 	run(0, `"sales": []`, "query sample --file days.graphql --from 2000-01-01 --to 2000-01-02", "unique-secret")
-	for _, folder := range []string{"queries", "routines"} {
+	for _, folder := range []string{"queries", "routines", "syncs"} {
 		if err := workspace.Mkdir(folder, 0o700); err != nil {
 			t.Fatal(err)
 		}
 	}
 	for name, data := range map[string]string{
+		"syncs/counts.yaml":         "query: latest\ncollection: variants\nkey: [id]\ndestination: local\n",
 		"queries/latest.yaml":       "connection: sample\nfile: count.graphql\n",
 		"queries/count.graphql":     "{variants{id inventory{available}}}",
 		"connections/records.yaml":  "type: json-file\nfile: records.json\nactions:\n  save:\n    add: readings\n    sets: [value]\n",
@@ -141,6 +142,11 @@ json.dump({"proposals":[{"name":"one","set":{"value":value},"reason":"counted","
 		if err := workspace.WriteFile(name, []byte(data), 0o600); err != nil {
 			t.Fatal(err)
 		}
+	}
+	run(1, "local copies of live services are disabled", "sync counts")
+	run(1, "local copies of live services are disabled", "data counts")
+	if _, err := workspace.Stat(".dipper/data"); !os.IsNotExist(err) {
+		t.Fatal("unexpected stored data")
 	}
 	t.Setenv("PRIVATE_ENV", "unique-secret")
 	failNextPage = true

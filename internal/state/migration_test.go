@@ -1,40 +1,40 @@
 package state
 
 import (
+	"database/sql"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
 
 func TestUnresolvedFileBeforeReceipts(t *testing.T) {
 	ctx, dir := t.Context(), t.TempDir()
-	s, err := Open(ctx, dir)
-	if err != nil {
-		t.Fatal(err)
-	}
+	// Construct the historical schema directly, without relying on future
+	// migrations being reversible.
 	const path = "counts#one.json"
-	const target = "json-file:" + path + "#things"
-	rows, err := s.Suggest(ctx, "adjust", []Proposal{{Target: target, Name: "One"}, {Target: target, Name: "Two"}})
+	const first, second = 1, 2
+	folder := filepath.Join(dir, ".dipper")
+	if err := os.Mkdir(folder, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	db, err := sql.Open("sqlite", filepath.Join(folder, "state.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	first, second := rows[0].ID, rows[1].ID
-	if err := s.Start(ctx, first, "original", Attempt{}, nil); err != nil {
+	if _, err := db.ExecContext(ctx, schema+`
+ ALTER TABLE proposals ADD COLUMN item_key TEXT NOT NULL DEFAULT '';
+ ALTER TABLE proposals ADD COLUMN input TEXT NOT NULL DEFAULT '';
+ `+blockSchema+`
+ INSERT INTO proposals(id,routine,connection,action,target,name,before,set_to,summary,reason,expected,note,status,created_at,decided_by)
+ VALUES(1,'adjust','','','json-file:counts#one.json#things','One','','','','','','','sending','','original'),
+ (2,'adjust','','','json-file:counts#one.json#things','Two','','','','','','','waiting','',NULL);`); err != nil {
 		t.Fatal(err)
 	}
-	// Restore the schema and data shape used before the file journal.
-	_, err = s.db.ExecContext(ctx, `ALTER TABLE proposals DROP COLUMN receipt;
- ALTER TABLE proposals DROP COLUMN destination;
- ALTER TABLE proposals DROP COLUMN checked_by;
- ALTER TABLE proposals DROP COLUMN projection;
- DROP INDEX commitments;
- PRAGMA user_version=4;`)
-	if err != nil {
+	if err := db.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Close(); err != nil {
-		t.Fatal(err)
-	}
-	s, err = Open(ctx, dir)
+	s, err := Open(ctx, dir)
 	if err != nil {
 		t.Fatal(err)
 	}

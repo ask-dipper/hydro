@@ -143,3 +143,36 @@ The demo store's calendar is set to May 31, 2026. Its last 30 complete days are 
 [The routine](online-shop/routines/reorder.yaml) uses `query: reorder-inputs` instead of `reads:`. Its optional `last_complete_days` sets the period in the source's time zone. Dipper passes the same JSON as `dipper query` to the script's standard input. A script can include `skipped` explanations alongside `proposals`.
 
 Use only scripts you trust. The script sees all selected values and runs as you. Dipper saves the proposal, including any facts in its explanation, and a fingerprint of the answer, not the answer itself. Approval repeats the query without running the script. Any change in the account, definition, period or selected data requires a new proposal. A failed read never authorizes a change.
+
+## Keep a copy
+
+Try this in a fresh `playground/cafe`:
+
+```sh
+../../bin/dipper syncs
+../../bin/dipper sync shelf
+# Edit stock.json: change Oat Milk's on_shelf from 10 to 6.
+../../bin/dipper sync shelf
+../../bin/dipper syncs shelf
+../../bin/dipper data shelf --version 1
+../../bin/dipper data shelf
+```
+
+Version 1 still shows 10. The new version shows 6. Both include the time Dipper read the file. Each refresh reads the whole list, so corrections and deletions appear once. If you rename `products` in `stock.json` and sync again, the attempt fails. `dipper syncs` shows the failure beside the last success. Choose `--version 2` explicitly to read that copy. Restore the field name before trying again.
+
+[The definition](cafe/syncs/shelf.yaml) chooses one list and the fields that identify each record:
+
+```yaml
+reads: stock
+collection: products
+key: [name]
+destination: local
+```
+
+Each record needs a distinct key. A key can combine fields, such as `[date, variantId]`. Missing keys, duplicates and broken files stop the refresh. An empty list counts as a complete answer. Keep JSON files under 64 MiB.
+
+Try `sync bills` in the builder, or `sync spending` in the shop. After connecting the simulated shop, `sync sales` uses [a saved query](online-shop/syncs/sales.yaml) to keep only the sales list. Ordinary queries still save nothing.
+
+**Where it goes.** The default is the last 30 successful versions of each sync, not 30 days. Set `keep_versions: 10` to keep ten from the next successful refresh. Expired versions stay in the list of attempts but their rows are removed. A change to the source, query text, collection or key needs a new sync name. Local storage is under `.dipper/data/<connection>/<sync>/`, separate from decisions in `.dipper/state.db`. Both are ignored by Git. Nothing runs on a schedule.
+
+Use this only on a private computer with data you control. These are ordinary local files, not encrypted archives. Keep the source readable and the definition in place to reopen a version. Dipper checks access again, but anyone who can read the files directly can bypass the CLI. Dipper refuses to sync live services.

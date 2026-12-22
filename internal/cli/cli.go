@@ -22,6 +22,9 @@ Commands:
   connections                        List connections offline
   query <name> [--file <path>]       Run a saved query or query a connection
                                      Optional period: --from <date> --to <date>
+  sync <name>                        Save a complete local version
+  syncs [name]                       Show refreshes and retained versions
+  data <name> [--version <number>]   Read a stored version
   check <number>                     Check an interrupted change without repeating it
   history [number]                   See what happened and why
   approvals                          List the changes waiting for you
@@ -32,7 +35,7 @@ Commands:
 `
 
 // builtin commands always win, so routines can't use their names.
-var builtin = map[string]bool{"check": true, "history": true, "query": true, "connect": true, "connections": true, "approvals": true, "approve": true, "reject": true, "help": true, "version": true}
+var builtin = map[string]bool{"sync": true, "syncs": true, "data": true, "check": true, "history": true, "query": true, "connect": true, "connections": true, "approvals": true, "approve": true, "reject": true, "help": true, "version": true}
 
 // Env is what a command runs with.
 type Env struct {
@@ -52,6 +55,12 @@ func (e Env) Run(args []string) int {
 		name, args = args[0], args[1:]
 	}
 	switch name {
+	case "sync":
+		return e.sync(ctx, args)
+	case "syncs":
+		return e.syncs(ctx, args)
+	case "data":
+		return e.data(ctx, args)
 	case "check":
 		return e.check(ctx, args)
 	case "history":

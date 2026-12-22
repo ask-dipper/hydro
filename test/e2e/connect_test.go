@@ -99,6 +99,19 @@ func TestConnect(t *testing.T) {
 	run(0, "Example Outlet  Read-only", "connections")
 	testQueries(t, dir)
 	testReorder(t, dir)
+	if err := os.CopyFS(filepath.Join(dir, "syncs"), os.DirFS("../../examples/online-shop/syncs")); err != nil {
+		t.Fatal(err)
+	}
+	run(0, "version 1: 4 records", "sync sales")
+	run(0, `"timeZone": "America/Denver"`, "data sales")
+	run(0, `"from": "2026-05-01"`, "data sales --version 1")
+	run(0, `"toExclusive": "2026-05-31"`, "data sales")
+	for _, name := range []string{".dipper/state.db", ".dipper/data/shopify/sales/versions.db"} {
+		b, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil || bytes.Contains(b, []byte("demo-shop")) || bytes.Contains(b, []byte("Tea towel")) || bytes.Contains(b, []byte("locationId")) {
+			t.Fatalf("missing file, credential or unrelated fields in %s: %v", name, err)
+		}
+	}
 	demoDir := dir
 	dir = t.TempDir()
 	testLive(t, dir, run)
@@ -112,6 +125,7 @@ func TestConnect(t *testing.T) {
 		t.Fatal(err)
 	}
 	run(0, "Not verified", "connections")
+	run(1, "no verified access", "data sales --version 1")
 	run(1, "no verified access", "query reorder-inputs --from 2026-05-01 --to 2026-05-08")
 	run(0, "Example Shop", cmd, "demo-shop")
 	dir = first
@@ -119,6 +133,7 @@ func TestConnect(t *testing.T) {
 		t.Fatal(err)
 	}
 	run(1, "bound to another account", cmd)
+	run(1, "no verified access", "data sales")
 	run(1, "no verified access", "query reorder-inputs --from 2026-05-01 --to 2026-05-08")
 	run(0, "Example Outlet", cmd+" --name outlet", "v")
 	keyring.MockInitWithError(errors.New("locked"))

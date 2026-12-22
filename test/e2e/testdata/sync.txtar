@@ -1,0 +1,203 @@
+# Optional storage creates nothing before the first run.
+exec dipper syncs
+stdout 'readings  none  none'
+! exec dipper data readings
+stderr 'no stored data'
+! exists .dipper
+! exec dipper data readings --version 0
+stderr 'Use dipper data'
+! exec dipper sync ../foo
+stderr 'sync names'
+! exec dipper sync missing
+stderr 'no sync at'
+! exec dipper sync ambiguous
+stderr 'choose one'
+! exec dipper sync remote
+stderr 'destination: local'
+! exec dipper sync typo
+stderr 'keep_versions'
+! exec dipper sync blank
+stderr '"key" is blank'
+! exists .dipper
+
+# Store just the named collection. State is separate from rows, which are
+# stored in a private, ignored subdirectory. Numbers stay exact.
+exec dipper sync readings
+stderr 'Keep the last 2 complete versions of readings'
+stdout 'Saved readings version 1: 2 records from measurements.json'
+! stdout 'delicate'
+exists .dipper/state.db .dipper/data/source/readings/versions.db
+grep '^\*$' .dipper/.gitignore
+! grep 'delicate' .dipper/state.db
+! grep 'unselected' .dipper/data/source/readings/versions.db
+exec dipper data readings
+stdout '"version": 1'
+stdout '"value": 123456789012345.000000001'
+stdout 'delicate'
+! stdout 'unselected'
+cp stdout first
+
+# A correction and a deletion. Version 1 is still readable byte for byte.
+cp revised measurements.json
+exec dipper sync readings
+stdout 'version 2: 1 record'
+exec dipper data readings
+stdout '"value": 45'
+! stdout 'delicate'
+exec dipper data readings --version 1
+cmp stdout first
+
+# Bad data never consumes a version. Don't fall back to old data silently.
+cp duplicate measurements.json
+! exec dipper sync readings
+stderr 'same key'
+! stderr 'do-not-log'
+! exec dipper data readings
+stderr 'latest attempt is failed'
+! stdout .
+exec dipper syncs
+stdout 'LAST ATTEMPT  LAST SUCCESS'
+stdout 'readings  failed .*  version 2'
+exec dipper syncs readings
+stdout 'failed  validating the data'
+stdout 'complete  version 2 \(retained\)'
+! stdout 'delicate|do-not-log'
+! grep 'do-not-log' .dipper/state.db
+exec dipper data readings --version 1
+cmp stdout first
+! exec dipper data readings --version 3
+stderr 'no such version'
+cp no-list measurements.json
+! exec dipper sync readings
+stderr 'expected a complete list'
+cp bad-key measurements.json
+! exec dipper sync readings
+stderr 'row 1: key field'
+cp duplicate-field measurements.json
+! exec dipper sync readings
+stderr 'without repeated field names'
+cp null-list measurements.json
+! exec dipper sync readings
+stderr 'expected a complete list'
+cp cut-off measurements.json
+! exec dipper sync readings
+stderr 'expected one valid JSON'
+
+# An explicitly empty collection is different from a missing one.
+cp empty measurements.json
+exec dipper sync readings
+stdout 'version 3: 0 records'
+exec dipper data readings
+stdout '"things": \[\]'
+! exec dipper data readings --version 1
+stderr 'version 1 of readings has expired'
+! grep 'delicate' .dipper/data/source/readings/versions.db
+exec dipper syncs readings
+stdout 'version 1 \(expired\)'
+stdout 'version 2 \(retained\)'
+stdout 'version 3 \(retained\)'
+
+# Old copies aren't available through a changed connection or selection.
+cp connections/source.yaml original
+cp alt connections/source.yaml
+! exec dipper data readings --version 2
+stderr 'does not match'
+! stdout .
+! exec dipper sync readings
+stderr 'use a new sync name'
+cp original connections/source.yaml
+cp syncs/readings.yaml original-def
+cp different syncs/readings.yaml
+! exec dipper data readings --version 2
+stderr 'does not match'
+cp original-def syncs/readings.yaml
+rm measurements.json
+! exec dipper data readings --version 2
+! stdout .
+cp revised measurements.json
+exec dipper data readings --version 2
+stdout '"value": 45'
+rm syncs/readings.yaml
+! exec dipper data readings --version 2
+! stdout .
+exec dipper syncs
+stdout 'readings  failed .*  version 3'
+exec dipper syncs readings
+stdout 'version 3 \(retained\)'
+
+# Each example business can opt in without setting up an outside service.
+cd examples/cafe
+exec dipper sync shelf
+stderr 'last 30 complete versions'
+stdout 'version 1: 4 records'
+exec dipper data shelf --version 1
+stdout 'Oat Milk'
+! stdout 'Croissants, count of'
+cd ../builder
+exec dipper sync bills
+stdout 'version 1: 4 records'
+exec dipper data bills
+stdout 'Hill Timber'
+cd ../online-shop
+exec dipper sync spending
+stdout 'version 1: 5 records'
+exec dipper data spending
+stdout 'Winter Coats'
+
+-- connections/source.yaml --
+type: json-file
+file: measurements.json
+-- alt --
+type: json-file
+file: revised
+-- syncs/readings.yaml --
+reads: source
+collection: things
+key: [label, position]
+destination: local
+keep_versions: 2
+-- different --
+reads: source
+collection: things
+key: [label]
+destination: local
+-- syncs/ambiguous.yaml --
+reads: source
+query: another
+collection: things
+key: [label]
+destination: local
+-- syncs/remote.yaml --
+reads: source
+collection: things
+key: [label]
+destination: ../other
+-- syncs/typo.yaml --
+reads: source
+collection: things
+key: [label]
+destination: local
+keep_versions: 0
+-- syncs/blank.yaml --
+reads: source
+collection: things
+key: []
+destination: local
+-- measurements.json --
+{"things":[{"label":"alpha","position":1,"value":123456789012345.000000001},{"label":"alpha","position":2,"value":"delicate"}],"more":"unselected"}
+-- revised --
+{"things":[{"label":"alpha","position":1,"value":45}]}
+-- duplicate --
+{"things":[{"label":"alpha","position":1,"value":45},{"label":" alpha ","position":1.00,"value":"do-not-log"}]}
+-- bad-key --
+{"things":[{"label":"alpha"}]}
+-- duplicate-field --
+{"things":[{"label":"alpha","position":1,"position":2}]}
+-- no-list --
+{"other":[]}
+-- null-list --
+{"things":null}
+-- cut-off --
+{"things":[
+-- empty --
+{"things":[]}

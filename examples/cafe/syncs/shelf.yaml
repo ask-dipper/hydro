@@ -1,0 +1,4 @@
+reads: stock
+collection: products
+key: [name]
+destination: local
