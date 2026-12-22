@@ -1,23 +1,32 @@
 # Roadmap
 
-What we plan to build, in order. There are no dates, and later items may change.
+What we plan to build, in order. There are no dates, and later steps may change.
 
-## Now
+We start with one routine, ad budgets, and build outward from it. Each step adds only what that routine needs. A second routine will show us what should be general.
 
-- Project setup: checks, tests and releases.
+1. **One routine, start to finish.** Fake ad data in, an approved change out, and a record of why. Suggestions work now. Limits, approvals and history are next. [Draft spec](docs/specs/001-ad-budgets.md)
+2. **Real data in, read-only.** Declare a real source, pull from it on demand and keep the history. Ad changes stay fake.
+3. **Analysis and schedules.** SQL first, then Python, running every Monday. A shared model of the business's numbers waits until two routines need the same one.
+4. **Look back.** Compare what happened with what was expected, and keep the lesson.
+5. **Real changes out.** Last, because it needs the most safety work: `dipper serve` to hold the credentials, a sandbox for routine code, approvals only a person can give, and protection against a restored or copied server acting on old information.
 
-## Next: one job, start to finish
+A choice of AI model for each job, with its cost recorded, comes in when a routine first needs judgement.
 
-Suggest and make ad budget changes, using made-up data and a fake ad platform.
+## State and context
 
-- A file describing the job becomes a `dipper` command.
-- A limit is enforced in code, whoever or whatever runs the command.
-- A change that needs approval waits for a person.
-- Every change is recorded before and after it is attempted. If the result is unknown, Dipper says so and doesn't try again blindly.
+These grow with every step.
 
-## Later
+- **State** is what is happening and what happened. Dipper writes it, in its own database.
+- **Context** is what the business knows. People and Dipper write it, in files or wherever it's already kept, such as Notion.
 
-- `dipper serve`, so a team can share one installation that holds the credentials.
-- Schedules, and work that can wait for days.
-- Real connections. First, a restored or copied server must be unable to act on old information, and the code people add must run in a sandbox.
-- A choice of AI model for each job, with its cost recorded.
+Business data, such as ad results, is separate from both. It lives in storage the business chooses.
+
+| Step | State | Context |
+|---|---|---|
+| 1. One routine | Proposals, approvals and results | A notes file, shown beside each proposal |
+| 2. Real data in | When each source was last pulled, and whether it worked | What the data means, such as "spend excludes tax" |
+| 3. Analysis and schedules | Work that waits for days, and who has it | Notes about a campaign or supplier, shared by every routine that touches it |
+| 4. Look back | Expected against actual | Lessons Dipper suggests and a person accepts |
+| 5. Real changes out | Safe recovery after a crash or restore | Who may see what |
+
+Context advises. Anything that must never happen is a limit, which code enforces.

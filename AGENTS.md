@@ -1,6 +1,6 @@
 # Working on Dipper
 
-Read the [README](README.md) first. Its "What we won't bend on" list applies to every change.
+Read the [README](README.md) first. Its "Key principles" apply to every change.
 
 This repo is public. Never commit customer data, credentials or internal discussion. Use made-up data in tests and examples. If gitleaks blocks a commit, remove the secret. Never skip the hook.
 
@@ -15,6 +15,7 @@ This repo is public. Never commit customer data, credentials or internal discuss
 
 - `cmd/dipper`: the entry point. Keep logic out of it, because the tests don't run it.
 - `internal/`: everything else. `internal/cli` defines the commands.
+- `examples/`: workspaces to try by hand. Each end-to-end test gets its own copy.
 - `test/e2e`: end-to-end tests.
 - `docs/`: [specs and implementation plans](docs/README.md).
 

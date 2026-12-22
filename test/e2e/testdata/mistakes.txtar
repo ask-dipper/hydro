@@ -1,0 +1,99 @@
+# Mistakes in files are pointed out, and nothing is suggested.
+cd examples/ad-budgets
+
+# A setting Dipper doesn't know, with its line.
+cp $WORK/unknown.yaml routines/bad.yaml
+! exec dipper bad
+! stdout .
+stderr 'routines/bad.yaml has a mistake'
+stderr '\[2:1\] unknown field "limts"'
+
+# One broken routine doesn't stop the others.
+exec dipper ad-budgets
+! exec dipper help
+stdout 'ad-budgets'
+stderr 'routines/bad.yaml'
+
+cp $WORK/missing.yaml routines/bad.yaml
+! exec dipper bad
+stderr 'routines/bad.yaml: "run" is missing'
+
+cp $WORK/noconn.yaml routines/bad.yaml
+! exec dipper bad
+stderr 'no connection called "adz": expected a file at connections/adz.yaml'
+
+# Settings after a second --- would be ignored, so they aren't allowed.
+cp $WORK/twice.yaml routines/bad.yaml
+! exec dipper bad
+! stdout .
+stderr 'routines/bad.yaml: only one set of settings is allowed'
+
+# A routine can't take the name of a built-in command.
+rm routines/bad.yaml
+cp routines/ad-budgets.yaml routines/version.yaml
+! exec dipper help
+stderr 'routines/version.yaml: "version" is already a dipper command'
+rm routines/version.yaml
+
+# Scripts that fail or answer badly.
+cp $WORK/fails.yaml routines/bad.yaml
+! exec dipper bad
+! stdout .
+stderr 'out of coffee'
+stderr 'the script failed'
+
+cp $WORK/nonsense.yaml routines/bad.yaml
+! exec dipper bad
+! stdout .
+stderr 'expected JSON with a list of proposals'
+
+cp $WORK/stranger.yaml routines/bad.yaml
+! exec dipper bad
+! stdout .
+stderr 'no campaign called "Nope"'
+
+cp $WORK/negative.yaml routines/bad.yaml
+! exec dipper bad
+! stdout .
+stderr 'daily_budget must be above zero'
+
+-- unknown.yaml --
+description: Bad
+limts: 5
+-- twice.yaml --
+description: Bad
+reads: ads
+proposes: ads.set-budget
+run: "true"
+---
+limits:
+  max_change: 10%
+-- missing.yaml --
+description: Bad
+reads: ads
+proposes: ads.set-budget
+-- noconn.yaml --
+description: Bad
+reads: adz
+proposes: adz.set-budget
+run: "true"
+-- fails.yaml --
+description: Bad
+reads: ads
+proposes: ads.set-budget
+run: echo out of coffee >&2; exit 3
+-- nonsense.yaml --
+description: Bad
+reads: ads
+proposes: ads.set-budget
+run: echo sure thing boss
+-- stranger.yaml --
+description: Bad
+reads: ads
+proposes: ads.set-budget
+run: echo '{"proposals":[{"campaign":"Nope","daily_budget":5,"reason":"r","expected":"e"}]}'
+-- negative.yaml --
+description: Bad
+reads: ads
+proposes: ads.set-budget
+run: echo '{"proposals":[{"campaign":"Summer Sale","daily_budget":-5,"reason":"r","expected":"e"}]}'

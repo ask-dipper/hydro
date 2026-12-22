@@ -1,0 +1,9 @@
+{
+  "campaigns": [
+    { "name": "Summer Sale", "daily_budget": 100, "spend_last_7_days": 696, "sales_last_7_days": 87 },
+    { "name": "Winter Coats", "daily_budget": 50, "spend_last_7_days": 350, "sales_last_7_days": 68 },
+    { "name": "Spring Clearance", "daily_budget": 80, "spend_last_7_days": 560, "sales_last_7_days": 28 },
+    { "name": "Brand Search", "daily_budget": 40, "spend_last_7_days": 279, "sales_last_7_days": 31 },
+    { "name": "Gift Cards", "daily_budget": 30, "spend_last_7_days": 204, "sales_last_7_days": 17 }
+  ]
+}

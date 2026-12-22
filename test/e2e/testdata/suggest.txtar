@@ -1,0 +1,61 @@
+# The example routine suggests changes and leaves the ads alone.
+cd examples/ad-budgets
+cp fake-ads.json before.json
+exec dipper ad-budgets
+cmp stdout $WORK/want.txt
+! stderr .
+cmp fake-ads.json before.json
+
+# Money spent with no sales is worth pointing out. Text under other headings isn't a campaign's note.
+cp $WORK/nosales.json fake-ads.json
+cp $WORK/notes.md notes/campaigns.md
+exec dipper ad-budgets
+cmp stdout $WORK/want-nosales.txt
+
+# Saving a routine file is all it takes to get a command.
+cp $WORK/quiet.yaml routines/quiet.yaml
+exec dipper help
+stdout 'ad-budgets  Suggest daily ad budget changes'
+stdout 'quiet  Never suggest anything'
+exec dipper quiet
+stdout '^Nothing to suggest\.$'
+
+-- nosales.json --
+{"campaigns": [{"name": "Dud", "daily_budget": 80, "spend_last_7_days": 560, "sales_last_7_days": 0}]}
+-- notes.md --
+## Dud
+Going nowhere.
+# Archive
+Old stuff.
+-- want-nosales.txt --
+Dud: lower from $80 to $56 a day
+  Why:      spent $560 last week with no sales
+  Expected: about $168 a week saved
+  Notes:    Going nowhere.
+
+These are only suggestions. Nothing was changed.
+-- quiet.yaml --
+description: Never suggest anything
+reads: ads
+proposes: ads.set-budget
+run: echo '{"proposals":[]}'
+-- want.txt --
+Summer Sale: raise from $100 to $115 a day
+  Why:      each sale costs $8.00, against a target of $12
+  Expected: about 13 more sales a week
+  Notes:    Always dips in week one. Don't panic.
+
+Winter Coats: raise from $50 to $70 a day
+  Why:      each sale costs $5.15, against a target of $12
+  Expected: about 27 more sales a week
+
+Spring Clearance: lower from $80 to $70 a day
+  Why:      each sale costs $20.00, against a target of $12
+  Expected: about 4 fewer sales a week
+
+Brand Search: raise from $40 to $44 a day
+  Why:      each sale costs $9.00, against a target of $12
+  Expected: about 3 more sales a week
+  Notes:    These people already searched for our name, so they'd probably buy anyway.
+
+These are only suggestions. Nothing was changed.

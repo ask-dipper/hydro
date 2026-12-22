@@ -14,6 +14,10 @@ linters:
     - revive
     - unconvert
     - unparam
+  settings:
+    gosec:
+      excludes:
+        - G304 # Reading files the workspace names is what Dipper does.
 
 formatters:
   enable:

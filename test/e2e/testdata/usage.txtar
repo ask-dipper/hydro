@@ -1,4 +1,12 @@
-# Anything that isn't a command fails and explains how to use the CLI.
+# Help works anywhere.
+exec dipper
+stdout 'Usage: dipper'
+stdout 'no routines in this folder'
+! stderr .
+
+# Anything that isn't a command or routine fails and says where to look.
 ! exec dipper nonsense
 ! stdout .
-stderr 'Usage: dipper'
+stderr 'no command or routine called "nonsense"'
+! exec dipper ../nonsense
+stderr 'no command or routine'
