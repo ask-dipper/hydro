@@ -93,6 +93,8 @@ func TestInterruptedChange(t *testing.T) {
 			}
 			run(0, "#1  Unknown", "history")
 			run(0, "Use dipper check 1", "history", "1")
+			run(1, "Use dipper check 1 first", "follow-up", "1", "--actual", "it looks fine")
+			run(0, "No completed changes", "follow-up")
 			run(1, "won't be sent again", "approve", "1")
 			run(1, "unresolved change", "approve", "2")
 			if phase == "replaced" {
@@ -118,9 +120,11 @@ func TestInterruptedChange(t *testing.T) {
 				if phase == "before" {
 					run(0, "was not made", "check", "1")
 					run(0, "Result: Failed (checked by", "history", "1")
+					run(1, "#1: Failed", "follow-up", "1", "--actual", "later")
 				} else {
 					run(0, "was made", "check", "1")
 					run(0, "Result: Made (checked by", "history", "1")
+					run(0, "Follow-up recorded", "follow-up", "1", "--actual", "later")
 				}
 				if err := root.Rename("saved", "connections"); err != nil {
 					t.Fatal(err)

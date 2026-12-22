@@ -83,6 +83,7 @@ type Record struct {
 	CreatedAt, DecidedAt, DecidedBy, EndedAt, Comment string
 	Attempt                                           Attempt
 	CheckedBy                                         string
+	Reports                                           []FollowUp
 }
 
 // Record loads a proposal as it was presented, even if its routine is gone.
@@ -103,6 +104,9 @@ func (s *Store) Record(ctx context.Context, id int64, block bool) (Record, error
 	}
 	if errors.Is(err, sql.ErrNoRows) {
 		return r, ErrNotFound
+	}
+	if err == nil && r.Status == Done {
+		r.Reports, err = s.reports(ctx, id)
 	}
 	return r, err
 }

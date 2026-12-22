@@ -1,0 +1,89 @@
+# Looking for follow-ups never creates state. Only a completed action can
+# have one, and a report never changes the decision itself.
+exec dipper help
+stdout 'follow-up'
+exec dipper follow-up
+stdout 'No completed changes'
+! exec dipper follow-up 1
+stderr 'no proposal #1'
+! exec dipper follow-up 1 --actual 'more'
+stderr 'no proposal #1'
+! exec dipper follow-up B1 --actual 'more'
+stderr 'Use dipper follow-up'
+! exec dipper follow-up 1 --source report
+stderr 'give --actual'
+! exec dipper follow-up 1 --actual ' '
+! exec dipper follow-up 1 --actual A --actual B
+! exec dipper follow-up 1 --actual A --source ''
+! exec dipper follow-up 1 --actual
+! exec dipper follow-up 1 --actual --source
+! exec dipper follow-up 1 --actual A --reason B
+! exists .dipper
+
+cd examples/online-shop
+exec dipper ad-budgets
+! exec dipper follow-up 1 --actual 'more'
+stderr '#1: Waiting'
+exec dipper reject 2
+! exec dipper follow-up 2 --actual 'more'
+stderr '#2: Rejected'
+exec dipper follow-up
+stdout 'No completed changes'
+exec dipper approve 1
+cp ads.json after.json
+exec dipper follow-up
+stdout '#1 Summer Sale .*made .* UTC by routine ad-budgets'
+stdout 'Expected: about 13 more sales a week'
+! stdout 'Winter|Spring|Brand'
+exec dipper follow-up 1
+stdout 'No follow-up yet'
+exec dipper history 1
+stdout 'dipper follow-up 1 --actual'
+
+# No account access, script or file is needed. The original expectation
+# stays beside every later observation, including corrections.
+rm routines notes connections
+exec dipper follow-up 1 --actual 'Nine extra sales in week one' --source 'Weekly report, row 2'
+stdout 'Follow-up recorded for #1'
+stdout 'Expected: about 13 more sales a week'
+stdout 'Report 1 by .+ at .* UTC'
+stdout 'Actual: Nine extra sales in week one'
+stdout 'Source: Weekly report, row 2'
+exec dipper follow-up 1 --source 'Weekly report, row 2' --actual 'Nine extra sales in week one'
+stdout 'already recorded for #1'
+! stdout 'Report 2'
+exec dipper follow-up
+stdout 'No completed changes'
+exec dipper follow-up 1 --actual 'Correction: eight after returns'
+stdout 'Report 2 by'
+stdout 'Actual: Nine extra'
+stdout 'Actual: Correction'
+exec dipper history 1
+stdout 'Result: Made'
+stdout 'Expected: about 13 more sales'
+stdout 'Actual: Nine extra sales'
+stdout 'Source: Weekly report, row 2'
+stdout 'Actual: Correction: eight after returns'
+! exec dipper approve 1
+stderr 'already approved'
+cmp ads.json after.json
+
+# A follow-up doesn't affect approvals or limits.
+cd $WORK/examples/cafe
+exec dipper order-stock
+exec dipper approve 1
+exec dipper follow-up 1 --actual 'Delivery was a day late'
+exec dipper history B1
+! stdout 'Delivery'
+exec dipper history 1
+stdout 'Delivery was a day late'
+cd $WORK/examples/builder
+exec dipper approve-invoices
+cp routines/approve-invoices.yaml routines/again.yaml
+exec dipper again
+! exec dipper follow-up 1 --actual later
+stderr '#1: Replaced'
+exec dipper approve 2
+exec dipper follow-up 2 --actual 'Confirmed on site'
+exec dipper history 2
+stdout 'Actual: Confirmed on site'

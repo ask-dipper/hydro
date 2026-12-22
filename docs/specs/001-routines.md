@@ -135,6 +135,12 @@ dipper history B1    show a blocked suggestion and the reason
 
 History keeps the proposal as shown, not a reconstruction from today's files. The time is UTC. Decisions record the local account and any reason for rejection. Blocks have their own numbering, beginning when this feature is installed. A block cannot be approved. Skipped items are not proposals.
 
+### What happened afterwards
+
+[Follow up on a completed change](../../examples/README.md#compare-expectations-with-what-happened). `dipper follow-up` lists made changes with no report, oldest first. `dipper follow-up 2` shows the original expectation and reports in order. Add `--actual "what happened"` and optionally `--source "where you checked"`. Each is a single line of up to 2,000 characters. The source is a label, never opened.
+
+Reports come from the local account. They aren't independent verification or proof of cause. Keep earlier reports when someone adds a correction. Repeating the latest identical report from the same account doesn't add it twice. Showing history includes the reports without reading any business files. A follow-up never changes an approval, a limit or whether the action was made. An unresolved attempt needs `dipper check` first.
+
 ### When things go wrong
 
 - **Something changed while a proposal waited.** Approving checks everything again. If a field that was set, shown or limited has changed, or the connection has moved, or a limit now forbids it, nothing happens and Dipper says why.
@@ -167,6 +173,7 @@ Dipper takes a workspace write lock before rechecking an approval or recovering 
 6. Approving an update is refused when a field it set, showed or limited has changed.
 7. When a change is made but the answer is lost, or Dipper is killed partway, history says unknown, approving again sends nothing, and `dipper check` settles it.
 8. A failing script and a mistake in each kind of file give a clear error and a non-zero exit.
+9. After a completed change a follow-up records the original expectation beside each observation, who reported it and when, including corrections. A report cannot settle an interrupted change.
 
 ## Decisions
 

@@ -31,6 +31,8 @@ Commands:
   models                             List models without reading data
   check <number>                     Check an interrupted change without repeating it
   history [number]                   See what happened and why
+  follow-up [number]                 Compare expectations with later reports
+                                     Add --actual <text> [--source <text>]
   approvals                          List the changes waiting for you
   approve <number>                   Approve a change and make it
   reject <number> [--reason <text>]  Say no to a change
@@ -39,7 +41,7 @@ Commands:
 `
 
 // builtin commands always win, so routines can't use their names.
-var builtin = map[string]bool{"model": true, "models": true, "sync": true, "syncs": true, "data": true, "check": true, "history": true, "query": true, "connect": true, "connections": true, "approvals": true, "approve": true, "reject": true, "help": true, "version": true}
+var builtin = map[string]bool{"follow-up": true, "model": true, "models": true, "sync": true, "syncs": true, "data": true, "check": true, "history": true, "query": true, "connect": true, "connections": true, "approvals": true, "approve": true, "reject": true, "help": true, "version": true}
 
 // Env is what a command runs with.
 type Env struct {
@@ -71,6 +73,8 @@ func (e Env) Run(args []string) int {
 		return e.check(ctx, args)
 	case "history":
 		return e.history(ctx, args)
+	case "follow-up":
+		return e.followUp(ctx, args)
 	case "query":
 		return e.query(ctx, args)
 	case "connect":

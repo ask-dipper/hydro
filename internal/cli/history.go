@@ -118,6 +118,8 @@ func (e Env) showRecord(r state.Record) {
 		e.printf("  Because: %s\n", r.Comment)
 	}
 	switch r.Status {
+	case state.Done:
+		e.showReports(r)
 	case state.Sending:
 		e.printf("  The change started, but there is no recorded outcome. Dipper won't send it again. Use dipper check %d.\n", r.ID)
 	case state.Replaced:

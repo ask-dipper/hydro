@@ -60,6 +60,21 @@ Choose the numbers from your list. In the café, `1` is the oat milk order. It s
 
 History uses the records in this workspace. It doesn't rerun a script, read the original data or ask for a token. It shows the local computer account that decided, which cannot prove who was at the keyboard.
 
+## Compare expectations with what happened
+
+In a fresh `playground/online-shop`, run `../../bin/dipper ad-budgets` and approve Summer Sale. The routine expects about 13 more sales a week. Imagine the weekly report came back with nine extra sales. Use the number in your history:
+
+```sh
+../../bin/dipper follow-up
+../../bin/dipper follow-up 1 --actual "Nine extra sales in week one" --source "Weekly report, row 2"
+../../bin/dipper follow-up 1 --actual "Correction: eight after returns"
+../../bin/dipper history 1
+```
+
+The first command lists completed changes with no follow-up yet. Once you report what you saw, the change leaves that list. Use `follow-up 1` to see the expectation beside both reports. The correction doesn't erase the first observation.
+
+You're supplying the observations. Dipper doesn't check the source or claim the change caused the result. Leave out private details: reports are recorded locally and command arguments can appear in shell history.
+
 ## Check an interrupted change
 
 If history says **Unknown**, don't repeat the change. In the same folder, use the number from history:

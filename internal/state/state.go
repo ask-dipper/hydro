@@ -200,9 +200,14 @@ func (s *Store) migrate(ctx context.Context) error {
 			}
 			fallthrough
 		case 6:
-			_, err := tx.ExecContext(ctx, syncSchema)
-			return err
+			if _, err := tx.ExecContext(ctx, syncSchema); err != nil {
+				return err
+			}
+			fallthrough
 		case 7:
+			_, err := tx.ExecContext(ctx, followUpSchema)
+			return err
+		case 8:
 			return nil
 		default:
 			return errors.New("they were made by a newer version of Dipper, so update Dipper first")
