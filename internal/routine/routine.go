@@ -2,14 +2,12 @@
 package routine
 
 import (
-	"bytes"
 	"context"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"maps"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -18,6 +16,7 @@ import (
 	"github.com/ask-dipper/dipper/internal/item"
 	"github.com/ask-dipper/dipper/internal/jsonfile"
 	"github.com/ask-dipper/dipper/internal/limits"
+	"github.com/ask-dipper/dipper/internal/script"
 	"github.com/ask-dipper/dipper/internal/workspace"
 )
 
@@ -139,6 +138,9 @@ func (p Plan) Relevant(now item.Item) item.Item {
 // Propose runs the routine's script on a complete input and checks its
 // proposals. Scripts never need a connection handle or access token.
 func (p Plan) Propose(ctx context.Context, w workspace.Workspace, r workspace.Routine, data []byte) ([]Proposal, []string, error) {
+	if len(data) > 64<<20 {
+		return nil, nil, errors.New("script input exceeds 64 MiB; narrow the selection or use a model")
+	}
 	notes, err := w.Notes(r.Notes)
 	if err != nil {
 		return nil, nil, err
@@ -149,29 +151,38 @@ func (p Plan) Propose(ctx context.Context, w workspace.Workspace, r workspace.Ro
 		return nil, nil, err
 	}
 
-	var stdout bytes.Buffer
-	cmd := exec.CommandContext(ctx, "sh", "-c", r.Run) //nolint:gosec // running the workspace's script is the point
-	cmd.Dir = filepath.Join(w.Dir, "routines")
-	cmd.Stdin, cmd.Stdout = bytes.NewReader(data), &stdout
-	// The input kind must never grant access to a parent's environment.
-	// These are trusted scripts, not sandboxed programs.
-	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "LANG=" + os.Getenv("LANG"), "PYTHONUTF8=1"}
+	cmd := script.Command{
+		Program: "sh", Args: []string{"-c", r.Run}, Dir: filepath.Join(w.Dir, "routines"), MaxOutput: 1 << 20,
+		// The input kind must never grant access to a parent's environment.
+		Env: []string{"PATH=" + os.Getenv("PATH"), "LANG=" + os.Getenv("LANG"), "PYTHONUTF8=1"},
+	}
 	var diagnostic excerpt
 	if r.Reads != "" {
 		cmd.Stderr = &diagnostic
 	}
-	if err := cmd.Run(); err != nil {
+	stdout, err := cmd.Run(ctx, data)
+	switch {
+	case errors.Is(err, script.ErrTooLarge):
+		return nil, nil, errors.New("the script's answer exceeds 1 MiB; return a smaller batch")
+	case errors.Is(err, context.DeadlineExceeded):
+		return nil, nil, errors.New("the script took longer than 15 seconds; use a non-interactive script or try a smaller input")
+	case errors.Is(err, context.Canceled):
+		return nil, nil, errors.New("the script was interrupted")
+	case err != nil:
 		if detail := diagnostic.detail(); detail != "" {
 			return nil, nil, fmt.Errorf("the script failed (%w); details from script: %q", err, detail)
 		}
 		return nil, nil, fmt.Errorf("the script failed: %w", err)
 	}
-	proposals, skipped, err := parse(stdout.Bytes())
+	proposals, skipped, err := parse(stdout)
 	if err != nil {
 		if r.Reads == "" {
 			return nil, nil, errors.New("the script did not return valid proposals; check its input fields and output format")
 		}
 		return nil, nil, fmt.Errorf("the script's answer can't be used: %w", err)
+	}
+	if len(proposals)+len(skipped) > 1000 {
+		return nil, nil, errors.New("return at most 1,000 suggestions and skips combined; use a smaller batch")
 	}
 	for i := range proposals {
 		proposal := &proposals[i]

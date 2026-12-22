@@ -86,6 +86,8 @@ A routine takes one input. `reads` passes the contents of a regular workspace fi
 
 **The script** can be in any language. It receives the data as JSON and returns proposals as JSON. Dipper treats its answer as a proposal. Only run scripts you trust: they run as you and can access files, the network and other commands. Dipper starts the shell with `PATH`, `LANG` and `PYTHONUTF8=1` instead of passing along the whole environment. Script diagnostics never appear beside an approval. If a direct file script fails, Dipper shows the last 1 KiB of its error output, quoted on one line. For a query, model or stored copy Dipper withholds even that excerpt. Keep sensitive details out of explanations and diagnostics.
 
+Run the script in the foreground, with no prompts. Dipper keeps the terminal for its own questions. Scripts and Python reports start without a controlling terminal, so `/dev/tty` is unavailable. A routine script has 15 seconds, up to 64 MiB of encoded input (including source details) and 1 MiB for its complete answer. Return no more than 1,000 proposals and skips in total. If the script times out, is interrupted or exceeds a limit, Dipper discards its whole answer. Earlier suggestions keep their numbers and status. Use a smaller selection or a model to summarise large inputs. These limits bound the exchange. They don't sandbox a program, undo its own actions or stop a process it has detached.
+
 ```json
 {"proposals": [{
   "name": "INV-104",

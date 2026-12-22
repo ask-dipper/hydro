@@ -9,9 +9,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"time"
 
 	"github.com/ask-dipper/dipper/internal/item"
+	"github.com/ask-dipper/dipper/internal/script"
 )
 
 // Python is available only to an explicitly opted-in report, never to a
@@ -60,26 +60,18 @@ func (py Python) Run(parent context.Context, p Program) ([]item.Item, error) {
 		return nil, err
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
-	ctx, cancel := context.WithTimeout(parent, 15*time.Second)
-	defer cancel()
-	output := &pythonOutput{cancel: cancel}
-	cmd := exec.CommandContext(ctx, py.path, "-I", "-S", "-B", "-X", "utf8", "-c", driver) //nolint:gosec // fixed driver and explicitly authorized interpreter
-	cmd.Dir = dir
-	cmd.Env = []string{}
-	cmd.Stdin = bytes.NewReader(data)
-	cmd.Stdout = output
 	// Discard stderr, which can include private data even on success.
-	cmd.WaitDelay = time.Second
-	err = cmd.Run()
+	cmd := script.Command{Program: py.path, Args: []string{"-I", "-S", "-B", "-X", "utf8", "-c", driver}, Dir: dir, MaxOutput: maxPythonBytes}
+	output, err := cmd.Run(parent, data)
 	switch {
-	case output.full:
+	case errors.Is(err, script.ErrTooLarge):
 		return nil, errors.New("Python result exceeds 16 MiB")
-	case ctx.Err() != nil:
-		return nil, fmt.Errorf("Python calculation stopped: %w", ctx.Err())
+	case errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded):
+		return nil, fmt.Errorf("Python calculation stopped: %w", err)
 	case err != nil:
 		return nil, errors.New("Python calculation failed; check the script and its calculate(inputs) function")
 	}
-	return p.Output.pythonResult(output.data.Bytes())
+	return p.Output.pythonResult(output)
 }
 
 const maxPythonBytes = 16 << 20
@@ -129,21 +121,6 @@ func (p Program) pythonInput(names []string) ([]byte, error) {
 		return nil, errors.New("Python input exceeds 16 MiB")
 	}
 	return data.Bytes(), nil
-}
-
-type pythonOutput struct {
-	data   bytes.Buffer
-	full   bool
-	cancel context.CancelFunc
-}
-
-func (out *pythonOutput) Write(b []byte) (int, error) {
-	if len(b) > maxPythonBytes-out.data.Len() {
-		out.full = true
-		out.cancel()
-		return 0, errors.New("Python result exceeds 16 MiB")
-	}
-	return out.data.Write(b)
 }
 
 func (s Schema) pythonResult(data json.RawMessage) ([]item.Item, error) {

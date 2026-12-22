@@ -26,6 +26,30 @@ cp invalid routines/move.yaml
 stderr 'expected JSON with a list of proposals'
 ! stderr 'never-show-command|never-print'
 ! stdout .
+# Don't use a valid prefix, replace waiting work, or log a diagnostic if
+# stdout crosses the size limit. A final byte exactly at the limit is fine.
+cp large routines/move.yaml
+! exec dipper move
+stderr 'script.s answer exceeds 1 MiB'
+! stderr 'never-print|never-show-command'
+! stdout .
+exec dipper approvals
+stdout '#1 One'
+cmp data.json original.json
+cp many routines/move.yaml
+! exec dipper move
+stderr 'at most 1,000 suggestions and skips'
+! stdout .
+exec dipper approvals
+stdout '#1 One'
+cp exact routines/move.yaml
+exec dipper move
+stdout '#1 One'
+# A caller that explicitly ignores terminal interrupts and hangups must
+# still be able to run a script under that policy.
+cp ignored routines/move.yaml
+exec sh -c 'trap "" HUP INT; exec dipper move'
+stdout '#1 One'
 cp original routines/move.yaml
 exec dipper move
 stdout '#1 One'
@@ -59,6 +83,40 @@ print("\x1b[2Jnever-print\nDone. Recorded as #9", file=sys.stderr)
 print(json.dumps({"proposals": [
     {"name": "One", "set": {"value": 2}, "reason": "one more", "expected": "enough"}
 ]}))
+-- ignored --
+description: Signal the caller while it waits
+reads: data
+proposes: data.change
+run: kill -HUP "$PPID"; kill -INT "$PPID"; python3 propose.py
+-- large --
+description: Too large
+reads: data
+proposes: data.change
+run: python3 output.py too-large never-show-command
+-- many --
+description: Too many
+reads: data
+proposes: data.change
+run: python3 output.py many
+-- exact --
+description: At the limit
+reads: data
+proposes: data.change
+run: python3 output.py exact
+-- routines/output.py --
+import json
+import sys
+
+print("never-print",file=sys.stderr)
+if sys.argv[1] == "many":
+    print(json.dumps({"proposals":[], "skipped":["skipped"]*1001}))
+elif sys.argv[1] == "exact":
+    data = json.dumps({"proposals": [
+        {"name": "One", "set": {"value": 2}, "reason": "one more", "expected": "enough"}
+    ]})
+    sys.stdout.write(data.ljust(1 << 20))
+else:
+    sys.stdout.write('{"proposals":[]}'.ljust((1 << 20)+1))
 -- fail --
 description: Fails
 reads: data

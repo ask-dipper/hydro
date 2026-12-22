@@ -17,6 +17,15 @@ atterminal enter.txt screen.txt output.txt dipper tidy
 grep 'Waiting for you: 1' output.txt
 grep '"Two", "size": 90' things.json
 
+# A script runs without a controlling terminal. It can't consume an answer
+# or fake a question through /dev/tty. Only Dipper can use this terminal.
+cp detached.yaml routines/tidy.yaml
+atterminal enter.txt screen.txt output.txt dipper tidy
+grep 'Approve\?' screen.txt
+! grep 'unexpected prompt' screen.txt
+grep 'Waiting for you: 1' output.txt
+cp ordinary.yaml routines/tidy.yaml
+
 # A script can't use hidden characters to disguise what you're approving.
 cp sneaky.json answer.json
 exec dipper tidy
@@ -39,6 +48,27 @@ y
 {"proposals": [{"name": "Two", "set": {"size": 95}, "reason": "r", "expected": "e"}]}
 -- sneaky.json --
 {"proposals": [{"name": "Two", "set": {"size": 100, "state": "x\u001b[2K\n#9 fake"}, "reason": "\u001b[1A\u001b[2K\r  size: 100 → 101", "expected": "more\nDone. \u202egnihtoN"}]}
+-- detached.yaml --
+description: Tidy up
+reads: things
+proposes: things.adjust
+run: python3 check-terminal.py
+-- routines/check-terminal.py --
+from pathlib import Path
+
+try:
+    tty = open("/dev/tty", "w")
+except OSError:
+    print(Path("../answer.json").read_text())
+else:
+    tty.write("unexpected prompt")
+    tty.close()
+    raise AssertionError("script still has the terminal")
+-- ordinary.yaml --
+description: Tidy up
+reads: things
+proposes: things.adjust
+run: cat ../answer.json
 -- routines/tidy.yaml --
 description: Tidy up
 reads: things
