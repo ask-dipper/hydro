@@ -6,6 +6,8 @@ Changes a user would notice. The format follows [Keep a Changelog](https://keepa
 
 ### Added
 
+- `dipper models` lists shared calculations. `dipper model <name>` runs read-only SQL over local files, saved queries or stored versions, checking the fields and showing the sources.
+
 - Routines can use a saved version or require a recent refresh. Decisions record the version and fail if it expires or no longer meets the routine’s requirements.
 
 - Refresh a date range with `dipper sync <name> --from … --to …`. Dated syncs keep earlier and later days and show when each part was read.

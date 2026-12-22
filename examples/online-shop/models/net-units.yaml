@@ -1,0 +1,18 @@
+description: Units fulfilled less physical returns by variant
+file: net-units.sql
+inputs:
+  activity:
+    query: reorder-inputs
+    last_complete_days: 30
+    collection: sales
+    fields:
+      date: text
+      variantId: text
+      fulfilled: integer
+      returned: integer
+    key: [date, variantId]
+output:
+  fields:
+    variant: text
+    net_units: integer
+  key: [variant]

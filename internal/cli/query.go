@@ -159,23 +159,31 @@ func (q openedQuery) read(ctx context.Context, request query.Request, days int) 
 			return empty, errors.New("the source rolled into a new day during the read; run again")
 		}
 	}
+	if err := q.verify(); err != nil {
+		return empty, err
+	}
+	observation := q.identity
+	observation.ObservedAt = time.Now().UTC()
+	observation.From, observation.To, observation.TimeZone = request.From, request.To, result.TimeZone
+	return query.Answer{Observation: observation, Data: result.Data}, nil
+}
+
+func (q queryPlan) verify() error {
 	if q.saved.Connection != "" {
 		w, name, connection, saved, setup := q.w, q.name, q.connection, q.saved, q.setup
 		// A prompt or a multi-page read may have taken minutes. Don't silently
 		// publish an answer for a definition that changed in the meantime.
 		current, b, err := w.Query(name)
 		if err != nil || saved != current || string(b) != q.text {
-			return empty, errors.New("saved query changed during the read; run again")
+			return errors.New("saved query changed during the read; run again")
 		}
 		latest, err := querySetup(w, connection)
 		if err != nil || latest.Kind() != setup.Kind() || latest.Address() != setup.Address() || latest.Simulated() != setup.Simulated() || !slices.Equal(latest.Resources(), setup.Resources()) {
-			return empty, errors.New("connection changed during the read; run again")
+			return errors.New("connection changed during the read; run again")
 		}
 	}
-	observation := q.identity
-	observation.ObservedAt = time.Now().UTC()
-	observation.From, observation.To, observation.TimeZone = request.From, request.To, result.TimeZone
-	return query.Answer{Observation: observation, Data: result.Data}, nil
+
+	return nil
 }
 
 func querySetup(w workspace.Workspace, name string) (connectors.Setup, error) {

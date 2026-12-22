@@ -1,0 +1,12 @@
+description: Whole days left at last week's pace
+file: days-left.sql
+inputs:
+  shelf:
+    reads: stock
+    collection: products
+    fields: { name: text, on_shelf: integer, sold_last_7_days: integer }
+    key: [name]
+    require_rows: true
+output:
+  fields: { name: text, days_left: integer }
+  key: [name]

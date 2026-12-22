@@ -26,6 +26,8 @@ Commands:
                                      Dated sync: --from <date> --to <date>
   syncs [name]                       Show refreshes and retained versions
   data <name> [--version <number>]   Read a stored version
+  model <name>                       Calculate a shared result
+  models                             List models without reading data
   check <number>                     Check an interrupted change without repeating it
   history [number]                   See what happened and why
   approvals                          List the changes waiting for you
@@ -36,7 +38,7 @@ Commands:
 `
 
 // builtin commands always win, so routines can't use their names.
-var builtin = map[string]bool{"sync": true, "syncs": true, "data": true, "check": true, "history": true, "query": true, "connect": true, "connections": true, "approvals": true, "approve": true, "reject": true, "help": true, "version": true}
+var builtin = map[string]bool{"model": true, "models": true, "sync": true, "syncs": true, "data": true, "check": true, "history": true, "query": true, "connect": true, "connections": true, "approvals": true, "approve": true, "reject": true, "help": true, "version": true}
 
 // Env is what a command runs with.
 type Env struct {
@@ -56,6 +58,8 @@ func (e Env) Run(args []string) int {
 		name, args = args[0], args[1:]
 	}
 	switch name {
+	case "model":
+		return e.model(ctx, args)
 	case "sync":
 		return e.sync(ctx, args)
 	case "syncs":
@@ -123,6 +127,8 @@ func (e Env) Run(args []string) int {
 		return 0
 	case "connections":
 		return e.result(e.connections())
+	case "models":
+		return e.result(e.models(ctx))
 	case "approvals":
 		return e.result(e.approvals(ctx))
 	}

@@ -120,12 +120,40 @@ func testLive(t *testing.T, dir string, run func(int, string, string, ...string)
 		t.Fatal(err)
 	}
 	run(0, `"sales": []`, "query sample --file days.graphql --from 2000-01-01 --to 2000-01-02", "unique-secret")
-	for _, folder := range []string{"queries", "routines", "syncs"} {
+	for _, folder := range []string{"queries", "routines", "syncs", "models"} {
 		if err := workspace.Mkdir(folder, 0o700); err != nil {
 			t.Fatal(err)
 		}
 	}
 	for name, data := range map[string]string{
+		"models/count.yaml": `description: Reuse an answer
+file: count.sql
+inputs:
+  first:
+    query: latest
+    collection: variants
+    fields: { id: text }
+  second:
+    query: latest
+    collection: variants
+    fields: { id: text }
+output:
+  fields: { name: text, n: integer }
+  key: [name]
+`,
+		"models/count.sql": "SELECT 'entries' AS name, COUNT(*) AS n FROM first a JOIN second b ON a.id=b.id",
+		"models/bad.yaml": `description: Invalid
+file: bad.sql
+inputs:
+  first:
+    query: latest
+    collection: variants
+    fields: { id: text }
+output:
+  fields: { name: text }
+  key: [name]
+`,
+		"models/bad.sql":            "DROP TABLE first",
 		"syncs/counts.yaml":         "query: latest\ncollection: variants\nkey: [id]\ndestination: local\n",
 		"queries/latest.yaml":       "connection: sample\nfile: count.graphql\n",
 		"queries/count.graphql":     "{variants{id inventory{available}}}",
@@ -142,6 +170,21 @@ json.dump({"proposals":[{"name":"one","set":{"value":value},"reason":"counted","
 		if err := workspace.WriteFile(name, []byte(data), 0o600); err != nil {
 			t.Fatal(err)
 		}
+	}
+	before := calls
+	run(1, "read-only model SQL", "model bad")
+	if calls != before {
+		t.Fatal("asked for data before checking SQL")
+	}
+	run(0, `"n": 1`, "model count", "unique-secret")
+	if calls != before+2 {
+		t.Fatalf("expected one account check and one shared read, got %d requests", calls-before)
+	}
+	failNextPage = true
+	run(1, "GraphQL errors", "model count", "unique-secret")
+	failNextPage = false
+	if _, err := workspace.Stat(".dipper"); !os.IsNotExist(err) {
+		t.Fatal("query-backed model left local data")
 	}
 	run(1, "local copies of live services are disabled", "sync counts")
 	run(1, "local copies of live services are disabled", "data counts")

@@ -1,6 +1,6 @@
 # Connect, query, sync, model
 
-**Status:** draft. Setup, listing and [direct and saved queries](../../examples/README.md#query-a-simulated-store) are available for simulated stores and [experimental read-only Shopify access](../../connectors/shopify/README.md). [Saved query inputs](../../examples/README.md#suggest-a-reorder) work for routines. [Local snapshots](../../examples/README.md#keep-a-copy) are available for files and simulated stores. [Dated refreshes and backfills](../../examples/README.md#fill-in-earlier-days) work with simulated sales. Models are proposed.
+**Status:** draft. Setup, listing and [direct and saved queries](../../examples/README.md#query-a-simulated-store) are available for simulated stores and [experimental read-only Shopify access](../../connectors/shopify/README.md). [Saved query inputs](../../examples/README.md#suggest-a-reorder) work for routines. [Local snapshots](../../examples/README.md#keep-a-copy) are available for files and simulated stores. [Dated refreshes and backfills](../../examples/README.md#fill-in-earlier-days) work with simulated sales. [SQL models](../models.md) run on demand over file, query and sync inputs.
 
 ## Problem
 
@@ -71,6 +71,10 @@ A definition in `syncs/` names the source, selection, destination and retention 
 - Keep the source identity, coverage, observation time and version with each result. A routine may request a particular retained version. If it has expired, say so. Never substitute the latest version.
 
 ### Model once, reuse across routines
+
+**Available now:** [read-only SQL calculations](../models.md) over one or more named inputs. List and check definitions with `dipper models`. Each calculation declares fields and types, a unique result key and optional nonempty checks. Only selected fields enter the calculation. Invalid SQL is refused before reading data. A calculation never returns partial results, persists the answer or silently reruns a sync.
+
+**Target behaviour across sources:**
 
 ```sh
 dipper model net-units

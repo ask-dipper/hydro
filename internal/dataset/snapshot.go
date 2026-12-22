@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 
 	"github.com/ask-dipper/dipper/internal/item"
 	"github.com/ask-dipper/dipper/internal/query"
@@ -42,13 +43,9 @@ type Snapshot struct {
 // Select takes a complete list from an answer. An empty list is a complete
 // answer; a missing list never means that every record was deleted.
 func Select(info Info, data json.RawMessage) (Snapshot, error) {
-	var object map[string]json.RawMessage
-	if !data.IsValid() || json.Unmarshal(data, &object) != nil {
-		return Snapshot{}, errors.New("expected one valid JSON object without repeated field names")
-	}
-	var rows []item.Item
-	if item.Decode(object[info.Collection], &rows) != nil || rows == nil {
-		return Snapshot{}, fmt.Errorf("expected a complete list of records in %q", info.Collection)
+	rows, err := Rows(data, info.Collection)
+	if err != nil {
+		return Snapshot{}, err
 	}
 	if info.DateField != "" {
 		info.Coverage = []Span{{From: info.From, To: info.To, ObservedAt: info.ObservedAt}}
@@ -62,16 +59,8 @@ func build(info Info, rows []item.Item) (Snapshot, error) {
 			return Snapshot{}, err
 		}
 	}
-	seen := map[string]int{}
-	for i, row := range rows {
-		identity, err := key(row, info.Key)
-		if err != nil {
-			return Snapshot{}, fmt.Errorf("row %d: %w", i+1, err)
-		}
-		if first := seen[identity]; first != 0 {
-			return Snapshot{}, fmt.Errorf("rows %d and %d have the same key; no version saved", first, i+1)
-		}
-		seen[identity] = i + 1
+	if err := ValidateKeys(rows, info.Key); err != nil {
+		return Snapshot{}, err
 	}
 	data, err := item.Encode(map[string][]item.Item{info.Collection: rows})
 	if err != nil {
@@ -79,6 +68,35 @@ func build(info Info, rows []item.Item) (Snapshot, error) {
 	}
 	info.Rows = len(rows)
 	return Snapshot{Info: info, Data: data}, nil
+}
+
+// Rows extracts a complete list without converting numbers to floating point.
+func Rows(data json.RawMessage, collection string) ([]item.Item, error) {
+	var object map[string]json.RawMessage
+	if !data.IsValid() || json.Unmarshal(data, &object) != nil {
+		return nil, errors.New("expected one valid JSON object without repeated field names")
+	}
+	var rows []item.Item
+	if item.Decode(object[collection], &rows) != nil || rows == nil {
+		return nil, fmt.Errorf("expected a complete list of records in %q", collection)
+	}
+	return rows, nil
+}
+
+// ValidateKeys checks that every record can be identified unambiguously.
+func ValidateKeys(rows []item.Item, fields []string) error {
+	seen := map[string]int{}
+	for i, row := range rows {
+		identity, err := key(row, fields)
+		if err != nil {
+			return fmt.Errorf("row %d: %w", i+1, err)
+		}
+		if first := seen[identity]; first != 0 {
+			return fmt.Errorf("rows %d and %d have the same key", first, i+1)
+		}
+		seen[identity] = i + 1
+	}
+	return nil
 }
 
 func key(row item.Item, fields []string) (string, error) {
@@ -89,6 +107,13 @@ func key(row item.Item, fields []string) (string, error) {
 			parts[i] = "text:" + item.Identity(text)
 		} else if number, ok := item.Number(value); ok {
 			parts[i] = "number:" + number.RatString()
+		} else if number, ok := value.(json.Number); ok {
+			// Long integer identifiers are exact without decimal arithmetic.
+			id, err := number.Int64()
+			if err != nil {
+				return "", fmt.Errorf("key field %q must be a plain number or 64-bit integer", field)
+			}
+			parts[i] = "number:" + strconv.FormatInt(id, 10)
 		} else {
 			return "", fmt.Errorf("key field %q must be nonempty text or a plain number", field)
 		}

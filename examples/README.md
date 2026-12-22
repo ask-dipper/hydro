@@ -145,6 +145,22 @@ The demo store's calendar is set to May 31, 2026. Its last 30 complete days are 
 
 Use only scripts you trust. The script sees all selected values and runs as you. Dipper saves the proposal, including any facts in its explanation, and a fingerprint of the answer, not the answer itself. Approval repeats the query without running the script. Any change in the account, definition, period or selected data requires a new proposal. A failed read never authorizes a change.
 
+## Run a shared calculation
+
+In `playground/cafe`, try:
+
+```sh
+../../bin/dipper models
+../../bin/dipper model days-left
+```
+
+At last week's pace, the café has two whole days of oat milk and 15 days of paper cups. Change `on_shelf` for the oat milk from 10 to 20 and run the model again. The answer is five days. Nothing is stored. Restore the count before trying the other café examples.
+
+- In the simulated shop, `model net-units` runs the saved query and reports **30** blue mugs (`v1`) and **7** tea towels (`v2`) after physical returns.
+- In the builder, `sync bills` and then `model over-quote` shows that INV-106 came in $60 above its quote. The model requires a copy no older than 24 hours.
+
+These are [SQL models](../docs/models.md). The YAML files say which inputs and fields to use. The SQL files say how to calculate the answers. Dipper checks the result and shows the source and read time for each input.
+
 ## Keep a copy
 
 Try this in a fresh `playground/cafe`:

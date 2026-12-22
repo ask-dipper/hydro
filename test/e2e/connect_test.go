@@ -113,6 +113,12 @@ func TestConnect(t *testing.T) {
 		}
 	}
 	testBackfill(t, dir)
+	if err := os.CopyFS(filepath.Join(dir, "models"), os.DirFS("../../examples/online-shop/models")); err != nil {
+		t.Fatal(err)
+	}
+	run(0, `"net_units": 30`, "model net-units")
+	run(0, `"net_units": 7`, "model net-units")
+	run(0, `"from": "2026-05-01"`, "model net-units")
 	demoDir := dir
 	dir = t.TempDir()
 	testLive(t, dir, run)
@@ -127,6 +133,7 @@ func TestConnect(t *testing.T) {
 	}
 	run(0, "Not verified", "connections")
 	run(1, "no verified access", "data sales --version 1")
+	run(1, "no verified access", "model net-units")
 	run(1, "no verified access", "query reorder-inputs --from 2026-05-01 --to 2026-05-08")
 	run(0, "Example Shop", cmd, "demo-shop")
 	dir = first

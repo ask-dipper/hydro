@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ask-dipper/dipper/internal/dataset"
 	"github.com/ask-dipper/dipper/internal/query"
 	"github.com/ask-dipper/dipper/internal/state"
 	"github.com/ask-dipper/dipper/internal/workspace"
@@ -34,17 +35,8 @@ func (e Env) routineInput(ctx context.Context, w workspace.Workspace, r workspac
 func (e Env) readInput(ctx context.Context, input workspace.Input) ([]byte, query.Evidence, error) {
 	var empty query.Evidence
 	if input.Sync != "" {
-		selected := int64(input.Version)
-		latest := input.Version == workspace.Latest
-		if latest {
-			selected = 0
-		}
-		snapshot, err := e.readVersion(ctx, input.Sync, selected)
+		snapshot, stored, err := e.versionFor(ctx, input)
 		if err != nil {
-			return nil, empty, err
-		}
-		stored := query.Retained{Number: snapshot.Version, Latest: latest, OldestAt: snapshot.OldestRead(), MaxAge: time.Duration(input.MaxAge)}
-		if err := stored.Fresh(input.Sync, snapshot.ObservedAt, time.Now()); err != nil {
 			return nil, empty, err
 		}
 		data, err := json.Marshal(snapshot)
@@ -61,6 +53,20 @@ func (e Env) readInput(ctx context.Context, input workspace.Input) ([]byte, quer
 	}
 	data, err := json.Marshal(answer)
 	return data, answer.Evidence(input.Query), err
+}
+
+func (e Env) versionFor(ctx context.Context, input workspace.Input) (dataset.Snapshot, query.Retained, error) {
+	selected := int64(input.Version)
+	latest := input.Version == workspace.Latest
+	if latest {
+		selected = 0
+	}
+	snapshot, err := e.readVersion(ctx, input.Sync, selected)
+	if err != nil {
+		return dataset.Snapshot{}, query.Retained{}, err
+	}
+	stored := query.Retained{Number: snapshot.Version, Latest: latest, OldestAt: snapshot.OldestRead(), MaxAge: time.Duration(input.MaxAge)}
+	return snapshot, stored, stored.Fresh(input.Sync, snapshot.ObservedAt, time.Now())
 }
 
 // Re-read the input without running a script during approval. For a stored
