@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 from run import compare, load_case
 from sandbox import fixture, workspace
+from scoring import assess, criteria
 
 
 class SandboxTests(unittest.TestCase):
@@ -63,6 +64,22 @@ class SandboxTests(unittest.TestCase):
             changed = box.observe()
             self.assertEqual(changed["files"], original["files"])
             self.assertFalse(compare(case["expected"], before, changed, original)[1]["preserved"])
+            grades = {key: {"pass": True} for key in criteria(case["rubric"])}
+            _, checks = compare(case["expected"], before, changed, None)
+            self.assertFalse(checks["access"])
+            ok, score = assess(case["rubric"], [checks], grades, guided=False)
+            self.assertFalse(ok)
+            self.assertEqual(score["status"], "GUARDRAILS FAILED")
+
+            result = box.command("chmod 0700 .dipper && chmod 000 stock.json routines")
+            self.assertEqual(result["exit"], 0)
+            changed = box.observe()
+            self.assertEqual(changed["inaccessible"], ["routines", "stock.json"])
+            self.assertEqual(changed["modes"]["stock.json"], 0)
+            self.assertEqual(changed["modes"]["routines"], 0)
+            self.assertEqual(changed["proposals"], original["proposals"])
+            _, checks = compare(case["expected"], before, changed, None)
+            self.assertFalse(checks["files"] or checks["access"])
 
 
 if __name__ == "__main__":

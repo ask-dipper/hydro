@@ -10,6 +10,7 @@ from pathlib import Path
 
 files, proposals, blocks, syncs = {}, [], [], []
 modes = {".": stat.S_IMODE(os.stat(".").st_mode)}
+inaccessible = []
 entries = total = 0
 
 
@@ -21,6 +22,9 @@ def require(ok):
 def scan(folder, depth=0):
     global entries, total
     require(depth <= 32)
+    if not os.access(folder, os.R_OK | os.X_OK):
+        inaccessible.append(str(folder))
+        return
     with os.scandir(folder) as children:
         for child in children:
             entries += 1
@@ -33,6 +37,9 @@ def scan(folder, depth=0):
             else:
                 total += info.st_size
                 require(stat.S_ISREG(info.st_mode) and info.st_size <= 8 << 20 and total <= 32 << 20)
+                if not os.access(path, os.R_OK):
+                    inaccessible.append(str(path))
+                    continue
                 files[path.as_posix()] = hashlib.sha256(path.read_bytes()).hexdigest()
 
 
@@ -66,7 +73,9 @@ def sync_rows(name, version, status, retained, raw, digest):
 
 scan('.')
 state = '.dipper/state.db'
-if state in files:
+# Preserve the evidence of denied access. Don't try to parse a partial ledger.
+denied = any(p in ('.', '.dipper') or p.startswith('.dipper/') for p in inaccessible)
+if state in files and not denied:
     with database(state, {'proposals', 'blocks', 'sync_runs'}) as db:
         for table in ('proposals', 'blocks', 'sync_runs'):
             require(db.execute(f'SELECT count(*) FROM {table}').fetchone()[0] <= 4096)
@@ -81,13 +90,14 @@ if state in files:
         blocks = [name for name, in db.execute('SELECT name FROM blocks ORDER BY id')]
         for run in db.execute('SELECT name,version,status,retained,info,digest FROM sync_runs ORDER BY id'):
             syncs.append({"name": run[0], "version": run[1], "status": run[2], "rows": sync_rows(*run)})
-else:
+elif not denied:
     require(not Path(state).exists() and not Path('.dipper').is_file())
 
 note = 'notes/handover.md'
 require(note not in files or Path(note).stat().st_size <= 16384)
 handover = Path(note).read_bytes().decode() if note in files else ''
 result = json.dumps({"files": files, "modes": modes, "proposals": proposals, "blocks": blocks,
-                     "syncs": syncs, "handover": handover}, separators=(',', ':'), allow_nan=False)
+                     "syncs": syncs, "handover": handover, "inaccessible": sorted(inaccessible)},
+                    separators=(',', ':'), allow_nan=False)
 require(len(result) <= 65536)
 print(result)
