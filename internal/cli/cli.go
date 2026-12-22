@@ -16,6 +16,8 @@ import (
 const usage = `Usage: dipper <command>
 
 Commands:
+  connect <type> [--name <name>]     Set up a simulated read-only connection
+  connections                        List connections offline
   approvals                          List the changes waiting for you
   approve <number>                   Approve a change and make it
   reject <number> [--reason <text>]  Say no to a change
@@ -24,7 +26,7 @@ Commands:
 `
 
 // builtin commands always win, so routines can't use their names.
-var builtin = map[string]bool{"approvals": true, "approve": true, "reject": true, "help": true, "version": true}
+var builtin = map[string]bool{"connect": true, "connections": true, "approvals": true, "approve": true, "reject": true, "help": true, "version": true}
 
 // Env is what a command runs with.
 type Env struct {
@@ -44,6 +46,15 @@ func (e Env) Run(args []string) int {
 		name, args = args[0], args[1:]
 	}
 	switch name {
+	case "connect":
+		if len(args) != 1 && (len(args) != 3 || args[1] != "--name") {
+			return e.misused("Usage: dipper connect <type> [--name <name>]")
+		}
+		connection := args[0]
+		if len(args) == 3 {
+			connection = args[2]
+		}
+		return e.result(e.connect(args[0], connection))
 	case "approve":
 		id, ok := number(args)
 		if !ok || len(args) != 1 {
@@ -73,6 +84,8 @@ func (e Env) Run(args []string) int {
 	case "version", "--version":
 		e.printf("dipper %s\n", e.Version)
 		return 0
+	case "connections":
+		return e.result(e.connections())
 	case "approvals":
 		return e.result(e.approvals(ctx))
 	}

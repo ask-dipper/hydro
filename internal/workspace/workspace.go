@@ -129,7 +129,14 @@ var validName = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
 
 // RoutineNames lists the routines in the workspace, in order.
 func (w Workspace) RoutineNames() ([]string, error) {
-	entries, err := os.ReadDir(filepath.Join(w.Dir, "routines"))
+	return w.names("routines")
+}
+
+// ConnectionNames lists connection definitions in filename order.
+func (w Workspace) ConnectionNames() ([]string, error) { return w.names("connections") }
+
+func (w Workspace) names(folder string) ([]string, error) {
+	entries, err := os.ReadDir(filepath.Join(w.Dir, folder))
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
@@ -165,12 +172,51 @@ func (w Workspace) Routine(name string) (Routine, error) {
 	return r, nil
 }
 
-// Connection reads one connection.
+// ConnectionPath validates a name before using it in a path.
+func ConnectionPath(name string) (string, error) {
+	if !validName.MatchString(name) {
+		return "", fmt.Errorf("connection %q: names use lowercase letters, numbers and dashes", name)
+	}
+	return filepath.Join("connections", name+".yaml"), nil
+}
+
+// ConnectionType chooses the reader for an existing connection.
+func (w Workspace) ConnectionType(name string) (string, error) {
+	path, err := ConnectionPath(name)
+	if err != nil {
+		return "", err
+	}
+	data, err := os.ReadFile(filepath.Join(w.Dir, path))
+	if err != nil {
+		return "", err
+	}
+	var header struct {
+		Type string `yaml:"type"`
+	}
+	if yaml.Unmarshal(data, &header) != nil || header.Type == "" {
+		return "", fmt.Errorf("%s: expected a connection with a type", path)
+	}
+	return header.Type, nil
+}
+
+// ReadConnection reads a connector's own settings using the same strict rules.
+func (w Workspace) ReadConnection(name string, settings any) error {
+	path, err := ConnectionPath(name)
+	if err != nil {
+		return err
+	}
+	if err := w.read(path, settings); err != nil {
+		return fmt.Errorf("%s: invalid settings; keep credentials out of connection files", path)
+	}
+	return nil
+}
+
+// Connection reads a file connection for the local routine runner.
 func (w Workspace) Connection(name string) (Connection, error) {
 	var c Connection
-	path := filepath.Join("connections", name+".yaml")
-	if !validName.MatchString(name) {
-		return c, fmt.Errorf("connection %q: names use lowercase letters, numbers and dashes", name)
+	path, err := ConnectionPath(name)
+	if err != nil {
+		return c, err
 	}
 	if err := w.read(path, &c); err != nil {
 		if errors.Is(err, fs.ErrNotExist) {

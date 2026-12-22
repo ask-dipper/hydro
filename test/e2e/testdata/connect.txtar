@@ -1,0 +1,39 @@
+exec dipper help
+stdout 'connect <type>'
+stdout 'connections '
+exec dipper connections
+stdout 'No connections'
+! exec dipper connect
+stderr 'Usage: dipper connect'
+! exec dipper connect unknown
+stderr 'Available: shopify'
+! exec dipper connect shopify --name ../outside
+stderr 'names use lowercase'
+! exec dipper connect shopify
+stderr 'needs a terminal'
+! exists connections
+cd examples/cafe
+exec dipper connections
+stdout 'stock  json-file  stock.json  Local actions'
+! exec dipper connect shopify --name stock
+stderr 'already uses a different connector'
+cd $WORK
+mkdir connections
+cp manual.yaml connections/shopify.yaml
+exec dipper connections
+stdout 'Not verified'
+cp bad.yaml connections/shopify.yaml
+! exec dipper connections
+stderr 'invalid settings'
+! stderr 'FAKE_SENTINEL'
+-- manual.yaml --
+type: shopify
+simulation: true
+store: example-shop.myshopify.com
+reads: [orders, products, inventory]
+-- bad.yaml --
+type: shopify
+simulation: true
+store: example-shop.myshopify.com
+reads: [orders, products, inventory]
+token: FAKE_SENTINEL

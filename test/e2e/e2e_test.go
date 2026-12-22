@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/rogpeppe/go-internal/testscript"
+	"github.com/zalando/go-keyring"
 
 	"github.com/ask-dipper/dipper/internal/cli"
 )
@@ -14,6 +15,7 @@ import (
 func TestMain(m *testing.M) {
 	testscript.Main(m, map[string]func(){
 		"dipper": func() {
+			keyring.MockInit() // never use the developer's keychain
 			env := cli.Env{Version: "test", Dir: ".", Stdin: os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr}
 			os.Exit(env.Run(os.Args[1:]))
 		},

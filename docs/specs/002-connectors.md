@@ -1,6 +1,6 @@
 # Connectors and the first read-only shop
 
-**Status:** draft. The commands and output below are proposed.
+**Status:** draft. Setup and offline listing work with simulated stores only. The pull, routine and live account steps are proposed.
 
 ## Problem
 
@@ -26,7 +26,9 @@ A connector can support reads, actions or both. Supporting an operation never gr
 
 ### 1. Connect a shop
 
-From an empty private folder, with no separate setup command:
+Start with the [simulated store exercise](../../examples/README.md#connect-a-simulated-store). Demo files require `simulation: true`. The CLI accepts only the two example stores and their public demo values. It uses the operating system's credential store, separate from any future live credentials. No Shopify requests are made.
+
+The intended live flow, from an empty private folder with no separate setup command:
 
 ```text
 $ dipper connect shopify

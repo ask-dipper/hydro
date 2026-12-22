@@ -6,6 +6,8 @@ Changes a user would notice. The format follows [Keep a Changelog](https://keepa
 
 ### Added
 
+- `dipper connect shopify` sets up a simulated read-only store. `dipper connections` lists local files and simulated stores offline. [Try it](examples/README.md#connect-a-simulated-store).
+
 - A file in `routines/` becomes a `dipper` command that suggests changes and asks before making each one. It can update something or add something new. Try the [examples](examples/README.md).
 - Limits on what a change may produce: `min`, `max`, `max_change`, `only` and `never`. Set them on a connection for every routine, and tighten them in a routine.
 - `dipper approvals`, `dipper approve` and `dipper reject` handle changes you didn't decide on straight away. Approving checks everything again.
