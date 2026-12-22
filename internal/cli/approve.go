@@ -36,7 +36,7 @@ func (e Env) suggest(ctx context.Context, name string, r workspace.Routine) (err
 	if err != nil {
 		return err
 	}
-	results, skipped, err := plan.Propose(ctx, w, r, data, e.Stderr)
+	results, skipped, err := plan.Propose(ctx, w, r, data)
 	if err != nil {
 		return err
 	}

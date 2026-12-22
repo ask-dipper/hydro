@@ -132,7 +132,7 @@ func (p Plan) Relevant(now item.Item) item.Item {
 
 // Propose runs the routine's script on a complete input and checks its
 // proposals. Scripts never need a connection handle or access token.
-func (p Plan) Propose(ctx context.Context, w workspace.Workspace, r workspace.Routine, data []byte, stderr io.Writer) ([]Proposal, []string, error) {
+func (p Plan) Propose(ctx context.Context, w workspace.Workspace, r workspace.Routine, data []byte) ([]Proposal, []string, error) {
 	notes, err := w.Notes(r.Notes)
 	if err != nil {
 		return nil, nil, err
@@ -146,22 +146,26 @@ func (p Plan) Propose(ctx context.Context, w workspace.Workspace, r workspace.Ro
 	var stdout bytes.Buffer
 	cmd := exec.CommandContext(ctx, "sh", "-c", r.Run) //nolint:gosec // running the workspace's script is the point
 	cmd.Dir = filepath.Join(w.Dir, "routines")
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = bytes.NewReader(data), &stdout, stderr
-	if r.Reads == "" {
-		// Keep the parent environment and accidental data dumps on stderr out
-		// of this exchange. This does not sandbox an untrusted script.
-		cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "LANG=" + os.Getenv("LANG"), "PYTHONUTF8=1"}
-		cmd.Stderr = io.Discard
+	cmd.Stdin, cmd.Stdout = bytes.NewReader(data), &stdout
+	// The input kind must never grant access to a parent's environment.
+	// These are trusted scripts, not sandboxed programs.
+	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "LANG=" + os.Getenv("LANG"), "PYTHONUTF8=1"}
+	var diagnostic excerpt
+	if r.Reads != "" {
+		cmd.Stderr = &diagnostic
 	}
 	if err := cmd.Run(); err != nil {
-		return nil, nil, fmt.Errorf("the script failed (%s): %w", r.Run, err)
+		if detail := diagnostic.detail(); detail != "" {
+			return nil, nil, fmt.Errorf("the script failed (%w); details from script: %q", err, detail)
+		}
+		return nil, nil, fmt.Errorf("the script failed: %w", err)
 	}
 	proposals, skipped, err := parse(stdout.Bytes())
 	if err != nil {
 		if r.Reads == "" {
 			return nil, nil, errors.New("the script did not return valid proposals; check its input fields and output format")
 		}
-		return nil, nil, fmt.Errorf("the script's answer can't be used (%s): %w", r.Run, err)
+		return nil, nil, fmt.Errorf("the script's answer can't be used: %w", err)
 	}
 	for i := range proposals {
 		proposal := &proposals[i]
@@ -171,6 +175,34 @@ func (p Plan) Propose(ctx context.Context, w workspace.Workspace, r workspace.Ro
 		proposal.Blocked = p.Check(proposal.Name, now, proposal.Set)
 	}
 	return proposals, skipped, nil
+}
+
+// Keep a bounded hint from failed local scripts. Never stream control
+// characters into a terminal that may be about to prompt for approval.
+type excerpt []byte
+
+// The final line of a traceback typically explains the failure. Keep one
+// extra byte to distinguish an exact fit from a truncated diagnostic.
+const excerptSize = 1024
+
+func (d *excerpt) Write(p []byte) (int, error) {
+	const maxBytes = excerptSize + 1
+	if len(p) >= maxBytes {
+		*d = append((*d)[:0], p[len(p)-maxBytes:]...)
+	} else {
+		if excess := len(*d) + len(p) - maxBytes; excess > 0 {
+			*d = (*d)[:copy(*d, (*d)[excess:])]
+		}
+		*d = append(*d, p...)
+	}
+	return len(p), nil
+}
+
+func (d excerpt) detail() string {
+	if len(d) > excerptSize {
+		return "... " + strings.TrimSpace(string(d[1:]))
+	}
+	return strings.TrimSpace(string(d))
 }
 
 func parse(out []byte) ([]Proposal, []string, error) {

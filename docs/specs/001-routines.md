@@ -84,7 +84,7 @@ Only this workspace's Dipper records count. This is not a sum of everything in t
 
 A routine takes one input. `reads` passes the contents of a regular workspace file (up to 64 MiB, outside `.dipper`) to the script. `query` uses a [saved query](002-connectors.md) and optional `last_complete_days`. `sync` uses a [stored copy](003-data.md#sync-when-history-matters) with a version and optional freshness requirement. `model` runs a [shared calculation](../models.md#feed-a-routine). Queries, stored copies and models include source details in the JSON passed to the script. Recheck the input at approval without rerunning that script.
 
-**The script** can be in any language. It receives the data as JSON and returns proposals as JSON. It can't make changes through Dipper, only propose them.
+**The script** can be in any language. It receives the data as JSON and returns proposals as JSON. Dipper treats its answer as a proposal. Only run scripts you trust: they run as you and can access files, the network and other commands. Dipper starts the shell with `PATH`, `LANG` and `PYTHONUTF8=1` instead of passing along the whole environment. Script diagnostics never appear beside an approval. If a direct file script fails, Dipper shows the last 1 KiB of its error output, quoted on one line. For a query, model or stored copy Dipper withholds even that excerpt. Keep sensitive details out of explanations and diagnostics.
 
 ```json
 {"proposals": [{
