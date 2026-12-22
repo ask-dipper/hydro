@@ -4,7 +4,7 @@ Dipper helps people run their business. It pulls in their data, does work with i
 
 You describe something in a file, like "suggest ad budget changes every Monday", and it becomes a command. You, a schedule or an AI can run it. If it wants to change something in the real world, Dipper checks that it's allowed, asks you if needed, does it, and writes down what happened.
 
-> **Status:** just started. Dipper can suggest changes to made-up ad budgets, and can't make them yet. Try the [example](examples/ad-budgets/README.md) or see the [roadmap](ROADMAP.md).
+> **Status:** just started. Dipper can suggest changes to made-up ad budgets and block the ones over your limits. It can't make changes yet. Try the [example](examples/ad-budgets/README.md) or see the [roadmap](ROADMAP.md).
 
 ## Key principles
 

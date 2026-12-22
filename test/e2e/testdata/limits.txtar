@@ -1,0 +1,169 @@
+# Limits are checked by Dipper, whatever the routine's script proposes.
+cd examples/ad-budgets
+cp $WORK/fake-ads.json fake-ads.json
+cp $WORK/greedy.yaml routines/greedy.yaml
+
+# Exactly the limit is fine, and a cent over isn't, in both directions. Capitals don't get around "never".
+exec dipper greedy
+cmp stdout $WORK/want.txt
+
+# A routine's own limit can be tighter.
+cp $WORK/tighter.yaml routines/tighter.yaml
+exec dipper tighter
+stdout 'Blocked: Exact, \$100 to \$120 a day: that is 20% more, and the limit is 10%'
+stdout 'Blocked: Cent over.*the limit is 10%'
+stdout 'Blocked: BRAND search'
+! stdout 'raise|lower'
+
+# It can't be looser.
+cp $WORK/looser.yaml routines/looser.yaml
+exec dipper looser
+cmp stdout $WORK/want.txt
+
+# A change of 0% means no changes, not no limit.
+cp $WORK/zero.yaml connections/ads.yaml
+exec dipper greedy
+stdout 'Blocked: Exact.*the limit is 0%'
+! stdout 'raise|lower'
+
+# An action the connection doesn't list isn't allowed.
+cp $WORK/noaction.yaml connections/ads.yaml
+! exec dipper greedy
+! stdout .
+stderr 'connections/ads.yaml doesn''t allow "set-budget"'
+
+# Mistakes in limits are errors, never a missing limit.
+cp $WORK/nopercent.yaml connections/ads.yaml
+! exec dipper greedy
+! stdout .
+stderr 'connections/ads.yaml has a mistake'
+stderr '"20" should be a percentage'
+cp $WORK/typo.yaml connections/ads.yaml
+! exec dipper greedy
+! stdout .
+stderr 'unknown field "max_chnage"'
+cp $WORK/empty.yaml connections/ads.yaml
+! exec dipper greedy
+! stdout .
+stderr 'can''t be empty'
+cp $WORK/blank.yaml connections/ads.yaml
+! exec dipper greedy
+! stdout .
+stderr 'connections/ads.yaml: "max_change" is blank'
+cp $WORK/blankitem.yaml connections/ads.yaml
+! exec dipper greedy
+! stdout .
+stderr 'an item in "never" is blank'
+cp $WORK/blankaction.yaml connections/ads.yaml
+! exec dipper greedy
+! stdout .
+stderr '"set-budget" is blank'
+cp $WORK/double.yaml connections/ads.yaml
+! exec dipper greedy
+! stdout .
+stderr 'connections/ads.yaml has a mistake'
+
+-- fake-ads.json --
+{"campaigns": [
+  {"name": "Exact", "daily_budget": 100},
+  {"name": "Cent over", "daily_budget": 100},
+  {"name": "Exact cut", "daily_budget": 100},
+  {"name": "Cent under", "daily_budget": 100},
+  {"name": "BRAND search", "daily_budget": 100}
+]}
+-- greedy.yaml --
+description: Ask for a lot
+reads: ads
+proposes: ads.set-budget
+run: cat $WORK/proposals.json
+-- tighter.yaml --
+description: Ask for a lot, carefully
+reads: ads
+proposes: ads.set-budget
+run: cat $WORK/proposals.json
+limits:
+  max_change: 10%
+-- looser.yaml --
+description: Ask for a lot, and try to get away with it
+reads: ads
+proposes: ads.set-budget
+run: cat $WORK/proposals.json
+limits:
+  max_change: 90%
+-- proposals.json --
+{"proposals": [
+  {"campaign": "Exact", "daily_budget": 120, "reason": "r", "expected": "e"},
+  {"campaign": "Cent over", "daily_budget": 120.01, "reason": "r", "expected": "e"},
+  {"campaign": "Exact cut", "daily_budget": 80, "reason": "r", "expected": "e"},
+  {"campaign": "Cent under", "daily_budget": 79.99, "reason": "r", "expected": "e"},
+  {"campaign": "BRAND search", "daily_budget": 101, "reason": "r", "expected": "e"}
+]}
+-- want.txt --
+Blocked: Cent over, $100 to $120.01 a day: that is 20.01% more, and the limit is 20%.
+
+Blocked: Cent under, $100 to $79.99 a day: that is 20.01% less, and the limit is 20%.
+
+Blocked: BRAND search, $100 to $101 a day: "Brand *" campaigns are never changed.
+
+Exact: raise from $100 to $120 a day
+  Why:      r
+  Expected: e
+
+Exact cut: lower from $100 to $80 a day
+  Why:      r
+  Expected: e
+
+Nothing was changed. Dipper can only suggest for now.
+-- zero.yaml --
+type: fake-ads
+file: fake-ads.json
+actions:
+  set-budget:
+    max_change: 0%
+-- noaction.yaml --
+type: fake-ads
+file: fake-ads.json
+-- nopercent.yaml --
+type: fake-ads
+file: fake-ads.json
+actions:
+  set-budget:
+    max_change: 20
+-- typo.yaml --
+type: fake-ads
+file: fake-ads.json
+actions:
+  set-budget:
+    max_chnage: 20%
+-- empty.yaml --
+type: fake-ads
+file: fake-ads.json
+actions:
+  set-budget:
+    never: [""]
+-- blank.yaml --
+type: fake-ads
+file: fake-ads.json
+actions:
+  set-budget:
+    max_change:
+-- blankitem.yaml --
+type: fake-ads
+file: fake-ads.json
+actions:
+  set-budget:
+    never:
+      - Brand *
+      -
+-- blankaction.yaml --
+type: fake-ads
+file: fake-ads.json
+actions:
+  set-budget:
+-- double.yaml --
+type: fake-ads
+file: fake-ads.json
+actions:
+  set-budget:
+    max_change: 20%
+    max_change: 90%

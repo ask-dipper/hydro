@@ -94,6 +94,14 @@ func suggest(w workspace.Workspace, r workspace.Routine, stdout, stderr io.Write
 		return nil
 	}
 	for _, p := range proposals {
+		if p.Blocked != "" {
+			_, _ = fmt.Fprintf(stdout, "Blocked: %s, %s to %s a day: %s.\n\n", p.Campaign, p.Current, p.Budget, p.Blocked)
+		}
+	}
+	for _, p := range proposals {
+		if p.Blocked != "" {
+			continue
+		}
 		verb := "raise"
 		if p.Budget < p.Current {
 			verb = "lower"
@@ -105,6 +113,6 @@ func suggest(w workspace.Workspace, r workspace.Routine, stdout, stderr io.Write
 		}
 		_, _ = fmt.Fprintln(stdout)
 	}
-	_, _ = fmt.Fprintln(stdout, "These are only suggestions. Nothing was changed.")
+	_, _ = fmt.Fprintln(stdout, "Nothing was changed. Dipper can only suggest for now.")
 	return nil
 }

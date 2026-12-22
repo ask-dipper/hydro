@@ -10,9 +10,12 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/goccy/go-yaml"
+
+	"github.com/ask-dipper/dipper/internal/limits"
 )
 
 // Routine is a file in routines/. Its file name is its command.
@@ -22,12 +25,18 @@ type Routine struct {
 	Proposes    string `yaml:"proposes"`
 	Notes       string `yaml:"notes"`
 	Run         string `yaml:"run"`
+
+	// Limits can tighten the connection's limits, never loosen them.
+	Limits limits.Limits `yaml:"limits"`
 }
 
 // Connection is a file in connections/.
 type Connection struct {
 	Type string `yaml:"type"`
 	File string `yaml:"file"`
+
+	// Actions are the only changes the connection allows, with their limits.
+	Actions map[string]limits.Limits `yaml:"actions"`
 }
 
 // Workspace is a folder holding routines, connections and notes.
@@ -92,6 +101,11 @@ func (w Workspace) Connection(name string) (Connection, error) {
 	if c.Type != "fake-ads" {
 		return c, fmt.Errorf("%s: type is %q, but the only type available is \"fake-ads\"", path, c.Type)
 	}
+	for action := range c.Actions {
+		if action != "set-budget" {
+			return c, fmt.Errorf("%s: %q isn't an action, and the only one available is \"set-budget\"", path, action)
+		}
+	}
 	if !filepath.IsLocal(c.File) {
 		return c, fmt.Errorf("%s: file must be inside the workspace", path)
 	}
@@ -135,11 +149,40 @@ func (w Workspace) read(path string, into any) error {
 	if err := dec.Decode(into); err != nil && !errors.Is(err, io.EOF) {
 		return fmt.Errorf("%s has a mistake:\n%s", path, yaml.FormatError(err, false, true))
 	}
+	var values any
+	if err := yaml.Unmarshal(b, &values); err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	if name := blank(values, "the file"); values != nil && name != "" {
+		return fmt.Errorf("%s: %s is blank, so give it a value or remove it", path, name)
+	}
 	var extra any
 	if err := dec.Decode(&extra); !errors.Is(err, io.EOF) {
 		return fmt.Errorf("%s: only one set of settings is allowed, so remove the extra --- line", path)
 	}
 	return nil
+}
+
+// blank finds a setting with no value. A blank limit would otherwise mean no
+// limit at all.
+func blank(value any, name string) string {
+	switch v := value.(type) {
+	case nil:
+		return name
+	case map[string]any:
+		for key, inner := range v {
+			if found := blank(inner, strconv.Quote(key)); found != "" {
+				return found
+			}
+		}
+	case []any:
+		for _, inner := range v {
+			if found := blank(inner, "an item in "+name); found != "" {
+				return found
+			}
+		}
+	}
+	return ""
 }
 
 // required takes pairs of setting names and values.

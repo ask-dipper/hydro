@@ -1,6 +1,6 @@
 # Ad budgets, start to finish
 
-**Status:** draft, being built. So far a routine can suggest changes. Limits, approvals and history come next.
+**Status:** draft, being built. So far a routine can suggest changes and limits block them. Approvals and history come next, and `approval` isn't accepted in a file until then.
 
 ## Problem
 
@@ -44,6 +44,8 @@ actions:
     approval: required
 ```
 
+An action the connection doesn't list isn't allowed at all, and `set-budget: {}` allows it with no limits. A blank setting is a mistake, never "no limit". In `never`, `*` stands for any text, and capitals don't matter.
+
 The limits on a connection apply to every routine that uses it. A routine can add tighter limits of its own, but can't loosen the connection's. When both set one, the stricter wins:
 
 ```yaml
@@ -62,7 +64,7 @@ Saving the routine file creates the command.
 
 ```
 $ dipper ad-budgets
-Blocked: Winter Coats, $50 to $70 a day. That is 40% more, and the limit is 20%.
+Blocked: Winter Coats, $50 to $70 a day: that is 40% more, and the limit is 20%.
 
 Summer Sale: raise from $100 to $115 a day?
   Why:      each sale costs $8.00, against a target of $12

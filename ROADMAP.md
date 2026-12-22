@@ -4,7 +4,7 @@ What we plan to build, in order. There are no dates, and later steps may change.
 
 We start with one routine, ad budgets, and build outward from it. Each step adds only what that routine needs. A second routine will show us what should be general.
 
-1. **One routine, start to finish.** Fake ad data in, an approved change out, and a record of why. Suggestions work now. Limits, approvals and history are next. [Draft spec](docs/specs/001-ad-budgets.md)
+1. **One routine, start to finish.** Fake ad data in, an approved change out, and a record of why. Suggestions and limits work now. Approvals and history are next. [Draft spec](docs/specs/001-ad-budgets.md)
 2. **Real data in, read-only.** Declare a real source, pull from it on demand and keep the history. Ad changes stay fake.
 3. **Analysis and schedules.** SQL first, then Python, running every Monday. A shared model of the business's numbers waits until two routines need the same one.
 4. **Look back.** Compare what happened with what was expected, and keep the lesson.

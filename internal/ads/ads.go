@@ -18,7 +18,7 @@ func (m *Money) UnmarshalJSON(b []byte) error {
 		return fmt.Errorf("%s is not an amount of money", b)
 	}
 	cents := math.Round(dollars * 100)
-	if math.Abs(cents) > 1e14 || math.Abs(dollars*100-cents) > 1e-4 {
+	if math.Abs(cents) > 1e12 || math.Abs(dollars*100-cents) > 1e-4 {
 		return fmt.Errorf("%s is not an amount in dollars and cents", b)
 	}
 	*m = Money(cents)

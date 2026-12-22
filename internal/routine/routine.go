@@ -25,14 +25,21 @@ type Proposal struct {
 	// Dipper fills these in.
 	Current ads.Money `json:"-"`
 	Note    string    `json:"-"`
+	Blocked string    `json:"-"` // why limits forbid it, or empty
 }
 
-// Propose runs the routine's script. It changes nothing.
+// Propose runs the routine's script and checks its proposals against the
+// limits. It changes nothing.
 func Propose(ctx context.Context, w workspace.Workspace, r workspace.Routine, stderr io.Writer) ([]Proposal, error) {
 	conn, err := w.Connection(r.Reads)
 	if err != nil {
 		return nil, err
 	}
+	limits, allowed := conn.Actions["set-budget"]
+	if !allowed {
+		return nil, fmt.Errorf("connections/%s.yaml doesn't allow %q: list it under actions to allow it", r.Reads, "set-budget")
+	}
+	limits = limits.Stricter(r.Limits)
 	notes, err := w.Notes(r.Notes)
 	if err != nil {
 		return nil, err
@@ -54,7 +61,9 @@ func Propose(ctx context.Context, w workspace.Workspace, r workspace.Routine, st
 		return nil, fmt.Errorf("the script's answer can't be used (%s): %w", r.Run, err)
 	}
 	for i := range proposals {
-		proposals[i].Note = notes[proposals[i].Campaign]
+		p := &proposals[i]
+		p.Note = notes[p.Campaign]
+		p.Blocked = limits.Check(p.Campaign, p.Current, p.Budget)
 	}
 	return proposals, nil
 }
