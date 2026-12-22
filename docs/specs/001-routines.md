@@ -82,7 +82,7 @@ A connection's total covers every action on that file and list, including throug
 
 Only this workspace's Dipper records count. This is not a sum of everything in the source system or across copies of the workspace.
 
-A routine takes one input. `reads` passes the file's contents to the script. `query` uses a [saved query](002-connectors.md) and optional `last_complete_days`. `sync` uses a [stored copy](003-data.md#sync-when-history-matters) with a version and optional freshness requirement. Saved queries and stored copies include source details in the JSON passed to the script. Recheck the input at approval without rerunning that script.
+A routine takes one input. `reads` passes the file's contents to the script. `query` uses a [saved query](002-connectors.md) and optional `last_complete_days`. `sync` uses a [stored copy](003-data.md#sync-when-history-matters) with a version and optional freshness requirement. `model` runs a [shared calculation](../models.md#feed-a-routine). Queries, stored copies and models include source details in the JSON passed to the script. Recheck the input at approval without rerunning that script.
 
 **The script** can be in any language. It receives the data as JSON and returns proposals as JSON. It can't make changes through Dipper, only propose them.
 

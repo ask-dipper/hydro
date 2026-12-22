@@ -15,6 +15,7 @@ import (
 // identified deliberately: never silently pick a version or freshness limit.
 type Input struct {
 	Reads    string  `yaml:"reads"`
+	Model    string  `yaml:"model"`
 	Query    string  `yaml:"query"`
 	LastDays Days    `yaml:"last_complete_days"`
 	Sync     string  `yaml:"sync"`
@@ -64,18 +65,20 @@ func (a *Age) UnmarshalYAML(b []byte) error {
 
 func (i Input) validate() error {
 	count := 0
-	for _, name := range []string{i.Reads, i.Query, i.Sync} {
+	for _, name := range []string{i.Reads, i.Query, i.Sync, i.Model} {
 		if name != "" {
 			count++
 		}
 	}
 	switch {
 	case count != 1:
-		return errors.New("choose one input: reads, query or sync")
+		return errors.New("choose one input: reads, query, sync or model")
 	case i.Query == "" && i.LastDays != 0:
 		return errors.New("last_complete_days requires a saved query")
 	case i.Sync == "" && (i.Version != 0 || i.MaxAge != 0):
 		return errors.New("version and max_age require a sync")
+	case i.Model != "" && !validName.MatchString(i.Model):
+		return fmt.Errorf("invalid model name %q", i.Model)
 	case i.Sync != "" && !validName.MatchString(i.Sync):
 		return fmt.Errorf("invalid sync name %q", i.Sync)
 	case i.Sync != "" && i.Version == 0:

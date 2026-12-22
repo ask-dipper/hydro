@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"reflect"
 	"strings"
 	"time"
 
@@ -27,6 +28,8 @@ func (e Env) routineInput(ctx context.Context, w workspace.Workspace, r workspac
 	label := "Query " + r.Query
 	if r.Sync != "" {
 		label = "Sync " + r.Sync
+	} else if r.Model != "" {
+		label = "Model " + r.Model
 	}
 	_, _ = fmt.Fprintf(e.Stderr, "%s will feed a local script. Proposal details and explanations are recorded. Use only trusted scripts.\n", clean(label))
 	return e.readInput(ctx, r.Input)
@@ -34,6 +37,18 @@ func (e Env) routineInput(ctx context.Context, w workspace.Workspace, r workspac
 
 func (e Env) readInput(ctx context.Context, input workspace.Input) ([]byte, query.Evidence, error) {
 	var empty query.Evidence
+	if input.Model != "" {
+		report, err := e.calculate(ctx, input.Model)
+		if err != nil {
+			return nil, empty, err
+		}
+		proof, err := report.evidence()
+		if err != nil {
+			return nil, empty, err
+		}
+		data, err := json.Marshal(report)
+		return data, proof, err
+	}
 	if input.Sync != "" {
 		snapshot, stored, err := e.versionFor(ctx, input)
 		if err != nil {
@@ -79,14 +94,14 @@ func (e Env) recheckInput(ctx context.Context, r workspace.Routine, p state.Prop
 		}
 		return nil
 	}
-	if r.Query+r.Sync != p.Input.Name || (r.Sync != "") != (p.Input.Stored.Number != 0) {
+	if r.Query+r.Sync+r.Model != p.Input.Name || (r.Sync != "") != (p.Input.Stored.Number != 0) || (r.Model != "") != (len(p.Input.Inputs) != 0) {
 		return stale
 	}
 	_, current, err := e.readInput(ctx, r.Input)
 	if err != nil {
 		return fmt.Errorf("could not recheck %s: %w", p.Input.Name, err)
 	}
-	if current.Facts() != p.Input.Facts() {
+	if !reflect.DeepEqual(current.Facts(), p.Input.Facts()) {
 		return stale
 	}
 	return nil
@@ -94,6 +109,20 @@ func (e Env) recheckInput(ctx context.Context, r workspace.Routine, p state.Prop
 
 func (e Env) showInput(input query.Evidence, target string) {
 	if input.Name == "" {
+		return
+	}
+	e.showEvidence(input)
+	file, _, _ := strings.Cut(strings.TrimPrefix(target, "json-file:"), "#")
+	e.printf("  Destination: %s (simulation)\n", file)
+}
+
+func (e Env) showEvidence(input query.Evidence) {
+	if len(input.Inputs) > 0 {
+		e.printf("  Model: %s, revision %.12s, calculated %s\n", input.Name, input.Revision, displayTime(input.ObservedAt.Format(time.RFC3339)))
+		for _, part := range input.Inputs {
+			e.printf("  Input: %s (%s)\n", part.Table, part.Collection)
+			e.showEvidence(part.Source)
+		}
 		return
 	}
 	mode := "live"
@@ -113,15 +142,13 @@ func (e Env) showInput(input query.Evidence, target string) {
 		if stored.MaxAge > 0 {
 			e.printf("  Maximum age: %s\n", stored.AgeLimit())
 		}
-	} else {
+	} else if input.Name != "" {
 		e.printf("  Query: %s, revision %.12s\n", input.Name, input.Revision)
 	}
 	if input.From != "" {
 		last, _ := time.Parse(time.DateOnly, input.To)
 		e.printf("  Period: %s through %s (%s)\n", input.From, last.AddDate(0, 0, -1).Format(time.DateOnly), input.TimeZone)
 	}
-	file, _, _ := strings.Cut(strings.TrimPrefix(target, "json-file:"), "#")
-	e.printf("  Destination: %s (simulation)\n", file)
 }
 
 // Read permissions, limits and the destination again after a slow or

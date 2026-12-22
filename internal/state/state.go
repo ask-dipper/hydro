@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"time"
 
@@ -209,7 +210,11 @@ func (s *Store) migrate(ctx context.Context) error {
 	})
 }
 
-func (p Proposal) matchKey() Proposal {
+// A routine can suggest at most one change to each item. Use that
+// identity to find the candidate before comparing all its details.
+func (p Proposal) candidate() [3]string { return [3]string{p.Routine, p.Target, p.Name} }
+
+func (p Proposal) comparableDetails() Proposal {
 	p.ID = 0
 	p.Projection = ""
 	p.Input = p.Input.Facts()
@@ -230,9 +235,9 @@ func (s *Store) Suggest(ctx context.Context, routine string, input query.Evidenc
 		if err != nil {
 			return err
 		}
-		same := map[Proposal]Proposal{}
+		same := map[[3]string]Proposal{}
 		for _, old := range waiting {
-			same[old.matchKey()] = old
+			same[old.candidate()] = old
 		}
 		keep := map[int64]bool{}
 		replacing := map[[2]string]bool{}
@@ -240,7 +245,7 @@ func (s *Store) Suggest(ctx context.Context, routine string, input query.Evidenc
 		for _, p := range proposals {
 			p.Input = input
 			p.ID, p.Routine, p.Status = 0, routine, Waiting
-			if old, ok := same[p.matchKey()]; ok {
+			if old, ok := same[p.candidate()]; ok && reflect.DeepEqual(old.comparableDetails(), p.comparableDetails()) {
 				// Preserve the original observation time with the original number.
 				p = old
 			}

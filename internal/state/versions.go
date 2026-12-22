@@ -147,6 +147,11 @@ func (r *Refresh) Publish(ctx context.Context, snapshot dataset.Snapshot, keep i
 // check. Verify retention, selection and freshness again under the same
 // write transaction as the suggestion or the decision.
 func checkInput(ctx context.Context, tx *sql.Tx, input query.Evidence) error {
+	for _, part := range input.Inputs {
+		if err := checkInput(ctx, tx, part.Source); err != nil {
+			return fmt.Errorf("input %s: %w", part.Table, err)
+		}
+	}
 	v := input.Stored
 	if v.Number == 0 {
 		return nil

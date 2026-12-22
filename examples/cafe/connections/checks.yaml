@@ -1,0 +1,7 @@
+type: json-file
+file: checks.json
+actions:
+  request-count:
+    add: checks
+    sets: [task]
+    approval: required

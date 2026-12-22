@@ -56,6 +56,14 @@ A live saved query prompts for read access as usual. Two tables using the same q
 
 If any required source, field, permission or check fails, Dipper returns no result. Correct the problem and try again. It won't silently use a previous answer.
 
+## Feed a routine
+
+Put `model: days-left` in a [routine](../examples/cafe/routines/check-shelf.yaml) instead of `reads`, `query` or `sync`. Its script receives the same JSON as `dipper model days-left`. Use `data` for the rows and `inputs` for the source details. Run only scripts you trust.
+
+The proposal shows each input and when it was read. Dipper records the proposal and fingerprints of the selected fields and result, without saving the underlying rows. A script can still include sensitive details in its proposals and explanations. Choose fields accordingly.
+
+Before approval Dipper reruns the calculation without rerunning the script. An edit to the definition, changed selected values, a different period, a new latest version or a changed result requires a fresh suggestion. Changes to unrelated file fields don't. If any input is inaccessible, expired or too old, Dipper makes no change.
+
 ## SQL limits
 
 Use one SQLite `SELECT`, optionally with ordinary `WITH` clauses. An optional final semicolon can be followed by comments. Use `ORDER BY` for a predictable order. Common aggregates such as `SUM`, `COUNT`, `MIN` and `MAX` and a [small set of functions](../internal/model/sql.go) are available. The statement runs against an in-memory database. It cannot attach another database, edit tables, load extensions or read Dipper's records.

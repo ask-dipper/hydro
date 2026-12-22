@@ -14,6 +14,7 @@ import (
 
 	"github.com/ask-dipper/dipper/internal/dataset"
 	"github.com/ask-dipper/dipper/internal/item"
+	"github.com/ask-dipper/dipper/internal/model"
 	"github.com/ask-dipper/dipper/internal/query"
 	"github.com/ask-dipper/dipper/internal/workspace"
 )
@@ -37,6 +38,28 @@ type modelSource struct {
 	Latest     bool           `json:"latest,omitempty"`
 	MaxAge     string         `json:"maxAge,omitempty"`
 	Coverage   []dataset.Span `json:"coverage,omitempty"`
+
+	// Used for proposal evidence only. Not part of the command result.
+	digest string
+	stored query.Retained
+}
+
+func (r modelReport) evidence() (query.Evidence, error) {
+	result, err := json.Marshal(r.Data)
+	if err != nil {
+		return query.Evidence{}, err
+	}
+	answer := query.Answer{Revision: r.Revision, ObservedAt: r.ComputedAt, Data: result}
+	proof := answer.Evidence(r.Model)
+	for _, input := range r.Inputs {
+		name := input.Query
+		if input.Sync != "" {
+			name = input.Sync
+		}
+		source := query.Evidence{Observation: input.Observation, Name: name, Digest: input.digest, Stored: input.stored}
+		proof.Inputs = append(proof.Inputs, query.Dependency{Table: input.Table, Collection: input.Collection, Source: source})
+	}
+	return proof, nil
 }
 
 func (e Env) models(ctx context.Context) error {
@@ -78,7 +101,7 @@ func (e Env) model(ctx context.Context, args []string) int {
 type reading struct {
 	source  modelSource
 	data    json.RawMessage
-	recheck func() error
+	recheck func() (json.RawMessage, error)
 }
 
 func (e Env) calculate(ctx context.Context, name string) (modelReport, error) {
@@ -126,9 +149,22 @@ func (e Env) calculate(ctx context.Context, name string) (modelReport, error) {
 	if err != nil {
 		return empty, fmt.Errorf("model %s: %w", name, err)
 	}
-	for _, result := range cache {
-		if err := result.recheck(); err != nil {
+	for i, source := range report.Inputs {
+		digest, err := program.Inputs[source.Table].Fingerprint()
+		if err != nil {
+			return empty, err
+		}
+		report.Inputs[i].digest = digest
+	}
+	for input, result := range cache {
+		fresh, err := result.recheck()
+		if err != nil {
 			return empty, fmt.Errorf("input from %s: %w", result.source.Connection, err)
+		}
+		if fresh != nil && !bytes.Equal(result.data, fresh) {
+			if err := report.checkFields(def, input, fresh); err != nil {
+				return empty, err
+			}
 		}
 	}
 	latest, check, err := w.Model(name)
@@ -139,6 +175,26 @@ func (e Env) calculate(ctx context.Context, name string) (modelReport, error) {
 	return report, nil
 }
 
+// An earlier file may change while other sources are being read. Check
+// every table using that file again without invalidating unrelated edits.
+func (r modelReport) checkFields(def workspace.Model, input workspace.Input, data json.RawMessage) error {
+	for _, source := range r.Inputs {
+		spec := def.Inputs[source.Table]
+		if spec.Input != input {
+			continue
+		}
+		rows, err := dataset.Rows(data, source.Collection)
+		if err != nil {
+			return fmt.Errorf("input %s: %w", source.Table, err)
+		}
+		digest, err := (model.Table{Schema: spec.Schema, Rows: rows}).Fingerprint()
+		if err != nil || digest != source.digest {
+			return fmt.Errorf("input %s changed during the calculation; run again", source.Table)
+		}
+	}
+	return nil
+}
+
 func (e Env) modelReading(ctx context.Context, input workspace.Input) (reading, error) {
 	var empty reading
 	switch {
@@ -147,19 +203,19 @@ func (e Env) modelReading(ctx context.Context, input workspace.Input) (reading, 
 		if err != nil {
 			return empty, err
 		}
-		source := modelSource{Observation: snapshot.Observation, Collection: snapshot.Collection, Query: snapshot.Query, Sync: snapshot.Sync, Version: stored.Number, Latest: stored.Latest, Coverage: snapshot.Coverage}
+		source := modelSource{Observation: snapshot.Observation, Collection: snapshot.Collection, Query: snapshot.Query, Sync: snapshot.Sync, Version: stored.Number, Latest: stored.Latest, Coverage: snapshot.Coverage, stored: stored}
 		if stored.MaxAge != 0 {
 			source.MaxAge = stored.AgeLimit()
 		}
-		return reading{source: source, data: snapshot.Data, recheck: func() error {
+		return reading{source: source, data: snapshot.Data, recheck: func() (json.RawMessage, error) {
 			current, _, err := e.versionFor(ctx, input)
 			if err != nil {
-				return err
+				return nil, err
 			}
 			if !reflect.DeepEqual(current.Info, snapshot.Info) || !bytes.Equal(current.Data, snapshot.Data) {
-				return errors.New("the stored input changed while calculating; run again")
+				return nil, errors.New("the stored input changed while calculating; run again")
 			}
-			return nil
+			return nil, nil
 		}}, nil
 	case input.Query != "":
 		plan, err := loadQuery(workspace.Workspace{Dir: e.Dir}, input.Query, "")
@@ -174,7 +230,7 @@ func (e Env) modelReading(ctx context.Context, input workspace.Input) (reading, 
 		if err != nil {
 			return empty, err
 		}
-		return reading{source: modelSource{Observation: answer.Observation, Query: input.Query}, data: answer.Data, recheck: plan.verify}, nil
+		return reading{source: modelSource{Observation: answer.Observation, Query: input.Query}, data: answer.Data, recheck: func() (json.RawMessage, error) { return nil, plan.verify() }}, nil
 	default:
 		source, err := e.localSource(ctx, input.Reads, "")
 		if err != nil {
@@ -184,12 +240,13 @@ func (e Env) modelReading(ctx context.Context, input workspace.Input) (reading, 
 		if err != nil {
 			return empty, err
 		}
-		return reading{source: modelSource{Observation: answer.Observation}, data: answer.Data, recheck: func() error {
+		return reading{source: modelSource{Observation: answer.Observation}, data: answer.Data, recheck: func() (json.RawMessage, error) {
 			latest, err := e.localSource(ctx, input.Reads, "")
 			if err != nil || latest.identity != source.identity {
-				return errors.New("the input file connection changed during the calculation")
+				return nil, errors.New("the input file connection changed during the calculation")
 			}
-			return nil
+			current, err := latest.read(ctx, query.Request{}, 0)
+			return current.Data, err
 		}}, nil
 	}
 }

@@ -51,6 +51,9 @@ func (w Workspace) Model(name string) (Model, model.Program, error) {
 		if err := src.validate(); err != nil {
 			return def, program, fmt.Errorf("%s: input %s: %w", path, table, err)
 		}
+		if src.Model != "" {
+			return def, program, fmt.Errorf("%s: input %s: models cannot yet read other models", path, table)
+		}
 		if src.Sync != "" {
 			if src.Collection != "" {
 				return def, program, fmt.Errorf("%s: input %s: the sync chooses the collection", path, table)

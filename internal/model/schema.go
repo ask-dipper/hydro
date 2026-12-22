@@ -2,6 +2,7 @@
 package model
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -84,6 +85,31 @@ func (s Schema) check(rows []item.Item) error {
 		return dataset.ValidateKeys(rows, s.Key)
 	}
 	return nil
+}
+
+// Fingerprint accounts for every selected value, even if two changes
+// cancel each other out in the final result. Ignore unrelated fields.
+func (t Table) Fingerprint() (string, error) {
+	h := sha256.New()
+	enc := json.NewEncoder(h)
+	columns := t.columns()
+	if err := enc.Encode(columns); err != nil {
+		return "", err
+	}
+	values := make([]any, len(columns))
+	for _, row := range t.Rows {
+		for i, field := range columns {
+			value, ok := row[field]
+			if !ok {
+				return "", fmt.Errorf("missing %s", field)
+			}
+			values[i] = value
+		}
+		if err := enc.Encode(values); err != nil {
+			return "", err
+		}
+	}
+	return fmt.Sprintf("%x", h.Sum(nil)), nil
 }
 
 // Convert only exact representations. Don't let SQLite's column affinity

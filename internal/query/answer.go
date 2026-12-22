@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"time"
 )
 
@@ -57,14 +58,23 @@ func (r Retained) Fresh(name string, observed, now time.Time) error {
 	return nil
 }
 
+// Dependency names an input to a model. Its evidence carries the source
+// and a fingerprint of the selected fields, never a copy of the rows.
+type Dependency struct {
+	Table      string   `json:"table"`
+	Collection string   `json:"collection"`
+	Source     Evidence `json:"source"`
+}
+
 // Evidence ties a proposal to one saved definition and the facts it saw.
 // An arbitrary script can depend on any part of the result. Treat any
 // change as significant, without keeping the result itself.
 type Evidence struct {
 	Observation
-	Name   string   `json:"name"`
-	Digest string   `json:"digest"`
-	Stored Retained `json:"stored,omitzero"`
+	Name   string       `json:"name"`
+	Digest string       `json:"digest"`
+	Stored Retained     `json:"stored,omitzero"`
+	Inputs []Dependency `json:"inputs,omitempty"`
 }
 
 // Evidence records a fingerprint rather than a copy of the answer.
@@ -76,6 +86,10 @@ func (a Answer) Evidence(name string) Evidence {
 func (e Evidence) Facts() Evidence {
 	if e.Stored.Number == 0 {
 		e.ObservedAt = time.Time{}
+	}
+	e.Inputs = slices.Clone(e.Inputs)
+	for i, source := range e.Inputs {
+		e.Inputs[i].Source = source.Source.Facts()
 	}
 	return e
 }

@@ -1,0 +1,160 @@
+# A calculation can feed two suggestions. Both remember where the result
+# came from. Changing an unrelated field has no effect.
+cd examples/cafe
+exec dipper check-shelf
+stderr 'Model days-left will feed a local script'
+stdout '#1 Croissants'
+stdout '#2 Coffee Beans'
+stdout 'Model: days-left, revision'
+stdout 'Input: shelf \(products\)'
+stdout 'Source: stock.json \(stock, simulation\), read'
+stdout 'Destination: checks.json \(simulation\)'
+! grep 'Paper Cups' .dipper/state.db
+! exists .dipper/data
+exec dipper check-shelf
+stdout '#1 Croissants'
+stdout '#2 Coffee Beans'
+exec python3 $WORK/edit.py unit_cost 14 13
+exec dipper approve 1
+grep 'Croissants' checks.json
+exec dipper history 1
+stdout 'Model: days-left, revision'
+stdout 'Result: Made'
+
+# A change to a selected field still matters when it rounds to the same
+# final number of days. A definition edit is also grounds for a new run.
+exec python3 $WORK/edit.py on_shelf 4 5
+! exec dipper approve 2
+stderr 'the input changed'
+! grep 'Coffee Beans' checks.json
+exec python3 $WORK/edit.py on_shelf 5 4
+cp models/days-left.sql original
+exec python3 $WORK/comment.py
+! exec dipper approve 2
+stderr 'the input changed'
+cp original models/days-left.sql
+cp $WORK/never.py routines/check-shelf.py
+exec dipper approve 2
+grep 'Coffee Beans' checks.json
+
+# This calculation combines a stored version and a current list. One
+# unavailable, stale or changed input invalidates the whole suggestion.
+cd $WORK
+exec dipper sync readings
+exec dipper compare
+stdout '#1 result'
+stdout 'value: 3'
+stdout 'Sync: readings, version 1 \(latest\)'
+stdout 'Source: source.json'
+stdout 'Source: other.json'
+! stdout 'never-include'
+! stderr 'never-include'
+! grep 'never-include' .dipper/state.db
+exec dipper approvals
+stdout 'Input: base'
+stdout 'Input: today'
+exec dipper compare
+stdout '#1 result'
+cp other.json working
+rm other.json
+! exec dipper approve 1
+stderr 'could not recheck comparison: input today'
+cp working other.json
+exec dipper sync readings
+! exec dipper approve 1
+stderr 'input changed'
+! grep '"result"' destination.json
+exec dipper compare
+stdout '#2 result'
+stdout 'version 2 \(latest\)'
+exec dipper history 1
+stdout 'version 1 \(latest\)'
+stdout 'Result: Replaced'
+cp broken source.json
+! exec dipper sync readings
+! exec dipper approve 2
+stderr 'latest attempt is failed'
+! exec dipper compare
+! stdout .
+! grep '"result"' destination.json
+cp updated source.json
+exec dipper sync readings
+exec dipper compare
+stdout 'Blocked: result'
+stdout 'version 3 \(latest\)'
+exec dipper history B1
+stdout 'Model: comparison'
+stdout 'Source: other.json'
+stdout 'Result: Blocked'
+-- edit.py --
+import sys
+from pathlib import Path
+p = Path('stock.json')
+field, before, after = sys.argv[1:]
+p.write_text(p.read_text().replace(f'"{field}": {before},', f'"{field}": {after},'))
+-- comment.py --
+from pathlib import Path
+p = Path('models/days-left.sql')
+p.write_text('-- updated\n' + p.read_text())
+-- never.py --
+raise SystemExit(1)
+-- connections/source.yaml --
+type: json-file
+file: source.json
+-- connections/other.yaml --
+type: json-file
+file: other.json
+-- connections/destination.yaml --
+type: json-file
+file: destination.json
+actions:
+  record:
+    add: results
+    sets: [value]
+    limits:
+      value: { max: 10 }
+-- source.json --
+{"rows":[{"id":"a","n":7}]}
+-- other.json --
+{"rows":[{"id":"a","n":4,"memo":"never-include"}]}
+-- updated --
+{"rows":[{"id":"a","n":17}]}
+-- broken --
+{}
+-- destination.json --
+{"results":[]}
+-- syncs/readings.yaml --
+reads: source
+collection: rows
+key: [id]
+destination: local
+-- models/comparison.yaml --
+description: Compare two inputs
+file: comparison.sql
+inputs:
+  base:
+    sync: readings
+    version: latest
+    max_age: 24h
+    fields: { id: text, n: integer }
+  today:
+    reads: other
+    collection: rows
+    fields: { id: text, n: integer }
+output:
+  fields: { id: text, difference: integer }
+  key: [id]
+-- models/comparison.sql --
+SELECT b.id, b.n - t.n AS difference FROM base b JOIN today t USING (id)
+-- routines/compare.yaml --
+description: Record a comparison
+model: comparison
+proposes: destination.record
+run: python3 suggest.py
+-- routines/suggest.py --
+import json, sys
+report = json.load(sys.stdin)
+assert len(report['inputs']) == 2 and report['computedAt']
+assert 'never-include' not in str(report)
+value = report['data'][0]['difference']
+json.dump({'proposals':[{'name':'result','set':{'value':value},'reason':'compared','expected':'visible'}]},sys.stdout)

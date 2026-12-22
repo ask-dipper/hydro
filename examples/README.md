@@ -7,6 +7,7 @@ Three made-up businesses. They use the same Dipper, and everything that makes th
 | `online-shop` | `ad-budgets` | Changes a number on something that exists |
 | `online-shop` | [`reorder`](#suggest-a-reorder) | Uses a saved query to propose an order in a local file |
 | `cafe` | `order-stock` | Adds something new |
+| `cafe` | [`check-shelf`](#use-a-calculation-in-a-routine) | Uses the days-left model to request a count |
 | `builder` | `approve-invoices` | Signs something off, with a limit on a field it doesn't change |
 | `builder` | [`check-quotes`](#replay-a-version) | Uses a saved version to flag a difference in an original bill |
 
@@ -160,6 +161,14 @@ At last week's pace, the café has two whole days of oat milk and 15 days of pap
 - In the builder, `sync bills` and then `model over-quote` shows that INV-106 came in $60 above its quote. The model requires a copy no older than 24 hours.
 
 These are [SQL models](../docs/models.md). The YAML files say which inputs and fields to use. The SQL files say how to calculate the answers. Dipper checks the result and shows the source and read time for each input.
+
+## Use a calculation in a routine
+
+Run `../../bin/dipper check-shelf` in a fresh `playground/cafe`. [The routine](cafe/routines/check-shelf.yaml) asks for the same `days-left` calculation you can inspect with `model days-left`. Only croissants and coffee have less than two whole days left. Dipper suggests adding two tasks to `checks.json`.
+
+Approve one and leave the other waiting. In `stock.json`, change the coffee count from 4 to 5. There is still one whole day left. Try approving the waiting task. Dipper asks you to rerun the routine because a count behind the answer changed, even though the rounded result was the same.
+
+The model calculates days left. The routine chooses when to request a count. The connection says what can be added. Only the local task list changes.
 
 ## Keep a copy
 

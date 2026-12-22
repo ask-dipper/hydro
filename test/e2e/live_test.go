@@ -32,6 +32,7 @@ func testLive(t *testing.T, dir string, run func(int, string, string, ...string)
 	defer func() { http.DefaultTransport = original }()
 	calls := 0
 	quantity := "3"
+	var duringRead func()
 	failNextPage := false
 	http.DefaultTransport = transport(func(r *http.Request) (*http.Response, error) {
 		calls++
@@ -49,6 +50,10 @@ func testLive(t *testing.T, dir string, run func(int, string, string, ...string)
 			data = `{"data":{"ordersCount":{"count":0,"precision":"EXACT"}}}`
 		}
 		if strings.Contains(string(doc), "DipperVariants") {
+			if duringRead != nil {
+				duringRead()
+				duringRead = nil
+			}
 			data = strings.Replace(string(readings), `"quantity": 3`, `"quantity": `+quantity, 1)
 			if failNextPage {
 				if strings.Contains(string(doc), "continue-page") {
@@ -126,9 +131,15 @@ func testLive(t *testing.T, dir string, run func(int, string, string, ...string)
 		}
 	}
 	for name, data := range map[string]string{
+		"connections/basis.yaml": "type: json-file\nfile: basis.json\n",
+		"basis.json":             `{"rows":[{"value":1}]}`,
 		"models/count.yaml": `description: Reuse an answer
 file: count.sql
 inputs:
+  basis:
+    reads: basis
+    collection: rows
+    fields: { value: integer }
   first:
     query: latest
     collection: variants
@@ -141,7 +152,7 @@ output:
   fields: { name: text, n: integer }
   key: [name]
 `,
-		"models/count.sql": "SELECT 'entries' AS name, COUNT(*) AS n FROM first a JOIN second b ON a.id=b.id",
+		"models/count.sql": "SELECT 'entries' AS name, COUNT(*) AS n FROM first a JOIN second b ON a.id=b.id CROSS JOIN basis WHERE basis.value>0",
 		"models/bad.yaml": `description: Invalid
 file: bad.sql
 inputs:
@@ -153,12 +164,20 @@ output:
   fields: { name: text }
   key: [name]
 `,
-		"models/bad.sql":            "DROP TABLE first",
-		"syncs/counts.yaml":         "query: latest\ncollection: variants\nkey: [id]\ndestination: local\n",
-		"queries/latest.yaml":       "connection: sample\nfile: count.graphql\n",
-		"queries/count.graphql":     "{variants{id inventory{available}}}",
-		"connections/records.yaml":  "type: json-file\nfile: records.json\nactions:\n  save:\n    add: readings\n    sets: [value]\n",
-		"records.json":              `{"readings":[]}`,
+		"models/bad.sql":           "DROP TABLE first",
+		"syncs/counts.yaml":        "query: latest\ncollection: variants\nkey: [id]\ndestination: local\n",
+		"queries/latest.yaml":      "connection: sample\nfile: count.graphql\n",
+		"queries/count.graphql":    "{variants{id inventory{available}}}",
+		"connections/records.yaml": "type: json-file\nfile: records.json\nactions:\n  save:\n    add: readings\n    sets: [value]\n",
+		"records.json":             `{"readings":[]}`,
+		"routines/summarize.yaml":  "description: Summarize the inputs\nmodel: count\nproposes: records.save\nrun: python3 summarize.py\n",
+		"routines/summarize.py": `import json,sys,os
+raw=sys.stdin.read()
+assert "unique-secret" not in raw + str(os.environ) and "PRIVATE_ENV" not in os.environ
+report=json.loads(raw)
+assert len(report["inputs"]) == 3
+json.dump({"proposals":[{"name":"summary","set":{"value":report["data"][0]["n"]},"reason":"summary","expected":"counted"}]},sys.stdout)
+`,
 		"routines/check-count.yaml": "description: Read the count\nquery: latest\nproposes: records.save\nrun: python3 check.py\n",
 		"routines/check.py": `import json,sys,os
 raw=sys.stdin.read()
@@ -207,6 +226,30 @@ json.dump({"proposals":[{"name":"one","set":{"value":value},"reason":"counted","
 	}
 	failNextPage = false
 	run(0, "Done. Recorded as #1", "approve 1", "unique-secret")
+	run(0, "Model: count", "summarize", "unique-secret", "")
+	run(0, "Sample Store (sample, live)", "history 2")
+	originalRows := readings
+	readings = []byte(strings.Replace(string(readings), `"id": "one"`, `"id": "two"`, 1))
+	run(1, "input changed", "approve 2", "unique-secret")
+	readings = originalRows
+	failNextPage = true
+	run(1, "could not recheck count", "approve 2", "unique-secret")
+	failNextPage = false
+	// The file sorts before the simulated transport's query. A change
+	// during that later read must be caught even if the SQL count is stable.
+	editBasis := func(text string) {
+		if err := workspace.WriteFile("basis.json", []byte(text), 0o600); err != nil {
+			t.Error(err)
+		}
+	}
+	duringRead = func() { editBasis(`{"rows":[{"value":2}]}`) }
+	run(1, "input basis changed during the calculation", "approve 2", "unique-secret")
+	if contents, err := workspace.ReadFile("records.json"); err != nil || strings.Contains(string(contents), "summary") {
+		t.Fatal("used a stale local input")
+	}
+	editBasis(`{"rows":[{"value":1}]}`)
+	duringRead = func() { editBasis(`{"rows":[{"value":1,"other":2}]}`) }
+	run(0, "Done. Recorded as #2", "approve 2", "unique-secret")
 	for _, file := range []string{".dipper/state.db", "records.json"} {
 		if data, err := workspace.ReadFile(file); err != nil || strings.Contains(string(data), "unique-secret") {
 			t.Fatal("missing file or stored live credential")

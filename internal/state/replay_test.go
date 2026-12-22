@@ -38,6 +38,10 @@ func TestRefreshDuringApproval(t *testing.T) {
 	pinned := p
 	pinned.Name = "B"
 	pinned.Input.Stored.Latest = false
+	// A stored input nested under a calculation has the same protection.
+	pinned.Input = query.Evidence{Name: "total", Digest: "computed", Inputs: []query.Dependency{
+		{Table: "current", Source: pinned.Input},
+	}}
 	rows, err := reader.Suggest(ctx, "work", p.Input, []Proposal{p})
 	if err != nil {
 		t.Fatal(err)
