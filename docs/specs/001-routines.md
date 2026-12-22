@@ -1,6 +1,6 @@
 # Routines that ask before they act
 
-**Status:** draft, being built. Suggestions, limits and approvals work. `dipper history` and `dipper check` come next.
+**Status:** draft, being built. Suggestions, limits, approvals and [history](../../examples/README.md#look-back-at-a-decision) work. Settling interrupted changes with `dipper check` comes next.
 
 ## Problem
 
@@ -121,7 +121,10 @@ dipper approve 2     approve and make the change
 dipper reject 2      say no, with an optional --reason
 dipper history       list everything proposed, and what happened to it
 dipper history 2     show one in full
+dipper history B1    show a blocked suggestion and the reason
 ```
+
+History keeps the proposal as shown, not a reconstruction from today's files. The time is UTC. Decisions record the local account and any reason for rejection. Blocks have their own numbering, beginning when this feature is installed. A block cannot be approved. Skipped items are not proposals.
 
 ### When things go wrong
 
@@ -134,7 +137,7 @@ dipper history 2     show one in full
 ## Not included
 
 - Real systems. `json-file` stands in for them. Each real one will need code that knows how to talk to it, kept out of the core.
-- Noticing that the data behind a new item has changed. If the cafe's stock is recounted while an order waits, approving still places it. Updates do notice.
+- Noticing a change in the input file behind a new item. A [saved query input](002-connectors.md) is rechecked even for a new item.
 - Limits across several changes, such as "no more than $2,000 a week". Until then, many small changes can each pass.
 - Checking the script's own sums. A limit on an order's cost relies on the cost the script gives.
 - Several changes that must happen together.
@@ -153,7 +156,6 @@ dipper history 2     show one in full
 7. When a change is made but the answer is lost, or Dipper is killed partway, history says unknown, approving again sends nothing, and `dipper check` settles it.
 8. A failing script and a mistake in each kind of file give a clear error and a non-zero exit.
 
-## Open questions
+## Decisions
 
-1. Is YAML plus a script right, or should a routine be one file?
-2. Are "routine", "connection" and "action" the words we want?
+Keep the YAML definition separate from the script. A person can review permissions and limits without reading the program. Use [routine, connection and action](../../GLOSSARY.md) consistently across the files and commands.

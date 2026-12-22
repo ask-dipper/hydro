@@ -154,8 +154,14 @@ func (s *Store) migrate(ctx context.Context) error {
 		case 2:
 			_, err := tx.ExecContext(ctx, `ALTER TABLE proposals ADD COLUMN input TEXT NOT NULL DEFAULT '';
  PRAGMA user_version=3;`)
-			return err
+			if err != nil {
+				return err
+			}
+			fallthrough
 		case 3:
+			_, err := tx.ExecContext(ctx, blockSchema)
+			return err
+		case 4:
 			return nil
 		default:
 			return errors.New("they were made by a newer version of Dipper, so update Dipper first")
@@ -172,7 +178,7 @@ func (p Proposal) matchKey() Proposal {
 // Suggest records the result of a run. The routine's earlier waiting proposals
 // are replaced, as are other routines' for the same items. A proposal that
 // is unchanged keeps its number.
-func (s *Store) Suggest(ctx context.Context, routine string, proposals []Proposal) ([]Proposal, error) {
+func (s *Store) Suggest(ctx context.Context, routine string, proposals []Proposal, blocks ...Block) ([]Proposal, error) {
 	saved := make([]Proposal, 0, len(proposals))
 	err := s.transaction(ctx, func(tx *sql.Tx) error {
 		waiting, err := list(ctx, tx, Waiting)
@@ -232,7 +238,7 @@ func (s *Store) Suggest(ctx context.Context, routine string, proposals []Proposa
 				return err
 			}
 		}
-		return nil
+		return recordBlocks(ctx, tx, routine, blocks)
 	})
 	return saved, err
 }
@@ -335,10 +341,11 @@ func list(ctx context.Context, tx *sql.Tx, status Status) (found []Proposal, err
 	return found, rows.Err()
 }
 
-func scan(row interface{ Scan(...any) error }) (Proposal, error) {
+func scan(row interface{ Scan(...any) error }, extra ...any) (Proposal, error) {
 	var p Proposal
 	var evidence string
-	err := row.Scan(&p.ID, &p.Routine, &p.Connection, &p.Action, &p.Target, &p.Key, &p.Name, &p.Before, &p.Set, &p.Summary, &p.Reason, &p.Expected, &p.Note, &p.Status, &evidence)
+	fields := []any{&p.ID, &p.Routine, &p.Connection, &p.Action, &p.Target, &p.Key, &p.Name, &p.Before, &p.Set, &p.Summary, &p.Reason, &p.Expected, &p.Note, &p.Status, &evidence}
+	err := row.Scan(append(fields, extra...)...)
 	if err == nil && evidence != "" {
 		if json.Unmarshal([]byte(evidence), &p.Input) != nil || p.Input.Name == "" || p.Input.Digest == "" {
 			return p, errors.New("cannot verify the recorded input")
@@ -347,4 +354,4 @@ func scan(row interface{ Scan(...any) error }) (Proposal, error) {
 	return p, err
 }
 
-func now() string { return time.Now().UTC().Format(time.RFC3339) }
+func now() string { return time.Now().UTC().Format(time.RFC3339Nano) }

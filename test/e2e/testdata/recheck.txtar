@@ -76,6 +76,9 @@ stderr '"size" is there twice'
 cmp things.json twice.json
 ! exec dipper approve 1
 stderr 'already approved, but the change failed'
+exec dipper history 1
+stdout 'Result: Failed'
+stdout 'Because: .*"size" is there twice'
 
 # A link is followed, so the real file changes.
 mkdir real

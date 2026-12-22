@@ -1,0 +1,83 @@
+# Looking at history doesn't create state. Blocked entries can't be approved.
+exec dipper help
+stdout 'history'
+exec dipper history
+stdout 'No history in this folder'
+! exec dipper history 1
+stderr 'no history entry 1'
+! exec dipper history B1
+stderr 'no history entry B1'
+! exec dipper history 0
+stderr 'Use dipper history'
+! exec dipper history 1 2
+stderr 'Use dipper history'
+! exec dipper history B-1
+stderr 'Use dipper history'
+! exists .dipper
+
+cd examples/online-shop
+exec dipper ad-budgets
+exec dipper history
+stdout '#1  Waiting  Summer Sale'
+stdout '#2  Waiting  Spring Clearance'
+stdout 'B1  Blocked  Winter Coats'
+stdout 'B2  Blocked  Brand Search'
+exec dipper history 1
+stdout 'Proposed: .* UTC'
+stdout 'Result: Waiting'
+stdout 'dipper approve 1'
+! stdout 'Approved by'
+! exec dipper approve B1
+exec dipper history B1
+stdout 'B1 Winter Coats'
+stdout 'Result: Blocked'
+stdout 'Because: daily budget would go up by 40%, and the limit is 20%'
+! stdout 'Approved by'
+exec dipper approve 1
+exec dipper reject 2 --reason 'wait until Monday'
+cp ads.json after.json
+
+# The history describes what was actually shown, independent of later edits.
+rm routines connections notes
+exec dipper history
+stdout '#1  Made  Summer Sale'
+stdout '#2  Rejected  Spring Clearance'
+exec dipper history 1
+stdout 'daily budget: \$100 a day → \$115 a day'
+stdout 'Why: each sale costs \$8.00'
+stdout 'Expected: about 13 more sales a week'
+stdout 'Notes: Always dips in week one'
+stdout 'Routine: ad-budgets'
+stdout 'Target: json-file:ads.json#campaigns'
+stdout 'Approved by .+ at .* UTC'
+stdout 'Result: Made at .* UTC'
+exec dipper history 2
+stdout 'Rejected by .+ at .* UTC'
+stdout 'Because: wait until Monday'
+! stdout 'Approved by'
+! exec dipper history B3
+stderr 'no history entry B3'
+cmp ads.json after.json
+
+# Running a second routine replaces the first suggestion, not its record.
+cd $WORK/examples/builder
+exec dipper approve-invoices
+cp routines/approve-invoices.yaml routines/again.yaml
+exec dipper again
+exec dipper history 1
+stdout 'Result: Replaced at .* UTC'
+! stdout 'Approved by'
+exec dipper history 2
+stdout 'Routine: again'
+stdout 'Result: Waiting'
+
+# A history-only number never collides with an approval number.
+cd $WORK/examples/cafe
+exec dipper order-stock
+exec dipper approve 1
+exec dipper history B1
+stdout 'Blocked'
+stdout 'Coffee Beans'
+exec dipper history 1
+stdout 'Oat Milk'
+stdout 'Result: Made'

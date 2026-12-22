@@ -6,6 +6,8 @@ Changes a user would notice. The format follows [Keep a Changelog](https://keepa
 
 ### Added
 
+- `dipper history` shows proposals and outcomes. Use a number for the original details and decision, or `B1` to see why something was blocked.
+
 - Routines can use a saved query for a rolling period. Dipper checks it again before approval. [Try the shop's reorder routine](examples/README.md#suggest-a-reorder).
 
 - A live Shopify connection can opt into daily fulfilled and returned units by variant with `--reads products,inventory,orders`.

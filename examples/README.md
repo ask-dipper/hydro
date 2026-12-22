@@ -27,6 +27,20 @@ Things to try:
 
 To start over, move the example you tried out of `playground/` and run `just play` again. Keep any files you changed.
 
+## Look back at a decision
+
+In the copy where you ran a routine, try:
+
+```sh
+../../bin/dipper history
+../../bin/dipper history 1
+../../bin/dipper history B1
+```
+
+Choose the numbers from your list. In the café, `1` is the oat milk order. It shows the proposed quantity and cost, the reason, the expected result and any decision. `B1` is the blocked coffee order. The cost was over the limit, so you can't approve it. If the outcome is unknown, Dipper won't send the change again.
+
+History uses the records in this workspace. It doesn't rerun a script, read the original data or ask for a token. It shows the local computer account that decided, which cannot prove who was at the keyboard.
+
 ## Connect a simulated store
 
 Use an empty folder. This exercise makes no network requests. It saves **demo values only** in your operating system's credential store (macOS Keychain or Linux Secret Service). Unlock it first. Never enter a real token.

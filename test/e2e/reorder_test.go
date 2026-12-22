@@ -109,6 +109,8 @@ func testReorder(t *testing.T, dir string) {
 	run(0, "approve 2", "Done. Recorded as #2")
 	put(script, source)
 	run(1, "approve 2", "already approved")
+	run(0, "history 2", "Example Shop (shopify, simulation)", "2026-05-01 through 2026-05-30", "Result: Made", "Full revision:", "quantity: 24")
+	run(0, "history B1", "Result: Blocked", "most allowed is 23")
 	run(0, "reorder", "already one with this name", "Nothing to suggest")
 	if strings.Count(get(file), `"quantity": 24`) != 1 {
 		t.Fatalf("expected the change once: %s", get(file))

@@ -42,17 +42,8 @@ func (e Env) suggest(ctx context.Context, name string, r workspace.Routine) (err
 		e.printf("Skipped: %s\n", why)
 	}
 	var allowed []state.Proposal
+	var blocks []state.Block
 	for _, p := range results {
-		if len(p.Blocked) > 0 {
-			e.printf("Blocked: %s (%s)\n", p.Name, plan.ActionName)
-			e.showInput(input, plan.Target)
-			_, _ = fmt.Fprint(e.Stdout, summary(plan.Action, p))
-			for _, why := range p.Blocked {
-				e.printf("  Because: %s.\n", why)
-			}
-			e.printf("\n")
-			continue
-		}
 		set, err := item.Encode(p.Set)
 		if err != nil {
 			return err
@@ -63,11 +54,23 @@ func (e Env) suggest(ctx context.Context, name string, r workspace.Routine) (err
 				return err
 			}
 		}
-		allowed = append(allowed, state.Proposal{
+		proposal := state.Proposal{
 			Connection: plan.Connection, Action: plan.ActionName, Target: plan.Target, Key: plan.Action.Key(), Name: p.Name,
 			Before: string(before), Set: string(set), Summary: summary(plan.Action, p),
 			Reason: p.Reason, Expected: p.Expected, Note: p.Note, Input: input,
-		})
+		}
+		if len(p.Blocked) == 0 {
+			allowed = append(allowed, proposal)
+			continue
+		}
+		blocks = append(blocks, state.Block{Proposal: proposal, Because: strings.Join(p.Blocked, "; ")})
+		e.printf("Blocked: %s (%s)\n", p.Name, plan.ActionName)
+		e.showInput(input, plan.Target)
+		_, _ = fmt.Fprint(e.Stdout, proposal.Summary)
+		for _, why := range p.Blocked {
+			e.printf("  Because: %s.\n", why)
+		}
+		e.printf("\n")
 	}
 
 	store, err := state.Open(ctx, e.Dir)
@@ -76,7 +79,7 @@ func (e Env) suggest(ctx context.Context, name string, r workspace.Routine) (err
 	}
 	defer func() { err = errors.Join(err, store.Close()) }()
 	// Everything is saved before asking, so stopping halfway loses nothing.
-	saved, err := store.Suggest(ctx, name, allowed)
+	saved, err := store.Suggest(ctx, name, allowed, blocks...)
 	if err != nil {
 		return err
 	}
@@ -345,7 +348,7 @@ func (e Env) withState(ctx context.Context, do func(*state.Store) error) (err er
 }
 
 func (e Env) show(p state.Proposal) {
-	e.printf("#%d %s (%s)\n", p.ID, p.Name, p.Action)
+	e.printf("%s %s (%s)\n", reference(p.ID, p.Status), p.Name, p.Action)
 	e.showInput(p.Input, p.Target)
 	_, _ = fmt.Fprint(e.Stdout, cleanLines(p.Summary))
 	e.printf("  Why: %s\n  Expected: %s\n", p.Reason, p.Expected)
