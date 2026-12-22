@@ -205,9 +205,19 @@ func (s *Store) migrate(ctx context.Context) error {
 			}
 			fallthrough
 		case 7:
-			_, err := tx.ExecContext(ctx, followUpSchema)
-			return err
+			if _, err := tx.ExecContext(ctx, followUpSchema); err != nil {
+				return err
+			}
+			fallthrough
 		case 8:
+			// Older proposals allowed # in either part of file#list. If there
+			// was more than one, the approval cannot prove the intended split.
+			// Preserve every decision and in-flight attempt for recovery.
+			_, err := tx.ExecContext(ctx, `UPDATE proposals SET status='replaced',ended_at=?,comment=?
+ WHERE status='waiting' AND target GLOB 'json-file:*#*#*';
+ PRAGMA user_version=9;`, now(), "The original file and list cannot be distinguished. Run the routine again.")
+			return err
+		case 9:
 			return nil
 		default:
 			return errors.New("they were made by a newer version of Dipper, so update Dipper first")

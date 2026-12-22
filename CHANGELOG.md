@@ -4,6 +4,10 @@ Changes a user would notice. The format follows [Keep a Changelog](https://keepa
 
 ## [Unreleased]
 
+### Fixed
+
+- Two destinations could look identical when `#` appeared in a list name. Dipper now refuses those list names. Older waiting proposals with ambiguous destinations need a fresh run. Completed and interrupted changes keep their original records.
+
 ### Added
 
 - `dipper follow-up` lists completed changes awaiting a report. Record what you observed with `follow-up 1 --actual "..."` and compare it with the original expectation in history.

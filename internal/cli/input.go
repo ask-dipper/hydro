@@ -112,7 +112,14 @@ func (e Env) showInput(input query.Evidence, target string) {
 		return
 	}
 	e.showEvidence(input)
-	file, _, _ := strings.Cut(strings.TrimPrefix(target, "json-file:"), "#")
+	file := strings.TrimPrefix(target, "json-file:")
+	if strings.Count(file, "#") == 1 {
+		file, _, _ = strings.Cut(file, "#")
+	} else {
+		// Historical entries with more than one separator cannot be split
+		// reliably. Show the whole target instead of guessing a file.
+		file = target
+	}
 	e.printf("  Destination: %s (simulation)\n", file)
 }
 

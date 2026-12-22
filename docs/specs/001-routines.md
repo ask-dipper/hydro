@@ -56,7 +56,7 @@ actions:
       amount: { max: 1000 }
 ```
 
-**Actions.** An action updates something that exists (`update`) or adds something new (`add`). It can only set the fields in `sets`. An action that isn't listed isn't allowed.
+**Actions.** An action updates something that exists (`update`) or adds something new (`add`). The list name cannot contain `#`, the separator between a file and its list. Filenames can still contain it. It can only set the fields in `sets`. An action that isn't listed isn't allowed.
 
 An action that adds must set every field in `sets`, apart from any listed in `optional`. An update can fill in or clear a field, but can't turn a number into text or the like.
 

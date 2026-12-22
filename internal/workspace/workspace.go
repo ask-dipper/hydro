@@ -144,6 +144,11 @@ func (a Action) validate() error {
 	if (a.Update == "") == (a.Add == "") {
 		return errors.New(`needs either "update" or "add", and not both`)
 	}
+	// The last # in a target separates the file from the list. Filenames
+	// can include #, so lists must not.
+	if strings.Contains(a.Collection(), "#") {
+		return errors.New("the list name cannot contain #; choose a different list")
+	}
 	if len(a.Sets) == 0 {
 		return errors.New(`"sets" is missing`)
 	}

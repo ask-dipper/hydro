@@ -123,7 +123,9 @@ func (e Env) showRecord(r state.Record) {
 	case state.Sending:
 		e.printf("  The change started, but there is no recorded outcome. Dipper won't send it again. Use dipper check %d.\n", r.ID)
 	case state.Replaced:
-		e.printf("  This suggestion no longer applies. See dipper approvals for pending decisions.\n")
+		if r.Comment == "" {
+			e.printf("  This suggestion no longer applies. See dipper approvals for pending decisions.\n")
+		}
 	case state.Waiting:
 		e.printf("  To decide, use dipper approve %d or dipper reject %d.\n", r.ID, r.ID)
 	}

@@ -351,6 +351,13 @@ func (e Env) withWaiting(ctx context.Context, id int64, do func(*state.Store, st
 		case state.Rejected:
 			return fmt.Errorf("#%d was already rejected", id)
 		case state.Replaced:
+			r, err := store.Record(ctx, id, false)
+			if err != nil {
+				return err
+			}
+			if r.Comment != "" {
+				return fmt.Errorf("#%d no longer applies. %s", id, r.Comment)
+			}
 			return fmt.Errorf("#%d was replaced by a later run. See dipper approvals", id)
 		default:
 			return fmt.Errorf("#%d is %s", id, p.Status)

@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/ask-dipper/dipper/internal/query"
 )
 
 func TestUnresolvedFileBeforeReceipts(t *testing.T) {
@@ -43,14 +45,23 @@ func TestUnresolvedFileBeforeReceipts(t *testing.T) {
 	if err != nil || r.Status != Sending || r.DecidedBy != "original" || r.Attempt.Receipt != "" {
 		t.Fatalf("unexpected migration: %+v, %v", r, err)
 	}
+	r, err = s.Record(ctx, second, false)
+	if err != nil || r.Status != Replaced || !strings.Contains(r.Comment, "cannot be distinguished") {
+		t.Fatalf("ambiguous old proposal remains: %+v %v", r, err)
+	}
+	fresh, err := s.Suggest(ctx, "adjust", query.Evidence{}, []Proposal{{Target: r.Target, Key: r.Key, Name: "Two"}})
+	if err != nil || len(fresh) != 1 || fresh[0].ID == second {
+		t.Fatalf("expected a new proposal: %+v %v", fresh, err)
+	}
+	next := fresh[0].ID
 	attempt := Attempt{Destination: path, Receipt: "new"}
-	if err := s.Start(ctx, second, "other", attempt, nil); err == nil || !strings.Contains(err.Error(), "dipper check 1") {
+	if err := s.Start(ctx, next, "other", attempt, nil); err == nil || !strings.Contains(err.Error(), "dipper check 1") {
 		t.Fatalf("did not protect the original file: %v", err)
 	}
 	if err := s.Resolve(ctx, first, true, "verified earlier change", "checker"); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Start(ctx, second, "other", attempt, nil); err != nil {
+	if err := s.Start(ctx, next, "other", attempt, nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Resolve(ctx, first, false, "change my mind", "checker"); err == nil {
