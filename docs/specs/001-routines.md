@@ -99,7 +99,9 @@ Run the script in the foreground, with no prompts. Dipper keeps the terminal for
 
 Use one valid JSON value per file or answer, with no repeated field names, including inside an item. The script must spell proposal fields exactly as shown above. A repeated value could be read differently by the script, Dipper and the system receiving the change. Stop before a decision instead of choosing one. A destination list must be an array, even when empty (`[]`). List each field at most once within `sets`, `optional` or `show`. Check the edited JSON again before delivering it.
 
-**Notes** are advice for the person deciding. Text under an item's name is shown beside its proposals. Only limits are enforced.
+**Notes** are advice for the person deciding. A routine can name its own file under `notes/`. Put `notes: file.md` on an action to [share advice about the same item](../../examples/README.md#share-notes-about-an-item) across routines and connections. Match the destination file, list, identifying field and exact item name under a `## ` heading. Use UTF-8 text up to 1 MiB per file. Keep the notes folder inside the workspace, without linking elsewhere.
+
+Show matching notes from each distinct filename in order, including for blocked proposals. Save what was shown. A change to the advice for that item requires a fresh suggestion, even if the numbers stayed the same. Changing another item's heading or text doesn't. A missing file stops the run rather than silently dropping advice. Notes never change a limit and Dipper doesn't pass them to the script as input.
 
 ### What you see
 

@@ -126,6 +126,9 @@ type Action struct {
 
 	Limits limits.Limits `yaml:"limits"`
 
+	// Notes are shared with every action that identifies these same items.
+	Notes string `yaml:"notes"`
+
 	// Approval is always required for now, so this only makes it visible.
 	Approval string `yaml:"approval"`
 }
@@ -380,27 +383,34 @@ func (w Workspace) Connection(name string) (Connection, error) {
 	return c, nil
 }
 
-// SharedLimits enforces rolling limits on the same underlying collection
-// even when a different action or connection reaches it.
-func (w Workspace) SharedLimits(name string, c Connection, collection string) (limits.Limits, error) {
+// Shared collects rolling limits on a list and notes for items identified
+// by the same key. Looking up the list through an alias changes neither.
+type Shared struct {
+	Limits limits.Limits
+	Notes  []string
+}
+
+// SharedFor checks all connections for actions reaching the same list.
+func (w Workspace) SharedFor(name string, c Connection, action Action) (Shared, error) {
+	var shared Shared
 	names, err := w.ConnectionNames()
 	if err != nil {
-		return nil, err
+		return Shared{}, err
 	}
-	var shared limits.Limits
+
 	for _, alias := range names {
 		current := c
 		if alias != name {
 			kind, err := w.ConnectionType(alias)
 			if err != nil {
-				return nil, err
+				return Shared{}, err
 			}
 			if kind != "json-file" {
 				continue
 			}
 			current, err = w.Connection(alias)
 			if err != nil {
-				return nil, err
+				return Shared{}, err
 			}
 			if current.Target != c.Target {
 				continue
@@ -408,8 +418,11 @@ func (w Workspace) SharedLimits(name string, c Connection, collection string) (l
 		}
 		for _, actionName := range slices.Sorted(maps.Keys(current.Actions)) {
 			a := current.Actions[actionName]
-			if a.Collection() == collection {
-				shared = limits.Stricter(shared, a.Limits.Shared())
+			if a.Collection() == action.Collection() {
+				shared.Limits = limits.Stricter(shared.Limits, a.Limits.Shared())
+				if a.Key() == action.Key() && a.Notes != "" {
+					shared.Notes = append(shared.Notes, a.Notes)
+				}
 			}
 		}
 	}
@@ -428,50 +441,6 @@ func spelledAsOnDisk(folder, path string) error {
 		folder = filepath.Join(folder, part)
 	}
 	return nil
-}
-
-// NotesPath checks a routine's optional notes file without reading it.
-func (w Workspace) NotesPath(name string) (string, error) {
-	if name == "" {
-		return "", nil
-	}
-	if !filepath.IsLocal(name) {
-		return "", fmt.Errorf("notes %q must be inside the notes folder", name)
-	}
-	path := filepath.Join(w.Dir, "notes", name)
-	info, err := os.Stat(path)
-	if err != nil {
-		return "", err
-	}
-	if !info.Mode().IsRegular() {
-		return "", fmt.Errorf("%s: expected a notes file", path)
-	}
-	return path, nil
-}
-
-// Notes reads a notes file and returns the text under each heading.
-func (w Workspace) Notes(name string) (map[string]string, error) {
-	path, err := w.NotesPath(name)
-	if err != nil || path == "" {
-		return nil, err
-	}
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return nil, err
-	}
-	notes, heading := map[string]string{}, ""
-	for line := range strings.Lines(string(b)) {
-		if h, ok := strings.CutPrefix(line, "## "); ok {
-			heading = strings.TrimSpace(h)
-			continue
-		}
-		if strings.HasPrefix(line, "# ") {
-			heading = ""
-			continue
-		}
-		notes[heading] = strings.TrimSpace(notes[heading] + " " + strings.TrimSpace(line))
-	}
-	return notes, nil
 }
 
 func (w Workspace) read(path string, into any) error {

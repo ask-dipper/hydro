@@ -95,12 +95,20 @@ func (v validator) connection(_ context.Context, name string) error {
 	if err != nil {
 		return err
 	}
-	if kind == "json-file" {
-		_, err = v.w.Connection(name)
-	} else {
+	if kind != "json-file" {
 		_, err = querySetup(v.w, name)
+		return err
 	}
-	return err
+	conn, err := v.w.Connection(name)
+	if err != nil {
+		return err
+	}
+	for _, action := range slices.Sorted(maps.Keys(conn.Actions)) {
+		if err := v.w.CheckNotes(conn.Actions[action].Notes); err != nil {
+			return fmt.Errorf("%s: %w", action, err)
+		}
+	}
+	return nil
 }
 
 func (v validator) question(ctx context.Context, name string) error {
@@ -226,7 +234,7 @@ func (v validator) routine(ctx context.Context, name string) error {
 	if _, err := routine.Prepare(v.w, def); err != nil {
 		return err
 	}
-	if _, err := v.w.NotesPath(def.Notes); err != nil {
+	if err := v.w.CheckNotes(def.Notes); err != nil {
 		return err
 	}
 	if def.Model == "" {

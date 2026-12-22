@@ -1,0 +1,192 @@
+# Advice about this item changed while the decision was waiting.
+cd examples/builder
+cp invoices.json before.json
+exec dipper approve-invoices
+stdout '#1 INV-104'
+stdout 'Notes: Two boards were returned'
+cp $WORK/revised notes/invoices.md
+! exec dipper approve 1
+stderr 'notes for this item changed.*Run dipper approve-invoices again'
+cmp invoices.json before.json
+exec dipper history 1
+stdout 'Notes: Two boards were returned'
+! stdout 'confirmed the return'
+exec dipper approve-invoices
+stdout '#2 INV-104'
+stdout 'Notes: Jo confirmed the return'
+exec dipper history 1
+stdout 'Replaced'
+cp $WORK/other-edit notes/invoices.md
+exec dipper approve 2
+stdout 'Done. Recorded as #2'
+grep '"INV-104".*"status": "approved"' invoices.json
+
+# An action's notes are shared across routines, even other connections to
+# the same list. The script gets its normal JSON input, not the notes.
+cd ../online-shop
+cp connections/ads.yaml connections/duplicate.yaml
+cp $WORK/alias connections/alternate.yaml
+cp $WORK/try routines/try.yaml
+cp $WORK/try.py routines/try.py
+cp $WORK/local notes/extra.md
+cp $WORK/unrelated notes/unrelated.md
+cp ads.json before.json
+exec dipper try
+stdout '#1 Summer Sale'
+stdout -count=1 'Notes: Always dips in week one'
+stdout -count=1 'Notes: For this routine'
+! stdout 'never show this|already searched'
+exec dipper history 1
+stdout 'Notes: Always dips'
+stdout 'Notes: For this routine'
+
+rm connections/duplicate.yaml
+
+# A shared note doesn't lift a limit. It appears with the block and sticks
+# with its history. The routine-specific note doesn't travel with it.
+exec dipper ad-budgets
+stdout 'Blocked: Brand Search'
+stdout -count=1 'Notes: These people already searched'
+stdout -count=1 'Notes: Always dips'
+! stdout 'For this routine'
+exec dipper history B2
+stdout 'Notes: These people already searched'
+exec dipper approvals
+stdout '#2 Summer Sale'
+stdout '#3 Spring Clearance'
+cp notes/campaigns.md original.md
+cp $WORK/updated notes/campaigns.md
+! exec dipper approve 2
+stderr 'notes for this item changed'
+cmp ads.json before.json
+exec dipper ad-budgets
+stdout '#4 Summer Sale'
+stdout '#3 Spring Clearance'
+stdout 'Notes: Wait for the new figures'
+cp $WORK/without-note connections/ads.yaml
+! exec dipper approve 4
+stderr 'notes for this item changed'
+cmp ads.json before.json
+exec dipper history 4
+stdout 'Notes: Wait for the new figures'
+exec dipper history B2
+stdout 'Notes: These people already searched'
+
+# A different file or identifying field doesn't bring other advice along.
+cp ads.json there.json
+cp $WORK/shared connections/shared.yaml
+cp $WORK/there connections/alternate.yaml
+exec dipper try
+stdout 'Notes: For this routine'
+! stdout 'Wait for the new figures|never show this'
+
+# Broken links never drop a caution silently. Even an unused action is
+# checked offline. No reading from outside notes/ through a link.
+cp $WORK/unsafe connections/other.yaml
+! exec dipper validate
+stderr 'connections/other.yaml: .*notes/gone.md'
+cp $WORK/hide private.md
+symlink notes/gone.md -> ../private.md
+! exec dipper validate
+stderr 'connections/other.yaml: .*notes/'
+! stderr 'never disclose'
+! exec dipper try
+! stdout .
+! stderr 'never disclose'
+rm notes/gone.md
+cp $WORK/important notes/gone.md
+exec dipper try
+stdout 'Notes: Keep the current figure'
+! stdout 'never disclose'
+mv notes local-notes
+symlink notes -> local-notes
+! exec dipper try
+stderr 'notes folder'
+! stdout .
+-- revised --
+## INV-104
+Jo confirmed the return came through.
+-- other-edit --
+## INV-104
+Jo confirmed the return came through.
+## INV-105
+Additional information for this item only.
+-- alias --
+type: json-file
+file: ads.json
+actions:
+  revise:
+    update: campaigns
+    sets: [daily_budget]
+  other:
+    update: campaigns
+    named_by: reference
+    notes: unrelated.md
+    sets: [daily_budget]
+  different:
+    update: unrelated
+    sets: [daily_budget]
+    notes: unrelated.md
+-- try --
+description: Independent calculation
+reads: alternate
+proposes: alternate.revise
+notes: extra.md
+run: python3 try.py
+-- try.py --
+import json
+import sys
+data = sys.stdin.read()
+assert "Always dips" not in data and "For this routine" not in data
+print(json.dumps({"proposals": [
+    {"name": "Summer Sale", "set": {"daily_budget": 110},
+     "reason": "steady", "expected": "a small change"}]}))
+-- local --
+## Summer Sale
+For this routine, check the timing.
+-- unrelated --
+## Summer Sale
+never show this
+-- updated --
+## Summer Sale
+Wait for the new figures.
+-- without-note --
+type: json-file
+file: ads.json
+actions:
+  set-budget:
+    update: campaigns
+    sets: [daily_budget]
+    shown_as: {daily_budget: "$# a day"}
+    limits:
+      name: {never: ["Brand *"]}
+      daily_budget: {max_change: 20%}
+-- shared --
+type: json-file
+file: ads.json
+actions:
+  revise:
+    update: campaigns
+    sets: [daily_budget]
+    notes: campaigns.md
+-- there --
+type: json-file
+file: there.json
+actions:
+  revise:
+    update: campaigns
+    sets: [daily_budget]
+-- unsafe --
+type: json-file
+file: there.json
+actions:
+  adjust:
+    update: campaigns
+    sets: [daily_budget]
+    notes: gone.md
+-- hide --
+## Summer Sale
+never disclose
+-- important --
+## Summer Sale
+Keep the current figure.

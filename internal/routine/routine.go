@@ -26,6 +26,7 @@ type Plan struct {
 	ActionName string
 	Action     workspace.Action
 	Limits     limits.Limits
+	NoteFiles  []string
 	Items      jsonfile.Collection
 	File       string // workspace-relative destination, independent of the connection name
 	Target     string // which items these are, whatever the connection is called
@@ -58,18 +59,19 @@ func Prepare(w workspace.Workspace, r workspace.Routine) (Plan, error) {
 	if err := action.ValidateLimits(r.Limits); err != nil {
 		return Plan{}, fmt.Errorf("routine limits: %w", err)
 	}
-	shared, err := w.SharedLimits(name, conn, action.Collection())
+	shared, err := w.SharedFor(name, conn, action)
 	if err != nil {
 		return Plan{}, fmt.Errorf("cannot verify shared limits: %w", err)
 	}
-	if err := action.ValidateLimits(shared); err != nil {
+	if err := action.ValidateLimits(shared.Limits); err != nil {
 		return Plan{}, fmt.Errorf("shared limits: %w", err)
 	}
 	return Plan{
 		Connection: name,
 		ActionName: actionName,
 		Action:     action,
-		Limits:     limits.Stricter(limits.Stricter(action.Limits, r.Limits), shared),
+		Limits:     limits.Stricter(limits.Stricter(action.Limits, r.Limits), shared.Limits),
+		NoteFiles:  append(shared.Notes, r.Notes),
 		Items:      jsonfile.Collection{Path: conn.Path, Name: action.Collection(), Key: action.Key(), Adding: action.Add != ""},
 		File:       strings.TrimPrefix(conn.Target, "json-file:"),
 		Target:     conn.Target + "#" + action.Collection(),
@@ -141,7 +143,7 @@ func (p Plan) Propose(ctx context.Context, w workspace.Workspace, r workspace.Ro
 	if len(data) > 64<<20 {
 		return nil, nil, errors.New("script input exceeds 64 MiB; narrow the selection or use a model")
 	}
-	notes, err := w.Notes(r.Notes)
+	notes, err := w.Notes(p.NoteFiles)
 	if err != nil {
 		return nil, nil, err
 	}

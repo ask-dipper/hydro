@@ -1,5 +1,4 @@
 description: Suggest daily ad budget changes
 reads: ads
 proposes: ads.set-budget
-notes: campaigns.md
 run: python3 ad-budgets.py

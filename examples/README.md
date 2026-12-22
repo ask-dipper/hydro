@@ -49,6 +49,14 @@ In a fresh copy of `playground/cafe`, run `../../bin/dipper order-stock` and pre
 
 For a routine reading a file directly, the script can see the whole file. Even a formatting edit can mean a fresh run. You can still approve several independent changes proposed together. Dipper checks for the exact file its preceding approval wrote and shows the earlier change's number. A manual edit or another routine's write doesn't qualify. Use a [model](../docs/models.md) to select just the fields you need.
 
+## Share notes about an item
+
+In a fresh `playground/online-shop`, run `../../bin/dipper ad-budgets`. Press Enter to leave both decisions waiting. The note about the first week appears beside Summer Sale. The note on Brand Search appears beside a blocked change.
+
+Edit the line under `## Summer Sale` in [`notes/campaigns.md`](online-shop/notes/campaigns.md) to say “Wait for the returns report.” Try `../../bin/dipper approve 1`. Dipper asks for a fresh run. Run `ad-budgets` again. Summer Sale gets the new advice and a new number. Spring Clearance keeps its number. `history 1` still shows the original note.
+
+The [action](online-shop/connections/ads.yaml) names the file with `notes: campaigns.md`. That shares the reminder with every routine changing the same list in the same file, even under another connection name. The identifying field and item name must match exactly. To keep advice specific to one routine, put `notes:` on the [routine instead](builder/routines/approve-invoices.yaml). Both can apply together. Keep notes suitable for everyone with access to this workspace. A note can explain a limit, but only the limit can block a change.
+
 ## Limit several changes together
 
 In a fresh copy of the café, run `../../bin/dipper order-stock` and approve the $115 oat milk order. Coffee at $532 is over the $500 per-order limit. Edit the coffee's `unit_cost` in `stock.json` from 14 to 13 and run the routine again.

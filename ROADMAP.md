@@ -36,7 +36,7 @@ Business data can stay at its source. When the business chooses to keep a copy, 
 |---|---|---|
 | 1. Routines | Proposals, approvals and results | A notes file, shown beside each proposal |
 | 2. Real data in | Verified connections and the sources behind proposals | What the data means, such as "spend excludes tax" |
-| 3. History, analysis and schedules | Sync attempts, data versions and scheduled work | Notes about one thing, such as a supplier, shared by every routine that touches it |
+| 3. History, analysis and schedules | Sync attempts, data versions and scheduled work | [Notes about one item](examples/README.md#share-notes-about-an-item), shared by every routine that touches it |
 | 4. Look back | Expected against actual | Lessons Dipper suggests and a person accepts |
 | 5. Real changes out | Safe recovery after a crash or restore | Who may see what |
 

@@ -53,6 +53,7 @@ Blocked: Winter Coats (set-budget)
 
 Blocked: Brand Search (set-budget)
   daily budget: $40 a day → $44 a day
+  Notes: These people already searched for our name, so they'd probably buy anyway.
   Because: name matches "Brand *", which is never allowed.
 
 #1 Summer Sale (set-budget)

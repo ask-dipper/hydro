@@ -97,6 +97,7 @@ func (e Env) suggest(ctx context.Context, name string, r workspace.Routine) (err
 		e.printf("Blocked: %s (%s)\n", block.Name, plan.ActionName)
 		e.showInput(input, plan.Target)
 		_, _ = fmt.Fprint(e.Stdout, block.Summary, block.Projection)
+		e.showNotes(block.Note)
 		e.showAdvice(block.Advice)
 		for _, why := range block.Because {
 			e.printf("  Because: %s.\n", why)
@@ -283,6 +284,13 @@ func (e Env) attempt(ctx context.Context, store *state.Store, p state.Proposal) 
 			return fmt.Errorf("could not recheck %s: %w", r.Reads, err)
 		}
 	}
+	notes, err := w.Notes(plan.NoteFiles)
+	if err != nil {
+		return err
+	}
+	if notes[p.Name] != p.Note {
+		return fmt.Errorf("the notes for this item changed. %s", stale)
+	}
 	receipt, err := journal.Stage(plan.File)
 	if err != nil {
 		return err
@@ -420,10 +428,17 @@ func (e Env) show(p state.Proposal) {
 	}
 	_, _ = fmt.Fprint(e.Stdout, cleanLines(p.Summary+p.Projection))
 	e.printf("  Why: %s\n  Expected: %s\n", p.Reason, p.Expected)
-	if p.Note != "" {
-		e.printf("  Notes: %s\n", p.Note)
-	}
+	e.showNotes(p.Note)
 	e.showAdvice(p.Advice)
+}
+
+func (e Env) showNotes(notes string) {
+	if notes == "" {
+		return
+	}
+	for note := range strings.SplitSeq(notes, "\n") {
+		e.printf("  Notes: %s\n", note)
+	}
 }
 
 func looksDifferent(s string) bool {
