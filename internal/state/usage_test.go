@@ -10,6 +10,7 @@ import (
 
 	"github.com/ask-dipper/dipper/internal/item"
 	"github.com/ask-dipper/dipper/internal/limits"
+	"github.com/ask-dipper/dipper/internal/query"
 )
 
 func weekly(t *testing.T) limits.Totals {
@@ -34,7 +35,7 @@ func TestConcurrentTotal(t *testing.T) {
 		stores[i] = s
 		defer func() { _ = s.Close() }()
 	}
-	rows, err := stores[0].Suggest(ctx, "tidy", []Proposal{{Target: "things", Name: "One", Set: `{"size":6}`}, {Target: "things", Name: "Two", Set: `{"size":6}`}})
+	rows, err := stores[0].Suggest(ctx, "tidy", query.Evidence{}, []Proposal{{Target: "things", Name: "One", Set: `{"size":6}`}, {Target: "things", Name: "Two", Set: `{"size":6}`}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +67,7 @@ func TestRollingWindow(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = s.Close() }()
-	rows, err := s.Suggest(ctx, "tidy", []Proposal{{Target: "things", Name: "One", Before: `{"size":6}`, Set: `{"state":"ready"}`}})
+	rows, err := s.Suggest(ctx, "tidy", query.Evidence{}, []Proposal{{Target: "things", Name: "One", Before: `{"size":6}`, Set: `{"state":"ready"}`}})
 	if err != nil {
 		t.Fatal(err)
 	}

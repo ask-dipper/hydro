@@ -58,9 +58,7 @@ func (w Workspace) Query(name string) (Query, []byte, error) {
 // Routine is a file in routines/. Its file name is its command.
 type Routine struct {
 	Description string `yaml:"description"`
-	Reads       string `yaml:"reads"`
-	Query       string `yaml:"query"`
-	LastDays    Days   `yaml:"last_complete_days"`
+	Input       `yaml:",inline"`
 	Proposes    string `yaml:"proposes"`
 	Notes       string `yaml:"notes"`
 	Run         string `yaml:"run"`
@@ -219,11 +217,8 @@ func (w Workspace) Routine(name string) (Routine, error) {
 	if err := r.Limits.ValidateTotals(); err != nil {
 		return r, fmt.Errorf("%s: %w", path, err)
 	}
-	if (r.Reads == "") == (r.Query == "") {
-		return r, fmt.Errorf("%s: choose one input, reads for a file connection or query for a saved query", path)
-	}
-	if r.Query == "" && r.LastDays != 0 {
-		return r, fmt.Errorf("%s: last_complete_days requires a saved query", path)
+	if err := r.validate(); err != nil {
+		return r, fmt.Errorf("%s: %w", path, err)
 	}
 	err := required(path, "description", r.Description, "proposes", r.Proposes, "run", r.Run)
 	if err != nil {

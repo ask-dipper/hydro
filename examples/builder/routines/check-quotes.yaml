@@ -1,0 +1,5 @@
+description: Ask about differences in a saved set of bills
+sync: bills
+version: 1
+proposes: questions.raise-query
+run: python3 check-quotes.py

@@ -1,0 +1,178 @@
+# An explicit version replays the same data even if the source changes.
+cd examples/builder
+! exec dipper check-quotes
+stderr 'no stored data'
+exec dipper sync bills
+exec dipper check-quotes
+stderr 'Sync bills will feed a local script'
+stdout '#1 INV-106'
+stdout 'Sync: bills, version 1 \(pinned\)'
+stdout 'extra \$60'
+! grep 'Bright Electrics' .dipper/state.db
+cp $WORK/revised invoices.json
+exec dipper sync bills
+exec dipper data bills
+! stdout '310'
+exec dipper check-quotes
+stdout '#1 INV-106'
+stdout 'version 1 shows \$310'
+exec dipper approve 1
+exec dipper history 1
+stdout 'Sync: bills, version 1 \(pinned\)'
+stdout 'Result: Made'
+grep 'extra \$60' questions.json
+cmp invoices.json $WORK/revised
+
+# Latest is deliberate. Stale, missing or expired versions never fall back.
+cd $WORK
+exec dipper sync readings
+exec dipper suggest
+stdout '#1 entry'
+stdout 'version 1 \(latest\)'
+stdout 'Maximum age:'
+! stdout 'script diagnostic'
+! stderr 'script diagnostic'
+cp updated source.json
+exec dipper sync readings
+! exec dipper approve 1
+stderr 'the input changed'
+! grep 'entry' result.json
+exec dipper suggest
+stdout '#2 entry'
+stdout 'version 2 \(latest\)'
+exec dipper sync readings
+! exec dipper approve 2
+stderr 'input changed'
+
+# A pinned definition cannot silently follow a newer version.
+cp pinned routines/suggest.yaml
+exec dipper suggest
+stdout '#3 entry'
+stdout 'version 2 \(pinned\)'
+cp broken source.json
+! exec dipper sync readings
+cp latest routines/suggest.yaml
+! exec dipper suggest
+stderr 'latest attempt is failed'
+cp pinned routines/suggest.yaml
+exec dipper suggest
+stdout '#3 entry'
+rm source.json
+! exec dipper approve 3
+stderr 'could not recheck'
+cp updated source.json
+exec dipper sync readings
+! exec dipper approve 3
+stderr 'version 2 of readings has expired'
+! exec dipper suggest
+stderr 'version 2 of readings has expired'
+! grep 'entry' result.json
+exec dipper history 3
+stdout 'Sync: readings, version 2 \(pinned\)'
+stdout 'Result: Waiting'
+
+# Guard against malformed settings, not just missing data.
+cp no-age routines/suggest.yaml
+! exec dipper suggest
+stderr 'latest requires max_age'
+cp invalid-age routines/suggest.yaml
+! exec dipper suggest
+stderr 'positive number of seconds'
+cp invalid-version routines/suggest.yaml
+! exec dipper suggest
+stderr 'positive whole number'
+cp no-version routines/suggest.yaml
+! exec dipper suggest
+stderr 'choose a version'
+cp not-sync routines/suggest.yaml
+! exec dipper suggest
+stderr 'require a sync'
+cp latest routines/suggest.yaml
+exec dipper suggest
+stdout '#4 entry'
+cp pinned-current routines/suggest.yaml
+! exec dipper approve 4
+stderr 'input changed'
+cp latest routines/suggest.yaml
+exec dipper approve 4
+grep '"value": 7' result.json
+! grep 'do-not-save' .dipper/state.db
+-- revised --
+{"invoices":[{"name":"INV-106","supplier":"Bright Electrics","amount":250,"quoted":250}]}
+-- connections/inputs.yaml --
+type: json-file
+file: source.json
+-- connections/outputs.yaml --
+type: json-file
+file: result.json
+actions:
+  record:
+    add: changes
+    sets: [value]
+-- result.json --
+{"changes":[]}
+-- source.json --
+{"values":[{"id":"response","value":5,"other":"do-not-save"}]}
+-- updated --
+{"values":[{"id":"response","value":7,"other":"do-not-save"}]}
+-- broken --
+{}
+-- syncs/readings.yaml --
+reads: inputs
+collection: values
+key: [id]
+destination: local
+keep_versions: 2
+-- routines/suggest.yaml --
+description: Read the latest
+sync: readings
+version: latest
+max_age: 1h
+proposes: outputs.record
+run: python3 copy.py
+-- latest --
+description: Read the latest
+sync: readings
+version: 'latest'
+max_age: "1h"
+proposes: outputs.record
+run: python3 copy.py
+-- pinned --
+description: Replay
+sync: readings
+version: 2
+proposes: outputs.record
+run: python3 copy.py
+-- pinned-current --
+description: Replay
+sync: readings
+version: 4
+proposes: outputs.record
+run: python3 copy.py
+-- no-age --
+description: Invalid
+sync: readings
+version: latest
+-- invalid-age --
+description: Invalid
+sync: readings
+version: latest
+max_age: 0h
+-- invalid-version --
+description: Invalid
+sync: readings
+version: 1.5
+-- no-version --
+description: Invalid
+sync: readings
+-- not-sync --
+description: Invalid
+reads: inputs
+version: 1
+-- routines/copy.py --
+import json,sys
+snapshot=json.load(sys.stdin)
+assert snapshot['sync']=='readings'
+print('script diagnostic',file=sys.stderr)
+value=snapshot['data']['values'][0]['value']
+json.dump({'proposals':[{'name':'entry','set':{'value':value},'reason':'r','expected':'e'}]},sys.stdout)

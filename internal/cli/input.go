@@ -15,7 +15,7 @@ import (
 )
 
 func (e Env) routineInput(ctx context.Context, w workspace.Workspace, r workspace.Routine) ([]byte, query.Evidence, error) {
-	if r.Query == "" {
+	if r.Reads != "" {
 		source, err := w.Connection(r.Reads)
 		if err != nil {
 			return nil, query.Evidence{}, err
@@ -23,30 +23,64 @@ func (e Env) routineInput(ctx context.Context, w workspace.Workspace, r workspac
 		data, err := os.ReadFile(source.Path)
 		return data, query.Evidence{}, err
 	}
-	_, _ = fmt.Fprintf(e.Stderr, "Query %s will feed a local script. Proposal details and explanations are recorded. Use only trusted scripts.\n", clean(r.Query))
-	answer, err := e.readQuery(ctx, r.Query, "", query.Request{}, int(r.LastDays))
-	if err != nil {
-		return nil, query.Evidence{}, err
+	label := "Query " + r.Query
+	if r.Sync != "" {
+		label = "Sync " + r.Sync
 	}
-	data, err := json.Marshal(answer)
-	return data, answer.Evidence(r.Query), err
+	_, _ = fmt.Fprintf(e.Stderr, "%s will feed a local script. Proposal details and explanations are recorded. Use only trusted scripts.\n", clean(label))
+	return e.readInput(ctx, r.Input)
 }
 
-// Re-read the source without running a script again during approval. Only
-// observation time may change. No result rows go into the proposal record.
+func (e Env) readInput(ctx context.Context, input workspace.Input) ([]byte, query.Evidence, error) {
+	var empty query.Evidence
+	if input.Sync != "" {
+		selected := int64(input.Version)
+		latest := input.Version == workspace.Latest
+		if latest {
+			selected = 0
+		}
+		snapshot, err := e.readVersion(ctx, input.Sync, selected)
+		if err != nil {
+			return nil, empty, err
+		}
+		stored := query.Retained{Number: snapshot.Version, Latest: latest, OldestAt: snapshot.OldestRead(), MaxAge: time.Duration(input.MaxAge)}
+		if err := stored.Fresh(input.Sync, snapshot.ObservedAt, time.Now()); err != nil {
+			return nil, empty, err
+		}
+		data, err := json.Marshal(snapshot)
+		if err != nil {
+			return nil, empty, err
+		}
+		evidence := (query.Answer{Observation: snapshot.Observation, Data: data}).Evidence(input.Sync)
+		evidence.Stored = stored
+		return data, evidence, nil
+	}
+	answer, err := e.readQuery(ctx, input.Query, "", query.Request{}, int(input.LastDays))
+	if err != nil {
+		return nil, empty, err
+	}
+	data, err := json.Marshal(answer)
+	return data, answer.Evidence(input.Query), err
+}
+
+// Re-read the input without running a script during approval. For a stored
+// answer this rechecks access, retention, selection and any maximum age.
 func (e Env) recheckInput(ctx context.Context, r workspace.Routine, p state.Proposal) error {
 	stale := fmt.Errorf("the input changed. Run dipper %s again for a fresh suggestion", p.Routine)
-	if r.Query != p.Input.Name {
-		return stale
-	}
-	if r.Query == "" {
+	if r.Reads != "" {
+		if p.Input.Name != "" {
+			return stale
+		}
 		return nil
 	}
-	answer, err := e.readQuery(ctx, r.Query, "", query.Request{}, int(r.LastDays))
-	if err != nil {
-		return fmt.Errorf("could not recheck %s: %w", r.Query, err)
+	if r.Query+r.Sync != p.Input.Name || (r.Sync != "") != (p.Input.Stored.Number != 0) {
+		return stale
 	}
-	if answer.Evidence(r.Query).Facts() != p.Input.Facts() {
+	_, current, err := e.readInput(ctx, r.Input)
+	if err != nil {
+		return fmt.Errorf("could not recheck %s: %w", p.Input.Name, err)
+	}
+	if current.Facts() != p.Input.Facts() {
 		return stale
 	}
 	return nil
@@ -61,7 +95,21 @@ func (e Env) showInput(input query.Evidence, target string) {
 		mode = "simulation"
 	}
 	e.printf("  Source: %s (%s, %s), read %s\n", input.Account, input.Connection, mode, input.ObservedAt.UTC().Format("2006-01-02 15:04:05 UTC"))
-	e.printf("  Query: %s, revision %.12s\n", input.Name, input.Revision)
+	if stored := input.Stored; stored.Number > 0 {
+		selection := "pinned"
+		if stored.Latest {
+			selection = "latest"
+		}
+		e.printf("  Sync: %s, version %d (%s)\n", input.Name, stored.Number, selection)
+		if !stored.OldestAt.Equal(input.ObservedAt) {
+			e.printf("  Oldest part read: %s\n", displayTime(stored.OldestAt.Format(time.RFC3339)))
+		}
+		if stored.MaxAge > 0 {
+			e.printf("  Maximum age: %s\n", stored.AgeLimit())
+		}
+	} else {
+		e.printf("  Query: %s, revision %.12s\n", input.Name, input.Revision)
+	}
 	if input.From != "" {
 		last, _ := time.Parse(time.DateOnly, input.To)
 		e.printf("  Period: %s through %s (%s)\n", input.From, last.AddDate(0, 0, -1).Format(time.DateOnly), input.TimeZone)
@@ -80,12 +128,12 @@ func (e Env) verifiedRoutine(ctx context.Context, w workspace.Workspace, p state
 	if err := e.recheckInput(ctx, r, p); err != nil {
 		return r, err
 	}
-	if r.Query != "" {
+	if r.Reads == "" {
 		current, err := w.Routine(p.Routine)
 		if err != nil {
 			return r, err
 		}
-		if r.Query != current.Query || r.LastDays != current.LastDays {
+		if r.Input != current.Input {
 			return r, errors.New("routine input changed during verification; try again")
 		}
 		r = current

@@ -39,9 +39,6 @@ func (e Env) suggest(ctx context.Context, name string, r workspace.Routine) (err
 	if err != nil {
 		return err
 	}
-	for _, why := range skipped {
-		e.printf("Skipped: %s\n", why)
-	}
 	store, err := state.Open(ctx, e.Dir)
 	if err != nil {
 		return err
@@ -67,7 +64,7 @@ func (e Env) suggest(ctx context.Context, name string, r workspace.Routine) (err
 		proposal := state.Proposal{
 			Connection: plan.Connection, Action: plan.ActionName, Target: plan.Target, Key: plan.Action.Key(), Name: p.Name,
 			Before: string(before), Set: string(set), Summary: summary(plan.Action, p),
-			Reason: p.Reason, Expected: p.Expected, Note: p.Note, Input: input,
+			Reason: p.Reason, Expected: p.Expected, Note: p.Note,
 		}
 		if len(p.Blocked) == 0 && len(used) > 0 {
 			lines, why := used.Check(p.Before.With(p.Set))
@@ -80,20 +77,24 @@ func (e Env) suggest(ctx context.Context, name string, r workspace.Routine) (err
 			allowed = append(allowed, proposal)
 			continue
 		}
-		blocks = append(blocks, state.Block{Proposal: proposal, Because: strings.Join(p.Blocked, "; ")})
-		e.printf("Blocked: %s (%s)\n", p.Name, plan.ActionName)
+		blocks = append(blocks, state.Block{Proposal: proposal, Because: p.Blocked})
+	}
+	// Don't show even a skipped or blocked result if its input expired.
+	saved, err := store.Suggest(ctx, name, input, allowed, blocks...)
+	if err != nil {
+		return err
+	}
+	for _, why := range skipped {
+		e.printf("Skipped: %s\n", why)
+	}
+	for _, block := range blocks {
+		e.printf("Blocked: %s (%s)\n", block.Name, plan.ActionName)
 		e.showInput(input, plan.Target)
-		_, _ = fmt.Fprint(e.Stdout, proposal.Summary, proposal.Projection)
-		for _, why := range p.Blocked {
+		_, _ = fmt.Fprint(e.Stdout, block.Summary, block.Projection)
+		for _, why := range block.Because {
 			e.printf("  Because: %s.\n", why)
 		}
 		e.printf("\n")
-	}
-
-	// Everything is saved before asking, so stopping halfway loses nothing.
-	saved, err := store.Suggest(ctx, name, allowed, blocks...)
-	if err != nil {
-		return err
 	}
 	if len(saved) == 0 {
 		e.printf("Nothing to suggest.\n")

@@ -147,7 +147,7 @@ func (p Plan) Propose(ctx context.Context, w workspace.Workspace, r workspace.Ro
 	cmd := exec.CommandContext(ctx, "sh", "-c", r.Run) //nolint:gosec // running the workspace's script is the point
 	cmd.Dir = filepath.Join(w.Dir, "routines")
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = bytes.NewReader(data), &stdout, stderr
-	if r.Query != "" {
+	if r.Reads == "" {
 		// Keep the parent environment and accidental data dumps on stderr out
 		// of this exchange. This does not sandbox an untrusted script.
 		cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "LANG=" + os.Getenv("LANG"), "PYTHONUTF8=1"}
@@ -158,7 +158,7 @@ func (p Plan) Propose(ctx context.Context, w workspace.Workspace, r workspace.Ro
 	}
 	proposals, skipped, err := parse(stdout.Bytes())
 	if err != nil {
-		if r.Query != "" {
+		if r.Reads == "" {
 			return nil, nil, errors.New("the script did not return valid proposals; check its input fields and output format")
 		}
 		return nil, nil, fmt.Errorf("the script's answer can't be used (%s): %w", r.Run, err)

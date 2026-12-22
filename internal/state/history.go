@@ -5,6 +5,9 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"strings"
+
+	"github.com/ask-dipper/dipper/internal/query"
 )
 
 // A blocked suggestion never receives an approvable number. Keep its own
@@ -26,18 +29,19 @@ const Blocked Status = "blocked"
 // Block is a suggestion refused before the approval step.
 type Block struct {
 	Proposal
-	Because string
+	Because []string
 }
 
-func recordBlocks(ctx context.Context, tx *sql.Tx, routine string, blocks []Block) error {
+func recordBlocks(ctx context.Context, tx *sql.Tx, routine string, input query.Evidence, blocks []Block) error {
 	for _, b := range blocks {
 		p := b.Proposal
+		p.Input = input
 		p.Routine, p.Status = routine, Blocked
 		detail, err := json.Marshal(p)
 		if err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO blocks (created_at,routine,action,name,details,reason) VALUES(?,?,?,?,?,?)`, now(), routine, p.Action, p.Name, string(detail), b.Because); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO blocks (created_at,routine,action,name,details,reason) VALUES(?,?,?,?,?,?)`, now(), routine, p.Action, p.Name, string(detail), strings.Join(b.Because, "; ")); err != nil {
 			return err
 		}
 	}

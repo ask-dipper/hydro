@@ -19,6 +19,17 @@ type Span struct {
 	ObservedAt time.Time `json:"observedAt"`
 }
 
+// OldestRead reports the age of the least recently refreshed part.
+func (i Info) OldestRead() time.Time {
+	oldest := i.ObservedAt
+	for _, part := range i.Coverage {
+		if part.ObservedAt.Before(oldest) {
+			oldest = part.ObservedAt
+		}
+	}
+	return oldest
+}
+
 // Extend replaces the whole newly read range, including any deletions. Never
 // describe a gap between independent reads as a period with zero activity.
 func (s Snapshot) Extend(previous Snapshot) (Snapshot, error) {

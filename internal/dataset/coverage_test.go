@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/ask-dipper/dipper/internal/query"
 )
 
 func dated(t *testing.T, from, to string, second int64, rows string) Snapshot {
@@ -15,6 +17,25 @@ func dated(t *testing.T, from, to string, second int64, rows string) Snapshot {
 		t.Fatal(err)
 	}
 	return result
+}
+
+func TestFreshnessAcrossWindows(t *testing.T) {
+	old := dated(t, "2026-01-01", "2026-01-07", 1, "[]")
+	patch := dated(t, "2026-01-06", "2026-01-07", 3601, "[]")
+	combined, err := patch.Extend(old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	requirement := query.Retained{Number: 2, Latest: true, MaxAge: time.Hour, OldestAt: combined.OldestRead()}
+	if err := requirement.Fresh("measurements", combined.ObservedAt, patch.ObservedAt); err != nil {
+		t.Fatal(err)
+	}
+	if err := requirement.Fresh("measurements", combined.ObservedAt, patch.ObservedAt.Add(time.Nanosecond)); err == nil || !strings.Contains(err.Error(), "too old") {
+		t.Fatalf("forgot older range: %v", err)
+	}
+	if err := requirement.Fresh("measurements", combined.ObservedAt, old.ObservedAt); err == nil {
+		t.Fatal("accepted a future observation")
+	}
 }
 
 // The visible CLI can exercise backfills. Varying a period's underlying

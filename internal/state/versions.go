@@ -11,6 +11,9 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"time"
+
+	"github.com/ask-dipper/dipper/internal/query"
 
 	"github.com/ask-dipper/dipper/internal/dataset"
 )
@@ -138,6 +141,28 @@ func (r *Refresh) Publish(ctx context.Context, snapshot dataset.Snapshot, keep i
 		return 0, err
 	}
 	return version, nil
+}
+
+// A refresh can commit while a script runs or after the CLI's source
+// check. Verify retention, selection and freshness again under the same
+// write transaction as the suggestion or the decision.
+func checkInput(ctx context.Context, tx *sql.Tx, input query.Evidence) error {
+	v := input.Stored
+	if v.Number == 0 {
+		return nil
+	}
+	var usable bool
+	err := tx.QueryRowContext(ctx, `SELECT EXISTS(
+ SELECT 1 FROM sync_runs WHERE name=? AND version=? AND status='complete' AND retained=1
+ AND (?=0 OR id=(SELECT max(id) FROM sync_runs WHERE name=?)))`,
+		input.Name, v.Number, v.Latest, input.Name).Scan(&usable)
+	if err != nil {
+		return err
+	}
+	if !usable {
+		return fmt.Errorf("%s version %d is no longer available or current; run the routine again", input.Name, v.Number)
+	}
+	return v.Fresh(input.Name, input.ObservedAt, time.Now())
 }
 
 // Snapshot reads an authorized version. Zero means the latest attempt must

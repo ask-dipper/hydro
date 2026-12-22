@@ -219,9 +219,13 @@ func (p Proposal) matchKey() Proposal {
 // Suggest records the result of a run. The routine's earlier waiting proposals
 // are replaced, as are other routines' for the same items. A proposal that
 // is unchanged keeps its number.
-func (s *Store) Suggest(ctx context.Context, routine string, proposals []Proposal, blocks ...Block) ([]Proposal, error) {
+func (s *Store) Suggest(ctx context.Context, routine string, input query.Evidence, proposals []Proposal, blocks ...Block) ([]Proposal, error) {
 	saved := make([]Proposal, 0, len(proposals))
 	err := s.transaction(ctx, func(tx *sql.Tx) error {
+		// Empty and fully blocked results can replace earlier suggestions too.
+		if err := checkInput(ctx, tx, input); err != nil {
+			return err
+		}
 		waiting, err := list(ctx, tx, Waiting)
 		if err != nil {
 			return err
@@ -234,6 +238,7 @@ func (s *Store) Suggest(ctx context.Context, routine string, proposals []Proposa
 		replacing := map[[2]string]bool{}
 		keys := map[string]string{}
 		for _, p := range proposals {
+			p.Input = input
 			p.ID, p.Routine, p.Status = 0, routine, Waiting
 			if old, ok := same[p.matchKey()]; ok {
 				// Preserve the original observation time with the original number.
@@ -279,7 +284,7 @@ func (s *Store) Suggest(ctx context.Context, routine string, proposals []Proposa
 				return err
 			}
 		}
-		return recordBlocks(ctx, tx, routine, blocks)
+		return recordBlocks(ctx, tx, routine, input, blocks)
 	})
 	return saved, err
 }
@@ -316,10 +321,11 @@ type Attempt struct{ Destination, Receipt string }
 // Start records approval and the receipt before touching the destination.
 func (s *Store) Start(ctx context.Context, id int64, by string, attempt Attempt, rules limits.Totals) error {
 	return s.transaction(ctx, func(tx *sql.Tx) error {
-		var target, key, name string
-		if err := tx.QueryRowContext(ctx, "SELECT target,item_key,name FROM proposals WHERE id = ?", id).Scan(&target, &key, &name); err != nil {
+		p, err := scan(tx.QueryRowContext(ctx, `SELECT `+columns+` FROM proposals WHERE id=?`, id))
+		if err != nil {
 			return err
 		}
+		target, key, name := p.Target, p.Key, p.Name
 		// With a different key we can't prove the two items are distinct.
 		active, err := list(ctx, tx, Sending)
 		if err != nil {
@@ -351,17 +357,16 @@ func (s *Store) Start(ctx context.Context, id int64, by string, attempt Attempt,
 			if err != nil {
 				return err
 			}
-			var before, set string
-			if err := tx.QueryRowContext(ctx, "SELECT before,set_to FROM proposals WHERE id=?", id).Scan(&before, &set); err != nil {
-				return err
-			}
-			fields, err := resultingFields(before, set)
+			fields, err := resultingFields(p.Before, p.Set)
 			if err != nil {
 				return err
 			}
 			if _, why := used.Check(fields); len(why) > 0 {
 				return errors.New(strings.Join(why, ", and "))
 			}
+		}
+		if err := checkInput(ctx, tx, p.Input); err != nil {
+			return err
 		}
 		if err := decide(ctx, tx, id, Sending, by, ""); err != nil {
 			return err

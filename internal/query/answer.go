@@ -25,13 +25,46 @@ type Answer struct {
 	Data json.RawMessage `json:"data"`
 }
 
+// Retained identifies the exact copy used and, on a rolling history,
+// the oldest read contributing to it.
+type Retained struct {
+	Number   int64         `json:"number"`
+	Latest   bool          `json:"latest"`
+	MaxAge   time.Duration `json:"maxAge,omitempty"`
+	OldestAt time.Time     `json:"oldestAt"`
+}
+
+// AgeLimit formats the limit in whole hours, minutes or seconds.
+func (r Retained) AgeLimit() string {
+	switch {
+	case r.MaxAge%time.Hour == 0:
+		return fmt.Sprintf("%dh", r.MaxAge/time.Hour)
+	case r.MaxAge%time.Minute == 0:
+		return fmt.Sprintf("%dm", r.MaxAge/time.Minute)
+	default:
+		return r.MaxAge.String()
+	}
+}
+
+// Fresh refuses stale data, including old ranges in a recent backfill.
+func (r Retained) Fresh(name string, observed, now time.Time) error {
+	if r.OldestAt.IsZero() || observed.IsZero() || observed.After(now) || r.OldestAt.After(observed) {
+		return fmt.Errorf("could not verify when %s version %d was read", name, r.Number)
+	}
+	if r.MaxAge > 0 && now.Sub(r.OldestAt) > r.MaxAge {
+		return fmt.Errorf("%s version %d is too old (max_age %s); refresh the required data before using it", name, r.Number, r.AgeLimit())
+	}
+	return nil
+}
+
 // Evidence ties a proposal to one saved definition and the facts it saw.
 // An arbitrary script can depend on any part of the result. Treat any
 // change as significant, without keeping the result itself.
 type Evidence struct {
 	Observation
-	Name   string `json:"name"`
-	Digest string `json:"digest"`
+	Name   string   `json:"name"`
+	Digest string   `json:"digest"`
+	Stored Retained `json:"stored,omitzero"`
 }
 
 // Evidence records a fingerprint rather than a copy of the answer.
@@ -39,9 +72,11 @@ func (a Answer) Evidence(name string) Evidence {
 	return Evidence{Observation: a.Observation, Name: name, Digest: fmt.Sprintf("%x", sha256.Sum256(a.Data))}
 }
 
-// Facts omits the time of reading so the same facts compare equal on a rerun.
+// Facts ignores a changing query time. Stored versions keep their read time.
 func (e Evidence) Facts() Evidence {
-	e.ObservedAt = time.Time{}
+	if e.Stored.Number == 0 {
+		e.ObservedAt = time.Time{}
+	}
 	return e
 }
 

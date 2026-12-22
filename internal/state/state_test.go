@@ -3,6 +3,8 @@ package state
 import (
 	"strings"
 	"testing"
+
+	"github.com/ask-dipper/dipper/internal/query"
 )
 
 // An interrupted change can't be reached reliably through the CLI: Dipper has
@@ -17,7 +19,7 @@ func TestInterruptedChangeBlocksOthers(t *testing.T) {
 		return s
 	}
 	suggest := func(s *Store, connection string, to string) int64 {
-		saved, err := s.Suggest(ctx, "tidy-up", []Proposal{{Connection: connection, Target: "json-file:data.json#things", Key: "id", Name: "One", Set: to}})
+		saved, err := s.Suggest(ctx, "tidy-up", query.Evidence{}, []Proposal{{Connection: connection, Target: "json-file:data.json#things", Key: "id", Name: "One", Set: to}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -42,7 +44,7 @@ func TestInterruptedChangeBlocksOthers(t *testing.T) {
 		{Key: "other", Name: "Two"}, {Key: "id", Name: "O\u034fne"},
 	} {
 		p.Target = "json-file:data.json#things"
-		saved, err := s.Suggest(ctx, "again", []Proposal{p})
+		saved, err := s.Suggest(ctx, "again", query.Evidence{}, []Proposal{p})
 		if err != nil {
 			t.Fatal(err)
 		}

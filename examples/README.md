@@ -8,6 +8,7 @@ Three made-up businesses. They use the same Dipper, and everything that makes th
 | `online-shop` | [`reorder`](#suggest-a-reorder) | Uses a saved query to propose an order in a local file |
 | `cafe` | `order-stock` | Adds something new |
 | `builder` | `approve-invoices` | Signs something off, with a limit on a field it doesn't change |
+| `builder` | [`check-quotes`](#replay-a-version) | Uses a saved version to flag a difference in an original bill |
 
 Dipper changes files when you approve something, so use a copy. From the repo root:
 
@@ -194,3 +195,27 @@ The first version has one row. The second and third have four each. The third re
 [The definition](online-shop/syncs/sales.yaml) uses `date_field: date` and includes that field in the key. With no flags, Dipper refreshes the last 30 complete store days and keeps previously read days outside that range. New periods must touch or overlap what's already there so Dipper won't mistake missing history for zero sales. The demo covers May 1 through 30, 2026. Inventory is a current reading, so it can't be backfilled.
 
 This retrieves what the source says **now** about those dates. To see what Dipper knew at an earlier decision, use the version saved then.
+
+## Replay a version
+
+In a fresh `playground/builder`:
+
+```sh
+../../bin/dipper sync bills
+# In invoices.json, change INV-106's amount from 310 to 250.
+../../bin/dipper sync bills
+../../bin/dipper check-quotes
+```
+
+The builder wants to understand what changed. [The routine](builder/routines/check-quotes.yaml) uses `sync: bills` and `version: 1`. Although the new amount matches the quote, the original was $60 higher. Dipper suggests adding a question about that $60 to `questions.json`. It doesn't send anything or approve the bill.
+
+Change `version: 1` to these two lines to use a recent copy instead:
+
+```yaml
+version: latest
+max_age: 24h
+```
+
+Now the routine finds no difference. If the last attempt failed, or **any part** of the copy was read more than 24 hours ago, it stops before running the script. Dipper measures elapsed time since the read, not how recently someone updated the source.
+
+Use whole seconds (`30s`), minutes (`15m`) or hours (`24h`). A specific version doesn't need an age limit. A routine using `latest` does. The script receives the same JSON as `dipper data`. Before approval Dipper checks the copy again. An expired version can't be approved. With `latest`, even a newer copy with identical numbers needs a fresh suggestion.
