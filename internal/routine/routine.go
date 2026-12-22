@@ -124,86 +124,84 @@ func (p Plan) Relevant(now item.Item) item.Item {
 	return picked
 }
 
-// Propose runs the routine's script and checks its proposals. It changes
-// nothing.
-func Propose(ctx context.Context, w workspace.Workspace, r workspace.Routine, stderr io.Writer) (Plan, []Proposal, error) {
-	plan, err := Prepare(w, r)
-	if err != nil {
-		return plan, nil, err
-	}
-	source, err := w.Connection(r.Reads)
-	if err != nil {
-		return plan, nil, err
-	}
+// Propose runs the routine's script on a complete input and checks its
+// proposals. Scripts never need a connection handle or access token.
+func (p Plan) Propose(ctx context.Context, w workspace.Workspace, r workspace.Routine, data []byte, stderr io.Writer) ([]Proposal, []string, error) {
 	notes, err := w.Notes(r.Notes)
 	if err != nil {
-		return plan, nil, err
-	}
-	data, err := os.ReadFile(source.Path)
-	if err != nil {
-		return plan, nil, err
+		return nil, nil, err
 	}
 	// Read before the script runs, so proposals are checked against what it saw.
-	items, err := plan.Items.Items()
+	items, err := p.Items.Items()
 	if err != nil {
-		return plan, nil, err
+		return nil, nil, err
 	}
 
 	var stdout bytes.Buffer
 	cmd := exec.CommandContext(ctx, "sh", "-c", r.Run) //nolint:gosec // running the workspace's script is the point
 	cmd.Dir = filepath.Join(w.Dir, "routines")
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = bytes.NewReader(data), &stdout, stderr
-	if err := cmd.Run(); err != nil {
-		return plan, nil, fmt.Errorf("the script failed (%s): %w", r.Run, err)
+	if r.Query != "" {
+		// Keep the parent environment and accidental data dumps on stderr out
+		// of this exchange. This does not sandbox an untrusted script.
+		cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "LANG=" + os.Getenv("LANG"), "PYTHONUTF8=1"}
+		cmd.Stderr = io.Discard
 	}
-	proposals, err := parse(stdout.Bytes())
+	if err := cmd.Run(); err != nil {
+		return nil, nil, fmt.Errorf("the script failed (%s): %w", r.Run, err)
+	}
+	proposals, skipped, err := parse(stdout.Bytes())
 	if err != nil {
-		return plan, nil, fmt.Errorf("the script's answer can't be used (%s): %w", r.Run, err)
+		if r.Query != "" {
+			return nil, nil, errors.New("the script did not return valid proposals; check its input fields and output format")
+		}
+		return nil, nil, fmt.Errorf("the script's answer can't be used (%s): %w", r.Run, err)
 	}
 	for i := range proposals {
-		p := &proposals[i]
-		p.Note = notes[p.Name]
-		now := items[item.Identity(p.Name)]
-		p.Before = plan.Relevant(now)
-		p.Blocked = plan.Check(p.Name, now, p.Set)
+		proposal := &proposals[i]
+		proposal.Note = notes[proposal.Name]
+		now := items[item.Identity(proposal.Name)]
+		proposal.Before = p.Relevant(now)
+		proposal.Blocked = p.Check(proposal.Name, now, proposal.Set)
 	}
-	return plan, proposals, nil
+	return proposals, skipped, nil
 }
 
-func parse(out []byte) ([]Proposal, error) {
+func parse(out []byte) ([]Proposal, []string, error) {
 	var answer struct {
+		Skipped   []string    `json:"skipped"`
 		Proposals *[]Proposal `json:"proposals"`
 	}
 	dec := json.NewDecoder(bytes.NewReader(out))
 	dec.UseNumber()
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&answer); err != nil {
-		return nil, fmt.Errorf("expected JSON with a list of proposals: %w", err)
+		return nil, nil, fmt.Errorf("expected JSON with a list of proposals: %w", err)
 	}
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
-		return nil, errors.New("expected nothing after the JSON")
+		return nil, nil, errors.New("expected nothing after the JSON")
 	}
 	if answer.Proposals == nil {
-		return nil, errors.New(`"proposals" is missing`)
+		return nil, nil, errors.New(`"proposals" is missing`)
 	}
 	seen := map[string]bool{}
 	for _, p := range *answer.Proposals {
 		switch {
 		case item.Identity(p.Name) == "" || p.Name != strings.TrimSpace(p.Name):
-			return nil, fmt.Errorf("every proposal needs a name, without spaces around it (found %q)", p.Name)
+			return nil, nil, fmt.Errorf("every proposal needs a name, without spaces around it (found %q)", p.Name)
 		case seen[item.Identity(p.Name)]:
-			return nil, fmt.Errorf("%s has more than one proposal", p.Name)
+			return nil, nil, fmt.Errorf("%s has more than one proposal", p.Name)
 		case len(p.Set) == 0:
-			return nil, fmt.Errorf(`%s: "set" is missing`, p.Name)
+			return nil, nil, fmt.Errorf(`%s: "set" is missing`, p.Name)
 		case p.Reason == "" || p.Expected == "":
-			return nil, fmt.Errorf(`%s: "reason" and "expected" are both needed`, p.Name)
+			return nil, nil, fmt.Errorf(`%s: "reason" and "expected" are both needed`, p.Name)
 		}
 		for field, value := range p.Set {
 			if !item.Usable(value) {
-				return nil, fmt.Errorf("%s: %q must be text, true, false, null or a plain number", p.Name, field)
+				return nil, nil, fmt.Errorf("%s: %q must be text, true, false, null or a plain number", p.Name, field)
 			}
 		}
 		seen[item.Identity(p.Name)] = true
 	}
-	return *answer.Proposals, nil
+	return *answer.Proposals, answer.Skipped, nil
 }

@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -8,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/ask-dipper/dipper/connectors"
@@ -33,27 +35,23 @@ func (e Env) query(ctx context.Context, args []string) int {
 	if err := request.Validate(); err != nil {
 		return e.misused(err.Error())
 	}
-	return e.result(e.runQuery(ctx, args[0], options["--file"], request))
+	answer, err := e.readQuery(ctx, args[0], options["--file"], request, 0)
+	if err != nil {
+		return e.result(err)
+	}
+	encoder := json.NewEncoder(e.Stdout)
+	encoder.SetIndent("", "  ")
+	return e.result(encoder.Encode(answer))
 }
 
-type queryAnswer struct {
-	Connection string    `json:"connection"`
-	Account    string    `json:"account"`
-	Simulation bool      `json:"simulation"`
-	Revision   string    `json:"revision"`
-	ObservedAt time.Time `json:"observedAt"`
-	From       string    `json:"from,omitempty"`
-	To         string    `json:"toExclusive,omitempty"`
-	query.Result
-}
-
-func (e Env) runQuery(ctx context.Context, name, file string, request query.Request) error {
+func (e Env) readQuery(ctx context.Context, name, file string, request query.Request, days int) (query.Answer, error) {
 	w := workspace.Workspace{Dir: e.Dir}
 	connection := name
 	var text []byte
 	var err error
+	var empty query.Answer
+	var saved workspace.Query
 	if file == "" {
-		var saved workspace.Query
 		saved, text, err = w.Query(name)
 		connection = saved.Connection
 	} else {
@@ -63,40 +61,76 @@ func (e Env) runQuery(ctx context.Context, name, file string, request query.Requ
 		text, err = os.ReadFile(file)
 	}
 	if err != nil {
-		return err
+		return empty, err
 	}
 	request.Text = string(text)
 	setup, err := querySetup(w, connection)
 	if err != nil {
-		return err
+		return empty, err
 	}
 	if !setup.Simulated() {
 		live, ok := setup.(connectors.Live)
 		if !ok {
-			return errors.New("this connector does not support live access")
+			return empty, errors.New("this connector does not support live access")
 		}
-		if err := live.ValidateLiveQuery(ctx, request); err != nil {
-			return err
+		// Validate rolling queries with local dummy variables only. The actual
+		// dates come from the verified source, never this computer's time zone.
+		check := request
+		if days != 0 {
+			check = request.LastDays(time.Now().UTC(), days)
+		}
+		if err := live.ValidateLiveQuery(ctx, check); err != nil {
+			return empty, err
 		}
 	}
 	source, err := e.authorizeQuery(ctx, connection, setup)
 	if err != nil {
-		return err
+		return empty, err
+	}
+	if days != 0 {
+		today, err := source.Today()
+		if err != nil {
+			return empty, err
+		}
+		request = request.LastDays(today, days)
 	}
 	result, err := source.Read(ctx, request)
 	if err != nil {
-		return err
+		return empty, err
 	}
-	// A revision describes the definition, not the date parameters or result.
-	revision := sha256.Sum256([]byte(connection + "\x00" + setup.Address() + "\x00" + source.ID + "\x00" + request.Text))
-	output := queryAnswer{
+	if days != 0 {
+		today, err := source.Today()
+		if err != nil {
+			return empty, err
+		}
+		if today.Format(time.DateOnly) != request.To {
+			return empty, errors.New("the source rolled into a new day during the read; run again")
+		}
+	}
+	if file == "" {
+		// A prompt or a multi-page read may have taken minutes. Don't silently
+		// publish an answer for a definition that changed in the meantime.
+		current, b, err := w.Query(name)
+		if err != nil || saved != current || !bytes.Equal(b, text) {
+			return empty, errors.New("saved query changed during the read; run again")
+		}
+		latest, err := querySetup(w, connection)
+		if err != nil || latest.Kind() != setup.Kind() || latest.Address() != setup.Address() || latest.Simulated() != setup.Simulated() || !slices.Equal(latest.Resources(), setup.Resources()) {
+			return empty, errors.New("connection changed during the read; run again")
+		}
+	}
+	// A revision describes the question and account, not the dates or answer.
+	// Encode each part separately so arbitrary text can't move a boundary.
+	definition, err := json.Marshal([]any{connection, setup.Kind(), setup.Address(), setup.Simulated(), setup.Resources(), source.ID, request.Text})
+	if err != nil {
+		return empty, err
+	}
+	observation := query.Observation{
 		Connection: connection, Account: source.Name, Simulation: setup.Simulated(),
-		Revision: fmt.Sprintf("%x", revision), ObservedAt: time.Now().UTC(),
-		From: request.From, To: request.To, Result: result,
+		Revision: fmt.Sprintf("%x", sha256.Sum256(definition)), ObservedAt: time.Now().UTC(),
+		From: request.From, To: request.To, TimeZone: result.TimeZone,
 	}
-	encoder := json.NewEncoder(e.Stdout)
-	encoder.SetIndent("", "  ")
-	return encoder.Encode(output)
+	return query.Answer{Observation: observation, Data: result.Data}, nil
 }
 
 func querySetup(w workspace.Workspace, name string) (connectors.Setup, error) {

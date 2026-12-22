@@ -1,6 +1,6 @@
 # Connect, query, sync, model
 
-**Status:** draft. Setup, listing and [direct and saved queries](../../examples/README.md#query-a-simulated-store) are available for simulated stores and [experimental read-only Shopify access](../../connectors/shopify/README.md). Routine inputs, sync and models are proposed.
+**Status:** draft. Setup, listing and [direct and saved queries](../../examples/README.md#query-a-simulated-store) are available for simulated stores and [experimental read-only Shopify access](../../connectors/shopify/README.md). [Saved query inputs](../../examples/README.md#suggest-a-reorder) work for routines. Sync and models are proposed.
 
 ## Problem
 

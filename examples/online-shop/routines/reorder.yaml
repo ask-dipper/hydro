@@ -1,0 +1,5 @@
+description: Suggest replenishing the last 30 days of sales
+query: reorder-inputs
+last_complete_days: 30
+proposes: purchasing.place-order
+run: python3 reorder.py

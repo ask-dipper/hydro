@@ -98,7 +98,11 @@ func TestConnect(t *testing.T) {
 	run(0, "Example Outlet", cmd+" --name outlet", "outlet.myshopify.com", "demo-outlet")
 	run(0, "Example Outlet  Read-only", "connections")
 	testQueries(t, dir)
+	testReorder(t, dir)
+	demoDir := dir
+	dir = t.TempDir()
 	testLive(t, dir, run)
+	dir = demoDir
 	if read() != original {
 		t.Fatal("settings overwritten")
 	}

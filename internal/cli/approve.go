@@ -25,14 +25,27 @@ import (
 // suggest runs a routine, records what it proposes and, at a terminal, asks
 // about each proposal in turn.
 func (e Env) suggest(ctx context.Context, name string, r workspace.Routine) (err error) {
-	plan, results, err := routine.Propose(ctx, workspace.Workspace{Dir: e.Dir}, r, e.Stderr)
+	w := workspace.Workspace{Dir: e.Dir}
+	plan, err := routine.Prepare(w, r)
 	if err != nil {
 		return err
+	}
+	data, input, err := e.routineInput(ctx, w, r)
+	if err != nil {
+		return err
+	}
+	results, skipped, err := plan.Propose(ctx, w, r, data, e.Stderr)
+	if err != nil {
+		return err
+	}
+	for _, why := range skipped {
+		e.printf("Skipped: %s\n", why)
 	}
 	var allowed []state.Proposal
 	for _, p := range results {
 		if len(p.Blocked) > 0 {
 			e.printf("Blocked: %s (%s)\n", p.Name, plan.ActionName)
+			e.showInput(input, plan.Target)
 			_, _ = fmt.Fprint(e.Stdout, summary(plan.Action, p))
 			for _, why := range p.Blocked {
 				e.printf("  Because: %s.\n", why)
@@ -53,7 +66,7 @@ func (e Env) suggest(ctx context.Context, name string, r workspace.Routine) (err
 		allowed = append(allowed, state.Proposal{
 			Connection: plan.Connection, Action: plan.ActionName, Target: plan.Target, Key: plan.Action.Key(), Name: p.Name,
 			Before: string(before), Set: string(set), Summary: summary(plan.Action, p),
-			Reason: p.Reason, Expected: p.Expected, Note: p.Note,
+			Reason: p.Reason, Expected: p.Expected, Note: p.Note, Input: input,
 		})
 	}
 
@@ -73,7 +86,7 @@ func (e Env) suggest(ctx context.Context, name string, r workspace.Routine) (err
 	}
 
 	terminal := e.terminal()
-	if terminal != nil {
+	if terminal != nil && terminal != e.Stdin {
 		defer func() { _ = terminal.Close() }()
 	}
 	undecided := 0
@@ -124,6 +137,11 @@ const (
 func (e Env) terminal() *os.File {
 	if !isTerminal(e.Stdin) {
 		return nil
+	}
+	// An embedded caller can supply the same read/write terminal for both
+	// streams. Never ask on the host process's unrelated controlling terminal.
+	if e.Stderr == e.Stdin {
+		return e.Stdin
 	}
 	tty, err := os.OpenFile("/dev/tty", os.O_WRONLY, 0)
 	if err != nil {
@@ -176,7 +194,7 @@ func (e Env) makeChange(ctx context.Context, store *state.Store, p state.Proposa
 
 func (e Env) attempt(ctx context.Context, store *state.Store, p state.Proposal) error {
 	w := workspace.Workspace{Dir: e.Dir}
-	r, err := w.Routine(p.Routine)
+	r, err := e.verifiedRoutine(ctx, w, p)
 	if err != nil {
 		return err
 	}
@@ -328,6 +346,7 @@ func (e Env) withState(ctx context.Context, do func(*state.Store) error) (err er
 
 func (e Env) show(p state.Proposal) {
 	e.printf("#%d %s (%s)\n", p.ID, p.Name, p.Action)
+	e.showInput(p.Input, p.Target)
 	_, _ = fmt.Fprint(e.Stdout, cleanLines(p.Summary))
 	e.printf("  Why: %s\n  Expected: %s\n", p.Reason, p.Expected)
 	if p.Note != "" {

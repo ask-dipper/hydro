@@ -19,7 +19,7 @@ dipper connections
 
 Enter the store's permanent lowercase `myshopify.com` domain without a URL scheme or path. Check the displayed domain before entering the token at the hidden prompt. Dipper checks the [shop](https://shopify.dev/docs/api/admin-graphql/latest/queries/shop) and [installed app's access](https://shopify.dev/docs/api/admin-graphql/latest/queries/currentAppInstallation). It refuses redirects, missing access, write scopes and unrecognized permission types.
 
-The workspace contains a connection definition. The operating system's keychain holds the verified store identity, **never the live token**. Listing works offline. A copied workspace needs its own verification. A live query prompts again and checks the account ID and permissions before reading anything else. There is no unattended access.
+The workspace contains a connection definition. The operating system's keychain holds the verified store identity, **never the live token**. Listing works offline. A copied workspace needs its own verification. A live query prompts again and checks the account ID and permissions before reading anything else. There is no unattended access. A [routine using a saved query](../../examples/README.md#suggest-a-reorder) needs a token for the initial read and another prompt for each approval recheck. The script sees the selected data and runs with your local permissions. Its proposed values and explanations are stored in the workspace records. Keep the private trial to direct reads until you have reviewed the scripts and their environment.
 
 ## Check the result privately
 

@@ -23,10 +23,16 @@ func testLive(t *testing.T, dir string, run func(int, string, string, ...string)
 	if err != nil {
 		t.Fatal(err)
 	}
+	readings, err := os.ReadFile("fixtures/readings.json")
+	if err != nil {
+		t.Fatal(err)
+	}
 	body := string(fixture)
 	original := http.DefaultTransport
 	defer func() { http.DefaultTransport = original }()
 	calls := 0
+	quantity := "3"
+	failNextPage := false
 	http.DefaultTransport = transport(func(r *http.Request) (*http.Response, error) {
 		calls++
 		if r.Method != "POST" || r.URL.String() != "https://sample-store.myshopify.com/admin/api/2026-10/graphql.json" || r.Header.Get("X-Shopify-Access-Token") != "unique-secret" {
@@ -41,6 +47,16 @@ func testLive(t *testing.T, dir string, run func(int, string, string, ...string)
 		data := body
 		if strings.Contains(string(doc), "DipperCount") {
 			data = `{"data":{"ordersCount":{"count":0,"precision":"EXACT"}}}`
+		}
+		if strings.Contains(string(doc), "DipperVariants") {
+			data = strings.Replace(string(readings), `"quantity": 3`, `"quantity": `+quantity, 1)
+			if failNextPage {
+				if strings.Contains(string(doc), "continue-page") {
+					data = `{"errors":[{"message":"unique-secret"}]}`
+				} else {
+					data = strings.Replace(data, `"hasNextPage": false,`, `"hasNextPage": true,`, 1)
+				}
+			}
 		}
 		return &http.Response{StatusCode: 200, Header: h, Body: io.NopCloser(strings.NewReader(data))}, nil
 	})
@@ -104,4 +120,47 @@ func testLive(t *testing.T, dir string, run func(int, string, string, ...string)
 		t.Fatal(err)
 	}
 	run(0, `"sales": []`, "query sample --file days.graphql --from 2000-01-01 --to 2000-01-02", "unique-secret")
+	for _, folder := range []string{"queries", "routines"} {
+		if err := workspace.Mkdir(folder, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, data := range map[string]string{
+		"queries/latest.yaml":       "connection: sample\nfile: count.graphql\n",
+		"queries/count.graphql":     "{variants{id inventory{available}}}",
+		"connections/records.yaml":  "type: json-file\nfile: records.json\nactions:\n  save:\n    add: readings\n    sets: [value]\n",
+		"records.json":              `{"readings":[]}`,
+		"routines/check-count.yaml": "description: Read the count\nquery: latest\nproposes: records.save\nrun: python3 check.py\n",
+		"routines/check.py": `import json,sys,os
+raw=sys.stdin.read()
+assert "unique-secret" not in raw + str(os.environ) and "PRIVATE_ENV" not in os.environ
+value=json.loads(raw)["data"]["variants"][0]["inventory"][0]["available"]
+json.dump({"proposals":[{"name":"one","set":{"value":value},"reason":"counted","expected":"up to date"}]},sys.stdout)
+`,
+	} {
+		if err := workspace.WriteFile(name, []byte(data), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PRIVATE_ENV", "unique-secret")
+	failNextPage = true
+	run(1, "GraphQL errors", "check-count", "unique-secret")
+	run(0, "Nothing is waiting", "approvals")
+	failNextPage = false
+	run(0, "Sample Store (sample, live)", "check-count", "unique-secret", "")
+	quantity = "5"
+	run(1, "input changed", "approve 1", "unique-secret")
+	quantity = "3"
+	failNextPage = true
+	run(1, "could not recheck", "approve 1", "unique-secret")
+	if data, err := workspace.ReadFile("records.json"); err != nil || string(data) != `{"readings":[]}` {
+		t.Fatal("wrote despite changed or incomplete data")
+	}
+	failNextPage = false
+	run(0, "Done. Recorded as #1", "approve 1", "unique-secret")
+	for _, file := range []string{".dipper/state.db", "records.json"} {
+		if data, err := workspace.ReadFile(file); err != nil || strings.Contains(string(data), "unique-secret") {
+			t.Fatal("missing file or stored live credential")
+		}
+	}
 }

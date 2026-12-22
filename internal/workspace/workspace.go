@@ -59,12 +59,28 @@ func (w Workspace) Query(name string) (Query, []byte, error) {
 type Routine struct {
 	Description string `yaml:"description"`
 	Reads       string `yaml:"reads"`
+	Query       string `yaml:"query"`
+	LastDays    Days   `yaml:"last_complete_days"`
 	Proposes    string `yaml:"proposes"`
 	Notes       string `yaml:"notes"`
 	Run         string `yaml:"run"`
 
 	// Limits can tighten the connection's limits, never loosen them.
 	Limits limits.Limits `yaml:"limits"`
+}
+
+// Days counts complete calendar days, with zero reserved for an omitted setting.
+type Days int
+
+// UnmarshalYAML rejects fractions, non-decimal spellings and zero.
+func (d *Days) UnmarshalYAML(data []byte) error {
+	text := strings.TrimSpace(string(data))
+	n, err := strconv.Atoi(text)
+	if err != nil || n < 1 || n > 36500 || strconv.Itoa(n) != text {
+		return errors.New("last_complete_days must be a whole number from 1 to 36500")
+	}
+	*d = Days(n)
+	return nil
 }
 
 // Connection is a file in connections/.
@@ -197,12 +213,18 @@ func (w Workspace) Routine(name string) (Routine, error) {
 	if err := w.read(path, &r); err != nil {
 		return r, err
 	}
-	err := required(path, "description", r.Description, "reads", r.Reads, "proposes", r.Proposes, "run", r.Run)
+	if (r.Reads == "") == (r.Query == "") {
+		return r, fmt.Errorf("%s: choose one input, reads for a file connection or query for a saved query", path)
+	}
+	if r.Query == "" && r.LastDays != 0 {
+		return r, fmt.Errorf("%s: last_complete_days requires a saved query", path)
+	}
+	err := required(path, "description", r.Description, "proposes", r.Proposes, "run", r.Run)
 	if err != nil {
 		return r, err
 	}
 	if _, action, ok := strings.Cut(r.Proposes, "."); !ok || action == "" {
-		return r, fmt.Errorf("%s: proposes is %q, but it should be a connection and an action, such as %s.do-something", path, r.Proposes, r.Reads)
+		return r, fmt.Errorf("%s: proposes is %q, but it should be a connection and an action, such as %s.do-something", path, r.Proposes, "example")
 	}
 	return r, nil
 }

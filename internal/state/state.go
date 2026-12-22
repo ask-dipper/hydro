@@ -5,6 +5,7 @@ package state
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"github.com/ask-dipper/dipper/internal/item"
+	"github.com/ask-dipper/dipper/internal/query"
 
 	_ "modernc.org/sqlite" // the database driver
 )
@@ -48,6 +50,7 @@ type Proposal struct {
 	Reason     string
 	Expected   string
 	Note       string
+	Input      query.Evidence
 	Status     Status
 }
 
@@ -80,7 +83,7 @@ CREATE UNIQUE INDEX one_sending ON proposals (target, name) WHERE status = 'send
 PRAGMA user_version = 1;
 `
 
-const columns = `id, routine, connection, action, target, item_key, name, before, set_to, summary, reason, expected, note, status`
+const columns = `id, routine, connection, action, target, item_key, name, before, set_to, summary, reason, expected, note, status, input`
 
 // Store is an open state database.
 type Store struct{ db *sql.DB }
@@ -144,13 +147,26 @@ func (s *Store) migrate(ctx context.Context) error {
 			_, err := tx.ExecContext(ctx, `ALTER TABLE proposals ADD COLUMN item_key TEXT NOT NULL DEFAULT '';
  UPDATE proposals SET status='replaced', ended_at=? WHERE status='waiting';
  PRAGMA user_version = 2;`, now())
-			return err
+			if err != nil {
+				return err
+			}
+			fallthrough
 		case 2:
+			_, err := tx.ExecContext(ctx, `ALTER TABLE proposals ADD COLUMN input TEXT NOT NULL DEFAULT '';
+ PRAGMA user_version=3;`)
+			return err
+		case 3:
 			return nil
 		default:
 			return errors.New("they were made by a newer version of Dipper, so update Dipper first")
 		}
 	})
+}
+
+func (p Proposal) matchKey() Proposal {
+	p.ID = 0
+	p.Input = p.Input.Facts()
+	return p
 }
 
 // Suggest records the result of a run. The routine's earlier waiting proposals
@@ -163,18 +179,19 @@ func (s *Store) Suggest(ctx context.Context, routine string, proposals []Proposa
 		if err != nil {
 			return err
 		}
-		same := map[Proposal]int64{}
+		same := map[Proposal]Proposal{}
 		for _, old := range waiting {
-			id := old.ID
-			old.ID = 0
-			same[old] = id
+			same[old.matchKey()] = old
 		}
 		keep := map[int64]bool{}
 		replacing := map[[2]string]bool{}
 		keys := map[string]string{}
 		for _, p := range proposals {
 			p.ID, p.Routine, p.Status = 0, routine, Waiting
-			p.ID = same[p]
+			if old, ok := same[p.matchKey()]; ok {
+				// Preserve the original observation time with the original number.
+				p = old
+			}
 			keep[p.ID] = true
 			keys[p.Target] = p.Key
 			replacing[[2]string{p.Target, item.Identity(p.Name)}] = true
@@ -196,10 +213,18 @@ func (s *Store) Suggest(ctx context.Context, routine string, proposals []Proposa
 			if p.ID != 0 {
 				continue
 			}
+			var evidence string
+			if p.Input.Name != "" {
+				data, err := json.Marshal(p.Input)
+				if err != nil {
+					return err
+				}
+				evidence = string(data)
+			}
 			result, err := tx.ExecContext(ctx, `INSERT INTO proposals
-				(routine, connection, action, target, item_key, name, before, set_to, summary, reason, expected, note, status, created_at)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-				p.Routine, p.Connection, p.Action, p.Target, p.Key, p.Name, p.Before, p.Set, p.Summary, p.Reason, p.Expected, p.Note, p.Status, now())
+				(routine, connection, action, target, item_key, name, before, set_to, summary, reason, expected, note, status, created_at,input)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				p.Routine, p.Connection, p.Action, p.Target, p.Key, p.Name, p.Before, p.Set, p.Summary, p.Reason, p.Expected, p.Note, p.Status, now(), evidence)
 			if err != nil {
 				return err
 			}
@@ -312,7 +337,13 @@ func list(ctx context.Context, tx *sql.Tx, status Status) (found []Proposal, err
 
 func scan(row interface{ Scan(...any) error }) (Proposal, error) {
 	var p Proposal
-	err := row.Scan(&p.ID, &p.Routine, &p.Connection, &p.Action, &p.Target, &p.Key, &p.Name, &p.Before, &p.Set, &p.Summary, &p.Reason, &p.Expected, &p.Note, &p.Status)
+	var evidence string
+	err := row.Scan(&p.ID, &p.Routine, &p.Connection, &p.Action, &p.Target, &p.Key, &p.Name, &p.Before, &p.Set, &p.Summary, &p.Reason, &p.Expected, &p.Note, &p.Status, &evidence)
+	if err == nil && evidence != "" {
+		if json.Unmarshal([]byte(evidence), &p.Input) != nil || p.Input.Name == "" || p.Input.Digest == "" {
+			return p, errors.New("cannot verify the recorded input")
+		}
+	}
 	return p, err
 }
 

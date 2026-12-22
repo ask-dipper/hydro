@@ -37,6 +37,7 @@ type Source struct {
 // Reader returns a complete result or an error. It must refuse writes.
 type Reader interface {
 	Read(context.Context, Request) (Result, error)
+	Today() (time.Time, error)
 }
 
 // Result describes the data at the source, independently of how it is shown.

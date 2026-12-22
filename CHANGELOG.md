@@ -6,6 +6,8 @@ Changes a user would notice. The format follows [Keep a Changelog](https://keepa
 
 ### Added
 
+- Routines can use a saved query for a rolling period. Dipper checks it again before approval. [Try the shop's reorder routine](examples/README.md#suggest-a-reorder).
+
 - A live Shopify connection can opt into daily fulfilled and returned units by variant with `--reads products,inventory,orders`.
 
 - `dipper connect shopify --live` verifies a read-only store for direct and saved queries about the store and current inventory. The [live trial](connectors/shopify/README.md) prompts for access on each command.

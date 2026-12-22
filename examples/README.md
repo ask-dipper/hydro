@@ -5,6 +5,7 @@ Three made-up businesses. They use the same Dipper, and everything that makes th
 | Folder | Command | What it does |
 |---|---|---|
 | `online-shop` | `ad-budgets` | Changes a number on something that exists |
+| `online-shop` | [`reorder`](#suggest-a-reorder) | Uses a saved query to propose an order in a local file |
 | `cafe` | `order-stock` | Adds something new |
 | `builder` | `approve-invoices` | Signs something off, with a limit on a field it doesn't change |
 
@@ -74,3 +75,26 @@ Both commands return the same data. May 1 is included, May 8 is excluded. For th
 The demo uses a small **simulated GraphQL schema**, not Shopify's live Admin API. It supports `shop`, `variants` and `sales(from: $from, to: $to)`. Sales cover May 2026 in the store's time zone. Each row counts fulfilled and physically returned units by order date and variant, excluding cancelled and test orders. Inventory is current as of `observedAt`, regardless of the sales period. An untracked item has no inventory readings.
 
 Results go to standard output as JSON. The revision identifies the connection, store and query text, including uncommitted edits. Changing only the dates leaves it unchanged. Dipper does not save results. Redirect output yourself if you want to keep it.
+
+## Suggest a reorder
+
+From the repository root, use a new copy of the shop. This exercise needs Python 3 and the simulated connection in **that copy**. If you already have a playground shop, move it aside first so you keep your work.
+
+```sh
+just play
+cd playground/online-shop
+../../bin/dipper connect shopify
+# Enter example-shop.myshopify.com and then demo-shop
+../../bin/dipper reorder
+```
+
+The demo store's calendar is set to May 31, 2026. Its last 30 complete days are May 1 through May 30. The blue mug sold 30 units after returns (34 minus 4). The two locations share 6 units. Dipper suggests **24 mugs**. It skips the gift card because stock is untracked and the sample bowl because no location count is available.
+
+- Press Enter to leave it waiting. Use `../../bin/dipper approvals` to see the source, period, reason and destination again.
+- Try adding a comment to `queries/sales.graphql`, then `../../bin/dipper approve 1` (use your proposal number). Even that edit requires a fresh suggestion. Run `../../bin/dipper reorder` again.
+- Say yes and look at `orders.json`. Only this file changes. No order leaves your computer. The variant ID identifies an open order, so repeating the routine won't order the same variant again.
+- To see the limit work, try a fresh copy with a maximum quantity of 20 in `connections/purchasing.yaml`. Dipper blocks 24.
+
+[The routine](online-shop/routines/reorder.yaml) uses `query: reorder-inputs` instead of `reads:`. Its optional `last_complete_days` sets the period in the source's time zone. Dipper passes the same JSON as `dipper query` to the script's standard input. A script can include `skipped` explanations alongside `proposals`.
+
+Use only scripts you trust. The script sees all selected values and runs as you. Dipper saves the proposal, including any facts in its explanation, and a fingerprint of the answer, not the answer itself. Approval repeats the query without running the script. Any change in the account, definition, period or selected data requires a new proposal. A failed read never authorizes a change.

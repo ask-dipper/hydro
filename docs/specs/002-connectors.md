@@ -1,6 +1,6 @@
 # Connectors and the first read-only shop
 
-**Status:** draft. Setup, offline listing and [read-only queries](../../examples/README.md#query-a-simulated-store) work with simulated stores. Live verification, current inventory and sales are [experimental](../../connectors/shopify/README.md). Routine inputs are proposed.
+**Status:** draft. Setup, offline listing and [read-only queries](../../examples/README.md#query-a-simulated-store) work with simulated stores. Live verification, current inventory and sales are [experimental](../../connectors/shopify/README.md). [The reorder example](../../examples/README.md#suggest-a-reorder) works against a simulated store. A private store comparison is still needed.
 
 ## Problem
 
@@ -85,11 +85,15 @@ In the example shop, a routine runs the saved `reorder-inputs` query for the las
 
 ```text
 $ dipper reorder
-Source: Example Shop, queried at 10:42 UTC
-#1 Blue mug, 12 oz (place-order)
-  quantity: 24
-  Why: 30 sold in 30 days, 6 available
+#1 v1 (place-order)
+  Source: Example Shop (shopify, simulation), read 2026-05-31 10:42:00 UTC
+  Query: reorder-inputs, revision 324ee281f301
+  Period: 2026-05-01 through 2026-05-30 (America/Denver)
   Destination: orders.json (simulation)
+  product: Blue mug, 12 oz
+  quantity: 24
+  Why: 30 sold in 30 days after returns, 6 available across 2 locations
+  Expected: enough for about 30 days at that rate
 Approve? y, n, or Enter to decide later:
 ```
 
@@ -102,7 +106,7 @@ The example shop replenishes one shared pool of stock. These rules belong to its
 
 The connector supplies the facts. The routine owns the 30-day target and the calculation.
 
-Record the source account, query revision, period, observation time, destination and the facts shown to the approver, without saving the query result. Before approval, rerun the query. If the period, account, definition or facts behind the proposal changed, require a fresh proposal. If verification fails, make no change. An unrelated query does not invalidate a proposal.
+Record the source account, query revision, period, observation time, destination and the facts shown to the approver, without saving the query result. Before approval, rerun the query. If the period, account, definition or facts behind the proposal changed, require a fresh proposal. If verification fails, make no change. A fingerprint covers the whole answer, so an edit anywhere in the selected data requires a fresh proposal. The time of reading can change. Running an unrelated query does not invalidate a proposal. The script is not rerun during approval.
 
 Use the [existing proposal rules](001-routines.md). Over-limit proposals are blocked. Approval changes only the local file. No Shopify write or supplier message is possible through this connector.
 

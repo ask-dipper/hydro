@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"sync/atomic"
+	"time"
 
 	graphql "github.com/graph-gophers/graphql-go"
 
@@ -112,6 +113,18 @@ type demo struct {
 	page     func(int) ([]sale, error)
 }
 
+// Today freezes the simulated calendar so the example works on any date.
+func (c *Config) Today() (time.Time, error) {
+	if !c.Simulation {
+		return time.Time{}, errors.New("live calendars need a verified session")
+	}
+	zone, err := time.LoadLocation(storeData(c.Store).Shop.IanaTimezone)
+	if err != nil {
+		return time.Time{}, err
+	}
+	return time.Date(2026, 5, 31, 12, 0, 0, 0, zone), nil
+}
+
 // Read executes a single GraphQL operation against the simulated store.
 func (c *Config) Read(ctx context.Context, r query.Request) (query.Result, error) {
 	if !c.Simulation {
@@ -157,6 +170,7 @@ func storeData(domain string) *demo {
 		{"v1", "Blue mug, 12 oz", true, []level{{"north", 2}, {"south", 4}}},
 		{"v2", "Tea towel", true, []level{{"north", 12}, {"south", 0}}},
 		{"v3", "Gift card", false, nil},
+		{"v5", "Sample bowl", true, nil},
 	}}
 	pages := [][]sale{
 		{{"2026-05-01", "v1", 20, 1}, {"2026-05-03", "v2", 5, 0}},

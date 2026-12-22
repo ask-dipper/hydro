@@ -196,6 +196,14 @@ func (c *Config) ValidateLiveQuery(ctx context.Context, r query.Request) error {
 	return validateDocument(ctx, r, c.salesEnabled())
 }
 
+func (s *liveStore) Today() (time.Time, error) {
+	loc, err := time.LoadLocation(s.Shop.IanaTimezone)
+	if err != nil || s.Shop.IanaTimezone == "" || s.Shop.IanaTimezone == "Local" {
+		return time.Time{}, errors.New("could not verify the store's time zone")
+	}
+	return time.Now().In(loc), nil
+}
+
 func (s *liveStore) Read(ctx context.Context, r query.Request) (query.Result, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	defer cancel()

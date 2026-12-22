@@ -1,0 +1,39 @@
+{
+  "data": {
+    "productVariants": {
+      "nodes": [
+        {
+          "id": "one",
+          "displayName": "Sample",
+          "inventoryItem": {
+            "id": "aa",
+            "tracked": true,
+            "inventoryLevels": {
+              "nodes": [
+                {
+                  "location": {
+                    "id": "loc",
+                    "isActive": true
+                  },
+                  "quantities": [
+                    {
+                      "name": "available",
+                      "quantity": 3
+                    }
+                  ]
+                }
+              ],
+              "pageInfo": {
+                "hasNextPage": false
+              }
+            }
+          }
+        }
+      ],
+      "pageInfo": {
+        "hasNextPage": false,
+        "endCursor": "continue-page"
+      }
+    }
+  }
+}
