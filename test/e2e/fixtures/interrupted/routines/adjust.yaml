@@ -1,0 +1,4 @@
+description: Change sizes
+reads: things
+proposes: things.resize
+run: cat ../answer.json

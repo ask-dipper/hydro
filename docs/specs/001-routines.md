@@ -1,6 +1,6 @@
 # Routines that ask before they act
 
-**Status:** draft, being built. Suggestions, limits, approvals and [history](../../examples/README.md#look-back-at-a-decision) work. Settling interrupted changes with `dipper check` comes next.
+**Status:** draft, being built. Suggestions, limits, approvals and [history](../../examples/README.md#look-back-at-a-decision) and [checking an interrupted change](../../examples/README.md#check-an-interrupted-change) work with local files.
 
 ## Problem
 
@@ -129,10 +129,14 @@ History keeps the proposal as shown, not a reconstruction from today's files. Th
 ### When things go wrong
 
 - **Something changed while a proposal waited.** Approving checks everything again. If a field that was set, shown or limited has changed, or the connection has moved, or a limit now forbids it, nothing happens and Dipper says why.
-- **The outside system doesn't answer.** The change is recorded as unknown and isn't sent again. `dipper check 2` asks what happened and records the answer. Until then, nothing else can change that item.
+- **The answer is lost.** History says Unknown and approval won't repeat the change. `dipper check 2` looks at the original file receipt. It can prove the staged file was delivered or was still waiting to be delivered. A matching value alone proves neither. Dipper refuses further changes to the same file until the outcome is known. If the evidence is lost, verify independently, then use `--confirm made` or `--confirm not-made` with `--reason`. The checker, time and explanation are recorded.
 - **The routine runs again before you decide.** The new run replaces everything that routine had waiting, and any other routine's proposal for the same item. An identical proposal keeps its number.
 - **The script fails or returns nonsense.** Nothing is proposed, and the command exits non-zero.
 - **A file has a mistake.** Dipper names the file and what's wrong.
+
+### File receipts
+
+Dipper takes a workspace write lock before rechecking an approval or recovering a change. A second attempt reports that the workspace is busy rather than waiting with stale settings. It prepares two names (hard links) for one empty file inside `.dipper/` and records the receipt, destination and approval together before writing anything to the destination. Only an atomic rename can deliver that file. The other link preserves file identity until the outcome is recorded. This requires local hard links and one filesystem for the workspace. It handles a stopped process, not a restored or tampered workspace.
 
 ## Not included
 

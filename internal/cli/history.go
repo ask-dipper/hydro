@@ -108,7 +108,9 @@ func (e Env) showRecord(r state.Record) {
 		e.printf("  %s by %s at %s\n", decision, r.DecidedBy, displayTime(r.DecidedAt))
 	}
 	e.printf("  Result: %s", resultLabel(r.Status))
-	if r.EndedAt != "" {
+	if r.CheckedBy != "" {
+		e.printf(" (checked by %s at %s)", r.CheckedBy, displayTime(r.EndedAt))
+	} else if r.EndedAt != "" {
 		e.printf(" at %s", displayTime(r.EndedAt))
 	}
 	e.printf("\n")
@@ -117,7 +119,7 @@ func (e Env) showRecord(r state.Record) {
 	}
 	switch r.Status {
 	case state.Sending:
-		e.printf("  The change started, but there is no recorded outcome. Dipper won't send it again.\n")
+		e.printf("  The change started, but there is no recorded outcome. Dipper won't send it again. Use dipper check %d.\n", r.ID)
 	case state.Replaced:
 		e.printf("  This suggestion no longer applies. See dipper approvals for pending decisions.\n")
 	case state.Waiting:

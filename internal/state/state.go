@@ -159,9 +159,17 @@ func (s *Store) migrate(ctx context.Context) error {
 			}
 			fallthrough
 		case 3:
-			_, err := tx.ExecContext(ctx, blockSchema)
-			return err
+			if _, err := tx.ExecContext(ctx, blockSchema); err != nil {
+				return err
+			}
+			fallthrough
 		case 4:
+			_, err := tx.ExecContext(ctx, `ALTER TABLE proposals ADD COLUMN destination TEXT NOT NULL DEFAULT '';
+ ALTER TABLE proposals ADD COLUMN receipt TEXT NOT NULL DEFAULT '';
+ ALTER TABLE proposals ADD COLUMN checked_by TEXT NOT NULL DEFAULT '';
+ PRAGMA user_version=5;`)
+			return err
+		case 5:
 			return nil
 		default:
 			return errors.New("they were made by a newer version of Dipper, so update Dipper first")
@@ -269,8 +277,11 @@ func (s *Store) Reject(ctx context.Context, id int64, by, why string) error {
 	})
 }
 
-// Start records an approval, just before the change is attempted.
-func (s *Store) Start(ctx context.Context, id int64, by string) error {
+// Attempt identifies a destination and the evidence needed to check one write.
+type Attempt struct{ Destination, Receipt string }
+
+// Start records approval and the receipt before touching the destination.
+func (s *Store) Start(ctx context.Context, id int64, by string, attempt Attempt) error {
 	return s.transaction(ctx, func(tx *sql.Tx) error {
 		var target, key, name string
 		if err := tx.QueryRowContext(ctx, "SELECT target,item_key,name FROM proposals WHERE id = ?", id).Scan(&target, &key, &name); err != nil {
@@ -286,7 +297,26 @@ func (s *Store) Start(ctx context.Context, id int64, by string) error {
 				return fmt.Errorf("nobody knows yet whether #%d, for the same item, was made, so nothing else can change it", other.ID)
 			}
 		}
-		return decide(ctx, tx, id, Sending, by, "")
+		// Replacing the file for even a different item would destroy the
+		// evidence of a previous interrupted rename.
+		if attempt.Destination != "" {
+			var pending int64
+			// Older attempts have no separate path. Match a complete prefix
+			// instead of guessing which # separates file and collection.
+			err := tx.QueryRowContext(ctx, `SELECT id FROM proposals WHERE status=? AND id<>?
+ AND (destination=? OR (destination='' AND instr(target,?)=1)) LIMIT 1`, Sending, id, attempt.Destination, "json-file:"+attempt.Destination+"#").Scan(&pending)
+			if err == nil {
+				return fmt.Errorf("this file has an unresolved change; use dipper check %d first", pending)
+			}
+			if !errors.Is(err, sql.ErrNoRows) {
+				return err
+			}
+		}
+		if err := decide(ctx, tx, id, Sending, by, ""); err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `UPDATE proposals SET destination=?,receipt=? WHERE id=?`, attempt.Destination, attempt.Receipt, id)
+		return err
 	})
 }
 
@@ -296,8 +326,28 @@ func (s *Store) Finish(ctx context.Context, id int64, failure error) error {
 	if failure != nil {
 		status, comment = Failed, failure.Error()
 	}
-	_, err := s.db.ExecContext(ctx, `UPDATE proposals SET status = ?, comment = ?, ended_at = ? WHERE id = ? AND status = ?`,
-		status, comment, now(), id, Sending)
+	return s.end(ctx, id, status, comment, "")
+}
+
+// Resolve records the outcome of checking an interrupted attempt. It cannot
+// approve a pending proposal or overwrite a previous resolution.
+func (s *Store) Resolve(ctx context.Context, id int64, made bool, comment, by string) error {
+	status := Failed
+	if made {
+		status = Done
+	}
+	return s.end(ctx, id, status, comment, by)
+}
+
+func (s *Store) end(ctx context.Context, id int64, status Status, comment, by string) error {
+	result, err := s.db.ExecContext(ctx, `UPDATE proposals SET status=?,comment=?,ended_at=?,checked_by=? WHERE id=? AND status=?`, status, comment, now(), by, id, Sending)
+	if err != nil {
+		return err
+	}
+	n, err := result.RowsAffected()
+	if err == nil && n != 1 {
+		return errors.New("this change has no unresolved attempt")
+	}
 	return err
 }
 

@@ -17,6 +17,7 @@ import (
 	"golang.org/x/term"
 
 	"github.com/ask-dipper/dipper/internal/item"
+	"github.com/ask-dipper/dipper/internal/jsonfile"
 	"github.com/ask-dipper/dipper/internal/routine"
 	"github.com/ask-dipper/dipper/internal/state"
 	"github.com/ask-dipper/dipper/internal/workspace"
@@ -109,7 +110,7 @@ func (e Env) suggest(ctx context.Context, name string, r workspace.Routine) (err
 			// One refusal doesn't stop you deciding on the rest.
 			if err := e.makeChange(ctx, store, p); err != nil {
 				e.result(err)
-				failed = errors.New("not every approved change was made")
+				failed = errors.New("not every approved change was confirmed")
 			}
 		case no:
 			if err := store.Reject(ctx, p.ID, account(), ""); err != nil {
@@ -186,16 +187,21 @@ func ask(in *os.File, out io.Writer) answer {
 // against the workspace and the item as they are now.
 func (e Env) makeChange(ctx context.Context, store *state.Store, p state.Proposal) error {
 	if err := e.attempt(ctx, store, p); err != nil {
+		if errors.Is(err, errUnknown) {
+			return fmt.Errorf("#%d: %w. Use dipper check %d", p.ID, err, p.ID)
+		}
 		return fmt.Errorf("#%d wasn't made: %w", p.ID, err)
-	}
-	if err := store.Finish(ctx, p.ID, nil); err != nil {
-		return fmt.Errorf("#%d was made, but couldn't be recorded as done: %w", p.ID, err)
 	}
 	e.printf("Done. Recorded as #%d.\n", p.ID)
 	return nil
 }
 
 func (e Env) attempt(ctx context.Context, store *state.Store, p state.Proposal) error {
+	journal, err := jsonfile.Lock(e.Dir)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = journal.Close() }()
 	w := workspace.Workspace{Dir: e.Dir}
 	r, err := e.verifiedRoutine(ctx, w, p)
 	if err != nil {
@@ -244,19 +250,30 @@ func (e Env) attempt(ctx context.Context, store *state.Store, p state.Proposal) 
 		return err
 	}
 
-	if err := store.Start(ctx, p.ID, account()); err != nil {
+	receipt, err := journal.Stage(plan.File)
+	if err != nil {
 		return err
 	}
-	// Checked once more while nothing else can change it.
+	attempt := state.Attempt{Destination: receipt.Destination, Receipt: receipt.ID}
+	if err := store.Start(ctx, p.ID, account(), attempt); err != nil {
+		return errors.Join(err, receipt.Forget())
+	}
+	// Checked once more while nothing else can change it. Keep the receipt
+	// through the outcome commit, including if the process is killed.
 	if plan.Action.Add != "" {
-		err = plan.Items.Add(p.Name, set, plan.Action.Sets, check)
+		err = plan.Items.Add(receipt, p.Name, set, plan.Action.Sets, check)
 	} else {
-		err = plan.Items.Update(p.Name, set, check)
+		err = plan.Items.Update(receipt, p.Name, set, check)
 	}
-	if err != nil {
-		return errors.Join(err, store.Finish(ctx, p.ID, err))
+	made, verifyErr := receipt.Check()
+	if verifyErr != nil || made != (err == nil) {
+		return errors.Join(errUnknown, verifyErr, err)
 	}
-	return nil
+	if finishErr := store.Finish(ctx, p.ID, err); finishErr != nil {
+		return errors.Join(errUnknown, finishErr)
+	}
+	e.forgetReceipt(receipt)
+	return err
 }
 
 func (e Env) approvals(ctx context.Context) error {
@@ -316,7 +333,7 @@ func (e Env) withWaiting(ctx context.Context, id int64, do func(*state.Store, st
 		case state.Done:
 			return fmt.Errorf("#%d was already approved and made", id)
 		case state.Sending:
-			return fmt.Errorf("#%d was approved, but Dipper stopped before learning whether it was made, so it won't be sent again", id)
+			return fmt.Errorf("#%d was approved, but Dipper stopped before learning whether it was made, so it won't be sent again. Use dipper check %d", id, id)
 		case state.Failed:
 			return fmt.Errorf("#%d was already approved, but the change failed", id)
 		case state.Rejected:

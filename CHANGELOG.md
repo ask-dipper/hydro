@@ -6,6 +6,8 @@ Changes a user would notice. The format follows [Keep a Changelog](https://keepa
 
 ### Added
 
+- `dipper check 2` settles an interrupted file change using its original receipt. If the evidence is lost, it asks you to verify independently. It never repeats the change.
+
 - `dipper history` shows proposals and outcomes. Use a number for the original details and decision, or `B1` to see why something was blocked.
 
 - Routines can use a saved query for a rolling period. Dipper checks it again before approval. [Try the shop's reorder routine](examples/README.md#suggest-a-reorder).

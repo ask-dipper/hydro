@@ -4,7 +4,7 @@ What we plan to build, in order. There are no dates, and later steps may change.
 
 We build with three made-up businesses at once: an online shop, a cafe and a builder. Each step has to work for all of them without Dipper knowing which is which.
 
-1. **Routines, start to finish.** Pretend data in, an approved change out, and a record of why. Suggestions, limits, approvals and [history](examples/README.md#look-back-at-a-decision) work now. Settling interrupted changes and limits across several changes remain. [Draft spec](docs/specs/001-routines.md)
+1. **Routines, start to finish.** Pretend data in, an approved change out, and a record of why. Suggestions, limits, approvals and [history](examples/README.md#look-back-at-a-decision) work now. [Interrupted changes](examples/README.md#check-an-interrupted-change) can be checked without repeating them. Limits across several changes remain. [Draft spec](docs/specs/001-routines.md)
 2. **Real data in, read-only.** Setup, offline listing and [direct and saved queries](examples/README.md#query-a-simulated-store) work for simulated stores. [Live Shopify access](connectors/shopify/README.md) is experimental for store details, current inventory and dated sales. [Routines can use saved queries](examples/README.md#suggest-a-reorder) and recheck them at approval. Private store validation remains. No warehouse required. Changes stay pretend. [Draft connector spec](docs/specs/002-connectors.md)
 3. **History, shared analysis and schedules.** Add optional sync, reusable data models and scheduled runs. Start with SQL, then Python. Support existing warehouses and lakes as well as built-in pipelines.
 4. **Look back.** Compare what happened with what was expected, and keep the lesson.

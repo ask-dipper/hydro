@@ -28,6 +28,7 @@ type Plan struct {
 	Action     workspace.Action
 	Limits     limits.Limits
 	Items      jsonfile.Collection
+	File       string // workspace-relative destination, independent of the connection name
 	Target     string // which items these are, whatever the connection is called
 }
 
@@ -61,6 +62,7 @@ func Prepare(w workspace.Workspace, r workspace.Routine) (Plan, error) {
 		Action:     action,
 		Limits:     limits.Stricter(action.Limits, r.Limits),
 		Items:      jsonfile.Collection{Path: conn.Path, Name: action.Collection(), Key: action.Key(), Adding: action.Add != ""},
+		File:       strings.TrimPrefix(conn.Target, "json-file:"),
 		Target:     conn.Target + "#" + action.Collection(),
 	}, nil
 }

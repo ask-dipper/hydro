@@ -1,0 +1,29 @@
+exec dipper help
+stdout 'check <number>'
+! exec dipper check
+stderr 'Use dipper check 2'
+! exec dipper check B1
+stderr 'Use dipper check 2'
+! exec dipper check 9
+stderr 'no proposal #9'
+! exists .dipper
+cd examples/cafe
+cp stock.json before.json
+exec dipper order-stock
+exec dipper check 1
+stdout 'Waiting'
+! exec dipper check 1 --confirm made --reason 'skip approval'
+stderr 'no unresolved attempt'
+cmp stock.json before.json
+exec dipper reject 1
+exec dipper check 1
+stdout 'Rejected'
+! exec dipper check 1 --confirm not-made --reason 'override'
+stderr 'no unresolved attempt'
+cmp stock.json before.json
+exec dipper order-stock
+exec dipper approve 2
+cp stock.json after.json
+exec dipper check 2
+stdout 'Made'
+cmp stock.json after.json

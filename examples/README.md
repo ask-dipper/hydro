@@ -41,6 +41,20 @@ Choose the numbers from your list. In the café, `1` is the oat milk order. It s
 
 History uses the records in this workspace. It doesn't rerun a script, read the original data or ask for a token. It shows the local computer account that decided, which cannot prove who was at the keyboard.
 
+## Check an interrupted change
+
+If history says **Unknown**, don't repeat the change. In the same folder, use the number from history:
+
+```sh
+../../bin/dipper check 1
+```
+
+This checks a file receipt. It will not resend the change. You can also try it on an ordinary approved or waiting change to see that nothing is repeated. While an outcome is unknown, Dipper blocks further writes to that file.
+
+If the file was replaced again, the receipt was lost or the change predates receipts, there may be no proof. Compare independent records first. Only when you know the outcome, use `check 1 --confirm made --reason "how you verified it"` or `--confirm not-made` with a reason. This records your answer, not another attempt. If you're unsure, leave it unknown.
+
+Keep the workspace and its private `.dipper/` folder together on a local filesystem that supports hard links. Don't edit or copy the hidden records to recover from an interruption.
+
 ## Connect a simulated store
 
 Use an empty folder. This exercise makes no network requests. It saves **demo values only** in your operating system's credential store (macOS Keychain or Linux Secret Service). Unlock it first. Never enter a real token.

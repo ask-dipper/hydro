@@ -5,7 +5,6 @@ package jsonfile
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -78,9 +77,9 @@ func (c Collection) list(raw []byte) ([]item.Item, error) {
 }
 
 // Update changes fields of one item, if check accepts it as it is now. An
-// error means nothing was changed.
-func (c Collection) Update(name string, set item.Item, check func(now item.Item) error) error {
-	return c.edit(name, check, func(raw []byte, list []item.Item) ([]byte, []item.Item, error) {
+// error must be reconciled with the receipt before recording failure.
+func (c Collection) Update(receipt Receipt, name string, set item.Item, check func(now item.Item) error) error {
+	return c.edit(receipt, name, check, func(raw []byte, list []item.Item) ([]byte, []item.Item, error) {
 		for i := range list {
 			if found, _ := item.Text(list[i][c.Key]); found != name {
 				continue
@@ -113,10 +112,10 @@ func (c Collection) Update(name string, set item.Item, check func(now item.Item)
 }
 
 // Add puts a new item at the end, with its fields in the order given, if check
-// accepts what is there now (nil when the name is free). An error means nothing
-// was changed.
-func (c Collection) Add(name string, set item.Item, fields []string, check func(now item.Item) error) error {
-	return c.edit(name, check, func(raw []byte, list []item.Item) ([]byte, []item.Item, error) {
+// accepts what is there now (nil when the name is free). Check the receipt
+// before recording a failure.
+func (c Collection) Add(receipt Receipt, name string, set item.Item, fields []string, check func(now item.Item) error) error {
+	return c.edit(receipt, name, check, func(raw []byte, list []item.Item) ([]byte, []item.Item, error) {
 		added := item.Item{c.Key: name}.With(set)
 		var parts []string
 		for _, field := range append([]string{c.Key}, fields...) {
@@ -155,7 +154,7 @@ func (c Collection) Add(name string, set item.Item, fields []string, check func(
 // rest of the file stays as it was written, then compared with what the data
 // should now be.
 func (c Collection) edit(
-	name string, check func(item.Item) error, change func([]byte, []item.Item) ([]byte, []item.Item, error),
+	receipt Receipt, name string, check func(item.Item) error, change func([]byte, []item.Item) ([]byte, []item.Item, error),
 ) (err error) {
 	// Hold a lock, so two changes at once can't undo each other.
 	folder, err := os.Open(filepath.Dir(c.Path))
@@ -198,28 +197,7 @@ func (c Collection) edit(
 	if err := item.Decode(edited, &got); err != nil || !reflect.DeepEqual(got, want) {
 		return fmt.Errorf("%s isn't written in a way Dipper can safely edit", c.Path)
 	}
-	return replace(c.Path, edited)
-}
-
-func replace(path string, contents []byte) (err error) {
-	info, err := os.Stat(path)
-	if err != nil {
-		return err
-	}
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".dipper-*")
-	if err != nil {
-		return err
-	}
-	defer func() {
-		if err != nil {
-			_ = os.Remove(tmp.Name())
-		}
-	}()
-	_, writeErr := tmp.Write(contents)
-	if err := errors.Join(writeErr, tmp.Chmod(info.Mode().Perm()), tmp.Sync(), tmp.Close()); err != nil {
-		return err
-	}
-	return os.Rename(tmp.Name(), path)
+	return receipt.publish(c.Path, edited)
 }
 
 type span struct{ start, end int }
