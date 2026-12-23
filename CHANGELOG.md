@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Add a [guide](docs/guide.md) to every part of Hydro, and make the README a short introduction.
 - Start fresh with a Go template and an [interactive roadmap](docs/map/index.html). The previous CLI and examples are no longer included.
 - Add `hydro init` to create a versioned `hydro.json` without replacing an existing one, and `hydro validate` to name its invalid fields.
 - Add `hydro run JOB --preview` to show which sold-out products a job would remove from a collection and why the others stay. The rule lives in `jobs/JOB.json`, which `hydro validate` also checks.

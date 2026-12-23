@@ -253,11 +253,11 @@
     <p><b>Demo:</b> <code>hydro show ID</code> shows the evidence, decision, attempt and verified or unknown outcome in both cases. Repeat the approved flow against an external test store with invented products. If the connector cannot enforce a required limit, leave the write disabled.</p>
     <h3>5 · Awake — act without being asked</h3>
     <ol start="14">
-      <li><strong>Wake the agent when there is work.</strong> Put the schedule, the job to check and the request in a workspace file. Check with Hydro’s own commands, so no model runs until the job would change something new. Run the check with the agent’s own connection, so a wake gives it no more access.
-        <p><b>Check:</b> A product wakes the agent once, until it is restocked and sells out again. Stop the watch partway through a run and restart it: it continues the same run. A failed read wakes nobody.</p></li>
+      <li><strong>Wake the agent when there is work.</strong> Put the schedule, the job to check and the request in a workspace file. Check with Hydro’s own commands, so no model runs until the job would change something new. Run the check with the agent’s own connection, so a wake gives it no more access. A job that needs a set time, such as a Monday reorder, names it with <code>at</code> instead.
+        <p><b>Check:</b> A product wakes the agent once, until it is restocked and sells out again. Stop the watch partway through a run and restart it: it continues the same run. A failed read wakes nobody. After a gap, only the newest missed time runs.</p></li>
     </ol>
     <p><b>Demo:</b> Run <code>just watch-shopify NAME COLLECTION_NUMBER</code>, then sell out a product in the development store.</p>
-    <p><b>Not built:</b> waking at a set time of day, and one agent starting another. A started agent must never get more access than the one that started it.</p>
+    <p><b>Not built:</b> one agent starting another. A started agent must never get more access than the one that started it.</p>
     <h3>Later — let agents say yes, within limits</h3>
     <p>Wait until one approved change is safe to make. Then let a person grant a permission as narrow as one product or as broad as one kind of change, with limits for each change and in total, and an end date. A person can always decide directly and can cancel a permission at any time. An agent without one is told what to ask for. Record which permission was used and who granted it, and check it again before acting. Only a person can create or widen one.</p>
     <p class="foot">Use the <a href="#progress/job-hide">Job 1 acceptance checks</a> to decide when to move on. Plan the engineering steps for the next job around what this one actually proved.</p>
