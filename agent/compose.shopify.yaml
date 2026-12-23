@@ -3,6 +3,7 @@
 # token, so it can run for months.
 services:
   hydro:
+    build: {args: {AGENTS: agents.shopify.json}} # The list a new store starts with.
     network_mode: !reset null
     networks: [store]
     environment: {SHOP: "${HYDRO_SHOP:-}", COLLECTION: "${HYDRO_COLLECTION:-}", BUDGET: "${HYDRO_ORDER_BUDGET:-0}"}

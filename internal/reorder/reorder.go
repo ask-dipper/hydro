@@ -111,11 +111,16 @@ func suggest(s Settings, p stock.Product, v stock.Variant, lines []stock.Sale, p
 	if len(v.Counts) == 0 {
 		return stop("it has no stock count at any location, so there is nothing to compare sales with")
 	}
-	// The owner may also have entered Hydro's order in the store, so adding the
-	// two could count it twice.
+	// The store may be expecting something else, so count both. Hiding either one
+	// could buy the same stock twice.
 	ours := ""
-	if placed > incoming {
-		incoming, ours = placed, " (ordered through Hydro)"
+	if placed > 0 {
+		ours = " (ordered through Hydro)"
+		if incoming > 0 {
+			ours = fmt.Sprintf(" (%d of them ordered through Hydro)", placed)
+			out.Doubts = append(out.Doubts, fmt.Sprintf("if the store's %d on the way include the %d ordered through Hydro, they are counted twice and this is too low", incoming, placed))
+		}
+		incoming += placed
 	}
 	out.Have, out.Counted = available+incoming, true
 
@@ -149,7 +154,7 @@ func suggest(s Settings, p stock.Product, v stock.Variant, lines []stock.Sale, p
 	if out.Days < s.MinHistoryDays {
 		return stop("only %d days of history, and the job asks for at least %d", out.Days, s.MinHistoryDays)
 	}
-	out.Doubts = doubts(out, perDay, largest, available, begins, until)
+	out.Doubts = append(out.Doubts, doubts(out, perDay, largest, available, begins, until)...)
 
 	// Whole numbers throughout, so that rounding happens once and upwards.
 	needed := func(days int) int { return (out.Sold*days + out.Days - 1) / out.Days }

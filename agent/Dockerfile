@@ -12,7 +12,8 @@ RUN adduser -D -u 1000 owner && mkdir -p /records /agents/stock-bot /owner \
     && echo '{"version": 1, "store": {"socket": "/records/owner.sock"}}' >/owner/hydro.json \
     && chown -R 1000:1000 /records && chmod 700 /records \
     && chown 1000:1000 /agents && chown 1000:2000 /agents/stock-bot && chmod 2750 /agents/stock-bot
-COPY --chown=1000:1000 agent/agents.json /records/
+ARG AGENTS=agents.json
+COPY --chown=1000:1000 agent/$AGENTS /records/agents.json
 COPY --from=build /out/ /usr/local/bin/
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
 COPY agent/practice.sh /

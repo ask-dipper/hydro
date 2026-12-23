@@ -94,3 +94,28 @@ func TestSettings(t *testing.T) {
 		}
 	}
 }
+
+// An order of ours must stay visible beside a delivery the store expects, or the
+// same stock is bought twice.
+func TestOrderedBesideAnotherDelivery(t *testing.T) {
+	n := func(i int) *int { return &i }
+	for name, c := range map[string]struct {
+		incoming, placed, have int
+		reason, doubt          string
+	}{
+		"larger delivery":  {135, 75, 210, "210 on the way (75 of them ordered through Hydro)", "counted twice"},
+		"smaller delivery": {10, 75, 85, "85 on the way (75 of them ordered through Hydro)", "counted twice"},
+		"no delivery":      {0, 75, 75, "75 on the way (ordered through Hydro)", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			v := stock.Variant{ID: "v", Counts: []stock.Count{{Available: n(0), Incoming: n(c.incoming)}}}
+			got := suggest(settings, stock.Product{}, v, []stock.Sale{{Variant: "v", Day: today.Add(-3), Sold: 60}}, c.placed, today.Add(-60), today)
+			if got.Have != c.have || !strings.Contains(strings.Join(got.Reasons, "\n"), c.reason) {
+				t.Errorf("want %d because %q, got %d because %q", c.have, c.reason, got.Have, got.Reasons)
+			}
+			if doubts := strings.Join(got.Doubts, "\n"); strings.Contains(doubts, "counted twice") != (c.doubt != "") {
+				t.Errorf("want doubt %q, got %q", c.doubt, doubts)
+			}
+		})
+	}
+}
