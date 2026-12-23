@@ -42,6 +42,61 @@ const (
   }
 }`
 
+	// itemsQuery is variantsQuery with what a reorder needs as well.
+	itemsQuery = `query Items($product: ID!, $after: String) {
+  product(id: $product) {
+    createdAt
+    variants(first: 10, after: $after) {
+      nodes {
+        id
+        title
+        sku
+        inventoryPolicy
+        inventoryItem {
+          tracked
+          unitCost { amount }
+          inventoryLevels(first: 50) {
+            nodes {
+              location { id name }
+              quantities(names: ["available", "incoming"]) { name quantity }
+            }
+            pageInfo { hasNextPage }
+          }
+        }
+      }
+      pageInfo { hasNextPage endCursor }
+    }
+  }
+}`
+
+	shopQuery = `query Shop { shop { currencyCode ianaTimezone } }`
+
+	// An order also holds a customer's details. These ask for none of them.
+	ordersQuery = `query Orders($filter: String!, $after: String) {
+  orders(first: 50, after: $after, query: $filter, sortKey: PROCESSED_AT) {
+    nodes {
+      id
+      processedAt
+      cancelledAt
+      test
+      lineItems(first: 20) {
+        nodes { quantity currentQuantity variant { id } }
+        pageInfo { hasNextPage endCursor }
+      }
+    }
+    pageInfo { hasNextPage endCursor }
+  }
+}`
+
+	linesQuery = `query Lines($order: ID!, $after: String) {
+  order(id: $order) {
+    lineItems(first: 50, after: $after) {
+      nodes { quantity currentQuantity variant { id } }
+      pageInfo { hasNextPage endCursor }
+    }
+  }
+}`
+
 	sourcesQuery = `query Sources($collection: ID!) {
   collection(id: $collection) {
     sources {

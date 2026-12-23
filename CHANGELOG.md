@@ -10,6 +10,9 @@
 - Add `dipper approve ID` and `dipper reject ID` for the store's owner. They use a connection inside the private `--records` folder. Workspaces have no way to decide. The first answer is final and records who gave it.
 - Add `dipper apply ID` for the owner to make an approved change. It checks the stock again, sends the change at most once and reads the store to confirm it. If it can't tell what happened, it says so. This needs `dipper serve --allow-removals`, which works only with the invented store and Shopify development stores for now.
 - Add `just save-shopify-login` and `just serve-shopify` to connect a Shopify development store from a Mac.
+- Add `dipper run JOB --preview` for a reorder job. It works out how many to buy from sales, stock and deliveries, shows the arithmetic, and lists what an average hides. `examples/reorder` is an example. Nothing can be ordered yet.
+- Add `dipper read sales --days N`, which shows what sold each day and nothing about who bought it. An agent needs the new `read sales` tool, and the store's token needs `read_orders`.
+- Add `just fill-test-store` to give a Shopify development store invented past orders.
 - Add `just restore-test-store` to put 20 test products, their stock and their deliveries back to a known state in a Shopify development store.
 - Add `dipper watch TRIGGER`. It checks a job on the schedule in `triggers/TRIGGER.json`, and starts an agent only when the job would change something new. `just watch-shopify` runs it for a development store.
 - Running a job again now returns a proposal that is still waiting for a decision, instead of saving a second one for the same change.

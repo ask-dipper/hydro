@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 )
 
 // Invented values that a connection to a fresh store needs.
@@ -22,12 +23,14 @@ const (
 const pageSize = 2
 
 type level struct {
-	location  string
-	available *int
+	location            string
+	available, incoming *int
 }
 
 type variant struct {
 	title, policy string
+	sku           string
+	cost          *float64
 	tracked       bool
 	levels        []level
 }
@@ -36,6 +39,7 @@ type product struct {
 	title    string
 	variants []variant
 	removed  bool
+	created  time.Time
 }
 
 // Store is safe for concurrent use. Create one with New.
@@ -51,6 +55,8 @@ type Store struct {
 	removals  []string
 	source    object
 	plan      string
+	title     string // Of the collection.
+	orders    []Order
 }
 
 // Removal is how the store treats requests to remove a product.
@@ -70,11 +76,12 @@ func New() *Store {
 	n := func(i int) *int { return &i }
 	const main, second = "Main Warehouse", "Harbour Shop"
 	v := func(title, policy string, atMain, atSecond *int) variant {
-		return variant{title, policy, true, []level{{main, atMain}, {second, atSecond}}}
+		return variant{title: title, policy: policy, tracked: true, levels: []level{{location: main, available: atMain}, {location: second, available: atSecond}}}
 	}
 	return &Store{
 		scopes: []string{"read_products", "read_inventory", "read_locations"},
 		plan:   "Development",
+		title:  "Summer Shop",
 		source: object{"__typename": "CollectionConditionsSource", "id": sourceID, "shareable": false, "targetType": "PRODUCTS", "inclusion": object{"conditions": []object{}}},
 		products: []product{
 			{title: "Coral Tee", variants: []variant{v("Small", "DENY", n(0), n(0)), v("Medium", "DENY", n(0), n(-1)), v("Large", "DENY", n(0), n(0))}},
@@ -151,6 +158,8 @@ func (s *Store) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			Collection string `json:"collection"`
 			Product    string `json:"product"`
 			After      string `json:"after"`
+			Filter     string `json:"filter"`
+			Order      string `json:"order"`
 			Source     string `json:"source"`
 		} `json:"variables"`
 	}
@@ -195,7 +204,7 @@ func (s *Store) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		var collection any
 		if body.Variables.Collection == Collection {
-			collection = object{"id": Collection, "title": "Summer Shop"}
+			collection = object{"id": Collection, "title": s.title}
 		}
 		reply(w, object{"data": object{"shop": object{"plan": object{"partnerDevelopment": false, "publicDisplayName": s.plan}}, "currentAppInstallation": object{"accessScopes": scopes}, "collection": collection}})
 	case "Products":
@@ -207,14 +216,30 @@ func (s *Store) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			nodes = append(nodes, object{"id": productID(i), "title": p.title})
 		}
 		reply(w, object{"data": object{"collection": object{"products": paged(nodes, after)}}})
-	case "Variants":
+	case "Variants", "Items":
 		for i, p := range s.products {
 			if productID(i) == body.Variables.Product {
-				reply(w, object{"data": object{"product": object{"variants": paged(p.nodes(i), after)}}})
+				got := object{"variants": paged(p.nodes(i, body.Operation == "Items"), after)}
+				if body.Operation == "Items" {
+					got["createdAt"] = p.created.Format(time.RFC3339)
+				}
+				reply(w, object{"data": object{"product": got}})
 				return
 			}
 		}
 		reply(w, object{"data": object{"product": nil}})
+	case "Shop":
+		reply(w, object{"data": object{"shop": object{"currencyCode": "USD", "ianaTimezone": Zone}}})
+	case "Orders", "Lines":
+		if !slices.Contains(s.scopes, "read_orders") {
+			reply(w, object{"errors": []object{{"message": "Access denied", "extensions": object{"code": "ACCESS_DENIED"}}}})
+			return
+		}
+		if body.Operation == "Orders" {
+			s.listOrders(w, body.Variables.Filter, after)
+		} else {
+			s.listLines(w, body.Variables.Order, after)
+		}
 	case "Sources":
 		reply(w, object{"data": object{"collection": object{"sources": []object{s.source}}}})
 	case "Member":
@@ -261,9 +286,13 @@ func (s *Store) remove(w http.ResponseWriter, id string) {
 	reply(w, object{"data": object{"collectionUpdate": object{"job": object{"id": "gid://shopify/Job/6001"}, "userErrors": problems}}})
 }
 
+func variantID(product, i int) string {
+	return fmt.Sprintf("gid://shopify/ProductVariant/%d", 3001+10*product+i)
+}
+
 func productID(i int) string { return fmt.Sprintf("gid://shopify/Product/%d", 2001+i) }
 
-func (p product) nodes(productIndex int) []object {
+func (p product) nodes(productIndex int, detailed bool) []object {
 	var nodes []object
 	for i, v := range p.variants {
 		var levels []object
@@ -272,15 +301,25 @@ func (p product) nodes(productIndex int) []object {
 			if l.available != nil {
 				quantities = append(quantities, object{"name": "available", "quantity": *l.available})
 			}
+			if detailed && l.incoming != nil {
+				quantities = append(quantities, object{"name": "incoming", "quantity": *l.incoming})
+			}
 			levels = append(levels, object{
 				"location":   object{"id": fmt.Sprintf("gid://shopify/Location/%d", 4001+j), "name": l.location},
 				"quantities": quantities,
 			})
 		}
-		nodes = append(nodes, object{
-			"id": fmt.Sprintf("gid://shopify/ProductVariant/%d", 3001+10*productIndex+i), "title": v.title, "inventoryPolicy": v.policy,
+		node := object{
+			"id": variantID(productIndex, i), "title": v.title, "inventoryPolicy": v.policy,
 			"inventoryItem": object{"tracked": v.tracked, "inventoryLevels": object{"nodes": levels, "pageInfo": object{"hasNextPage": false}}},
-		})
+		}
+		if detailed {
+			node["sku"] = v.sku
+			if v.cost != nil {
+				node["inventoryItem"].(object)["unitCost"] = object{"amount": strconv.FormatFloat(*v.cost, 'f', -1, 64)}
+			}
+		}
+		nodes = append(nodes, node)
 	}
 	return nodes
 }

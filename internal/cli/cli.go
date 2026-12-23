@@ -30,6 +30,7 @@ In a workspace folder:
   inspect store        Show what the store connection allows
   inspect agent        Show which tools this agent may use, and its spending limit
   read stock           Show stock by variant and location
+  read sales --days N  Show what sold on each of the last N whole days
   run JOB --preview    Show what ` + jobsDir + `/JOB.json would change, and why
   run JOB              Save each change it suggests as a proposal, without making it
   run JOB --request ID  Do the same, but answer a repeat of this request with the first answer
@@ -107,10 +108,13 @@ func dispatch(ctx context.Context, args []string, stdin io.Reader, stdout, stder
 		}
 		return usageError("inspect needs one thing to inspect: jobs, store or agent")
 	case "read":
-		if !slices.Equal(rest, []string{"stock"}) {
-			return usageError("read needs one thing to read: stock")
+		switch {
+		case slices.Equal(rest, []string{"stock"}):
+			return readStock(ctx, stdout)
+		case len(rest) == 3 && rest[0] == "sales" && rest[1] == "--days":
+			return readSales(ctx, rest[2], stdout)
 		}
-		return readStock(ctx, stdout)
+		return usageError("read needs one thing to read: stock, or sales --days N")
 	case "run":
 		switch {
 		case len(rest) == 1:

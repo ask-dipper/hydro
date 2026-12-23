@@ -12,6 +12,8 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -167,13 +169,72 @@ func inspectStore(ctx context.Context, stdout io.Writer) error {
 	if connection.CanRemove {
 		change = "remove a product from this collection, once its owner approves and applies it"
 	}
+	sales := ""
+	if slices.Contains(connection.Access, "read_orders") {
+		sales = " and sales"
+	}
 	_, err = fmt.Fprintf(stdout, `Store:       %s
 Collection:  %s
-Can read:    products in this collection, and their stock by variant and location
+Can read:    products in this collection, and their stock%s by variant and location
 Can change:  %s
 Token scope: %s
-`, connection.Source, describe(connection.Collection), change, strings.Join(connection.Access, ", "))
+`, connection.Source, describe(connection.Collection), sales, change, strings.Join(connection.Access, ", "))
 	return err
+}
+
+func readSales(ctx context.Context, days string, stdout io.Writer) error {
+	n, err := strconv.Atoi(days)
+	if err != nil {
+		return usageError("--days needs a whole number")
+	}
+	client, err := storeClient()
+	if err != nil {
+		return err
+	}
+	sales, err := client.Sales(ctx, n)
+	if err != nil {
+		return err
+	}
+	var out strings.Builder
+	header(&out, sales.Snapshot)
+	salesHeader(&out, sales)
+	for _, p := range sales.Products {
+		for _, v := range p.Variants {
+			fmt.Fprintf(&out, "\n%s %s SKU %q\n", describe(p.Item), describe(v.Item), v.SKU)
+			byDay := map[stock.Day]stock.Sale{}
+			var order []stock.Day
+			for _, sale := range sales.Sales {
+				if sale.Variant != v.ID {
+					continue
+				}
+				total, ok := byDay[sale.Day]
+				if !ok {
+					order = append(order, sale.Day)
+				}
+				total.Sold += sale.Sold
+				total.Returned += sale.Returned
+				byDay[sale.Day] = total
+			}
+			slices.SortFunc(order, func(a, b stock.Day) int { return a.Sub(b) })
+			for _, day := range order {
+				returned := ""
+				if n := byDay[day].Returned; n > 0 {
+					returned = fmt.Sprintf(", %d returned", n)
+				}
+				fmt.Fprintf(&out, "  %s: %d sold%s\n", day, byDay[day].Sold, returned)
+			}
+			if len(order) == 0 {
+				out.WriteString("  nothing sold\n")
+			}
+		}
+	}
+	_, err = io.WriteString(stdout, out.String())
+	return err
+}
+
+func salesHeader(out *strings.Builder, s stock.Sales) {
+	fmt.Fprintf(out, "Sales:      %d whole days, %s to %s in %s (orders: %d)\n",
+		s.Until.Sub(s.From), s.From, s.Until.Add(-1), s.Zone, s.Orders)
 }
 
 func readStock(ctx context.Context, stdout io.Writer) error {
@@ -230,6 +291,13 @@ func openJob(name string) (job, *broker.Client, error) {
 }
 
 func previewJob(ctx context.Context, name string, stdout io.Writer) error {
+	j, client, err := openJob(name)
+	if err != nil {
+		return err
+	}
+	if j.reorder != nil {
+		return previewReorder(ctx, j, client, stdout)
+	}
 	j, snapshot, _, err := judgeJob(ctx, name)
 	if err != nil {
 		return err
@@ -265,6 +333,9 @@ func proposeJob(ctx context.Context, name, request string, stdout io.Writer) err
 	j, client, err := openJob(name)
 	if err != nil {
 		return err
+	}
+	if j.reorder != nil {
+		return fmt.Errorf("a reorder can only be previewed so far; use 'dipper run %s --preview'", name)
 	}
 	saved, err := client.Propose(ctx, broker.Request{Job: name, Collection: j.collection, Rule: j.soldOut, ID: request})
 	if err != nil {

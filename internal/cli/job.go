@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/ask-dipper/dipper/internal/reorder"
 	"github.com/ask-dipper/dipper/internal/stock"
 )
 
@@ -21,7 +22,12 @@ var jobName = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]*$`)
 type job struct {
 	file, collection string
 	soldOut          stock.Rule
+	// reorder is set only for a job that suggests how much to buy.
+	reorder *reorder.Settings
 }
+
+// reorderField names the collection, and is what makes a job a reorder.
+const reorderField = "reorder_in_collection"
 
 func jobPath(name string) (string, error) {
 	if !jobName.MatchString(name) {
@@ -50,6 +56,11 @@ func inspectJobs(stdout io.Writer) error {
 		if err != nil {
 			return err
 		}
+		if r := j.reorder; r != nil {
+			fmt.Fprintf(&out, "%s: suggest how many to buy for %s (sales_days %d, delivery_days %d, cover_days %d); only --preview works so far\n",
+				name, j.collection, r.SalesDays, r.DeliveryDays, r.CoverDays)
+			continue
+		}
 		fmt.Fprintf(&out, "%s: remove sold-out products from %s (max_available %d, keep_preorders %t)\n",
 			name, j.collection, j.soldOut.MaxAvailable, j.soldOut.KeepPreorders)
 	}
@@ -71,6 +82,19 @@ func loadJob(path string) (job, error) {
 	top, err := parseFields(path, raw)
 	if err != nil {
 		return job{}, err
+	}
+	if _, ok := top.values[reorderField]; ok {
+		j := job{file: path, collection: top.text(reorderField), reorder: &reorder.Settings{
+			SalesDays: top.count("sales_days"), MinHistoryDays: top.count("min_history_days"),
+			DeliveryDays: top.count("delivery_days"), CoverDays: top.count("cover_days"),
+		}}
+		top.finish()
+		if len(*top.problems) == 0 {
+			if err := j.reorder.Check(); err != nil {
+				top.problem("%v", err)
+			}
+		}
+		return j, errors.Join(*top.problems...)
 	}
 	j := job{file: path, collection: top.text("remove_from_collection")}
 	when := top.object("when_sold_out")

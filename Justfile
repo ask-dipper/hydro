@@ -60,6 +60,10 @@ stop-shopify STORE:
 restore-test-store STORE:
     @scripts/test-store/restore.sh {{quote(STORE)}}
 
+# Give a development store 60 days of invented past orders, at five a minute. Needs an app of its own; see the script.
+fill-test-store STORE:
+    @scripts/test-store/orders.sh {{quote(STORE)}}
+
 fmt:
     {{golangci}} fmt
 

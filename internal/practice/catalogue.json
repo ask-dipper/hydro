@@ -8,7 +8,7 @@
     {"sku": "DT-04", "title": "Fern Notebook", "price": 14, "cost": 4, "stock": 0, "why": "Sold out for the last 30 days, so the average is too low", "sales": [[60, 31, 14]]},
     {"sku": "DT-05", "title": "Saltwater Soap", "price": 9, "cost": 3, "stock": 10, "incoming": 80, "why": "Low, but a delivery is already on its way", "sales": [[60, 1, 14]]},
     {"sku": "DT-06", "title": "Gull Print", "price": 40, "cost": 15, "stock": 9, "why": "No sales at all", "sales": []},
-    {"sku": "DT-07", "title": "Tern Keyring", "price": 8, "cost": 2, "stock": 6, "why": "New: only 7 days of history", "sales": [[7, 1, 14]]},
+    {"sku": "DT-07", "title": "Tern Keyring", "price": 8, "cost": 2, "stock": 6, "created": 7, "why": "New: only 7 days of history", "sales": [[7, 1, 14]]},
     {"sku": "DT-08", "title": "Kelp Scarf", "price": 45, "cost": 17, "stock": 25, "why": "Demand is growing quickly", "sales": [[60, 29, 3], [28, 15, 10], [14, 1, 24]]},
     {"sku": "DT-09", "title": "Beach Towel", "price": 38, "cost": 14, "stock": 15, "why": "Demand is fading quickly", "sales": [[60, 29, 21], [28, 15, 6], [14, 1, 1]]},
     {"sku": "DT-10", "title": "Driftwood Frame", "price": 60, "cost": 24, "stock": 8, "why": "Many sales came back as returns", "sales": [[60, 1, 7]], "returned": 0.5},

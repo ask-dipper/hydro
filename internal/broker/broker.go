@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -24,6 +25,8 @@ import (
 type Source interface {
 	Connection(ctx context.Context) (stock.Connection, error)
 	Stock(ctx context.Context) (stock.Snapshot, error)
+	// Sales reads the stock too, so that both come from one read.
+	Sales(ctx context.Context, days int) (stock.Sales, error)
 	// Has reports whether the product is in the collection now.
 	Has(ctx context.Context, product string) (bool, error)
 	// Removal checks that the product can be removed, and returns the one request
@@ -33,6 +36,9 @@ type Source interface {
 }
 
 const maxRequest = 1 << 16
+
+// maxSalesDays is as far back as Shopify shows orders without more permission.
+const maxSalesDays = 60
 
 type failure struct {
 	Error string `json:"error"`
@@ -126,6 +132,16 @@ func routes(source Source, records *Records, caller Caller, allow func(tool stri
 			return stock.Snapshot{}, err
 		}
 		return source.Stock(r.Context())
+	}))
+	mux.HandleFunc("GET /sales/{days}", answer(func(r *http.Request) (stock.Sales, error) {
+		if err := allow(toolSales); err != nil {
+			return stock.Sales{}, err
+		}
+		days, err := strconv.Atoi(r.PathValue("days"))
+		if err != nil || days < 1 || days > maxSalesDays {
+			return stock.Sales{}, fmt.Errorf("sales can be read for 1 to %d days", maxSalesDays)
+		}
+		return source.Sales(r.Context(), days)
 	}))
 	mux.HandleFunc("POST /proposals", answer(func(r *http.Request) ([]Proposal, error) {
 		if err := allow(toolRun); err != nil {
@@ -222,6 +238,18 @@ func (c *Client) Stock(ctx context.Context) (stock.Snapshot, error) {
 	}
 	if !got.Complete {
 		return stock.Snapshot{}, errors.New("the stock read is incomplete, so nothing from it can be used")
+	}
+	return got, nil
+}
+
+// Sales returns a complete read of stock and sales, or an error.
+func (c *Client) Sales(ctx context.Context, days int) (stock.Sales, error) {
+	var got stock.Sales
+	if err := c.do(ctx, http.MethodGet, "/sales/"+strconv.Itoa(days), nil, &got); err != nil {
+		return stock.Sales{}, err
+	}
+	if !got.Complete {
+		return stock.Sales{}, errors.New("the sales read is incomplete, so nothing from it can be used")
 	}
 	return got, nil
 }

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Put a Shopify development store into a known state, so that a test can be run
-# again. It creates the products in catalogue.json if they are missing, and sets
+# again. It creates the products in internal/practice/catalogue.json if they are missing, and sets
 # their stock, costs and deliveries. Other products are left alone.
 #
 # It uses the Shopify CLI's own login, never Dipper's:
@@ -15,7 +15,7 @@ set -euo pipefail
 store=${1%.myshopify.com}
 case $store in '' | -* | *[!a-z0-9-]*) echo "STORE must be the name before .myshopify.com, such as my-test-store." >&2; exit 2 ;; esac
 here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
-catalogue=$here/catalogue.json
+catalogue=$here/../../internal/practice/catalogue.json
 tag=$(jq -r .tag "$catalogue")
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT

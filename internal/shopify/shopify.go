@@ -1,4 +1,5 @@
-// Package shopify reads one collection from a Shopify store. If its owner allows
+// Package shopify reads one collection from a Shopify store, and what its products
+// sold. If its owner allows
 // it, it can also remove a product from that collection, and change nothing else.
 package shopify
 
@@ -9,10 +10,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -128,7 +131,7 @@ func (s *Store) Stock(ctx context.Context) (stock.Snapshot, error) {
 		if err != nil {
 			break
 		}
-		products[i].Variants, err = s.variants(ctx, products[i].ID)
+		err = s.variants(ctx, "Variants", variantsQuery, &products[i])
 	}
 	if err != nil {
 		return stock.Snapshot{}, fmt.Errorf("the read stopped before it was complete, so nothing from it can be used: %w", err)
@@ -179,9 +182,13 @@ func (s *Store) products(ctx context.Context) ([]stock.Product, error) {
 
 type variantNode struct {
 	stock.Item
+	SKU             string `json:"sku"`
 	InventoryPolicy string `json:"inventoryPolicy"`
 	InventoryItem   struct {
-		Tracked         bool `json:"tracked"`
+		Tracked  bool `json:"tracked"`
+		UnitCost *struct {
+			Amount string `json:"amount"`
+		} `json:"unitCost"`
 		InventoryLevels struct {
 			Nodes []struct {
 				Location struct {
@@ -198,55 +205,72 @@ type variantNode struct {
 	} `json:"inventoryItem"`
 }
 
-func (s *Store) variants(ctx context.Context, product string) ([]stock.Variant, error) {
-	var all []stock.Variant
+// variants fills in a product's variants, and whatever else the query asks for.
+func (s *Store) variants(ctx context.Context, operation, text string, product *stock.Product) error {
 	for after := ""; ; {
 		var data struct {
 			Product *struct {
-				Variants struct {
+				CreatedAt time.Time `json:"createdAt"`
+				Variants  struct {
 					Nodes    []variantNode `json:"nodes"`
 					PageInfo page          `json:"pageInfo"`
 				} `json:"variants"`
 			} `json:"product"`
 		}
-		if err := s.query(ctx, "Variants", variantsQuery, variables("product", product, after), &data); err != nil {
-			return nil, err
+		if err := s.query(ctx, operation, text, variables("product", product.ID, after), &data); err != nil {
+			return err
 		}
 		if data.Product == nil {
-			return nil, fmt.Errorf("product %s disappeared during the read", product)
+			return fmt.Errorf("product %s disappeared during the read", product.ID)
 		}
+		product.CreatedAt = data.Product.CreatedAt
 		for _, node := range data.Product.Variants.Nodes {
 			if node.InventoryItem.InventoryLevels.PageInfo.HasNextPage {
-				return nil, fmt.Errorf("variant %s is stocked at more locations than this connector can read", node.ID)
+				return fmt.Errorf("variant %s is stocked at more locations than this connector can read", node.ID)
 			}
-			all = append(all, node.variant())
+			variant, err := node.variant()
+			if err != nil {
+				return err
+			}
+			product.Variants = append(product.Variants, variant)
 		}
 		next := data.Product.Variants.PageInfo
 		if !next.HasNextPage {
-			return all, nil
+			return nil
 		}
 		if next.EndCursor == "" || next.EndCursor == after {
-			return nil, errors.New("the store did not say where the next page starts")
+			return errors.New("the store did not say where the next page starts")
 		}
 		after = next.EndCursor
 	}
 }
 
-func (n variantNode) variant() stock.Variant {
+func (n variantNode) variant() (stock.Variant, error) {
 	// Shopify calls selling past zero "CONTINUE". Anything but a clear "DENY"
 	// counts as still accepting orders.
-	v := stock.Variant{Item: n.Item, Preorder: n.InventoryPolicy != "DENY"}
+	v := stock.Variant{Item: n.Item, Preorder: n.InventoryPolicy != "DENY", SKU: n.SKU}
+	if cost := n.InventoryItem.UnitCost; cost != nil {
+		amount, err := strconv.ParseFloat(cost.Amount, 64)
+		if err != nil || amount < 0 || amount > 1e9 {
+			return stock.Variant{}, fmt.Errorf("the cost of variant %s was not in the expected form", n.ID)
+		}
+		v.UnitCost = new(int(math.Round(amount * 100)))
+	}
 	for _, level := range n.InventoryItem.InventoryLevels.Nodes {
 		count := stock.Count{Location: stock.Item{ID: level.Location.ID, Title: level.Location.Name}}
 		for _, q := range level.Quantities {
 			// Shopify still reports numbers for stock it does not track.
-			if q.Name == "available" && n.InventoryItem.Tracked {
+			switch {
+			case !n.InventoryItem.Tracked:
+			case q.Name == "available":
 				count.Available = q.Quantity
+			case q.Name == "incoming":
+				count.Incoming = q.Quantity
 			}
 		}
 		v.Counts = append(v.Counts, count)
 	}
-	return v
+	return v, nil
 }
 
 func variables(name, id, after string) map[string]any {

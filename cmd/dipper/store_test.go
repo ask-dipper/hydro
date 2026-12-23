@@ -58,6 +58,12 @@ func writeJob(t *testing.T, dir, content string) {
 func practiceStore(t *testing.T) (*practice.Store, string) {
 	t.Helper()
 	store := practice.New()
+	return store, open(t, store)
+}
+
+// open puts an invented store on a local address.
+func open(t *testing.T, store *practice.Store) string {
+	t.Helper()
 	server := httptest.NewServer(store)
 	t.Cleanup(func() {
 		server.Close()
@@ -65,7 +71,7 @@ func practiceStore(t *testing.T) (*practice.Store, string) {
 			t.Errorf("dipper tried to change the store: %v", writes)
 		}
 	})
-	return store, server.URL
+	return server.URL
 }
 
 func serveArgs(url string) []string {
@@ -86,7 +92,7 @@ func serve(t *testing.T, dir, url string, extra ...string) *exec.Cmd {
 		t.Fatal(err)
 	}
 	line, err := bufio.NewReader(stdout).ReadString('\n')
-	if err != nil || !strings.Contains(line, ` for "Summer Shop" to its owner`) {
+	if err != nil || !strings.Contains(line, `" to its owner`) {
 		_ = cmd.Wait()
 		t.Fatalf("serve did not start: %q, %v, %s", line, err, stderr.String())
 	}

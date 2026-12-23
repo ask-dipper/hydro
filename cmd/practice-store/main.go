@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	"encoding/json/v2"
 	"fmt"
 	"net"
 	"net/http"
@@ -21,6 +22,17 @@ func main() {
 }
 
 func run() error {
+	// For scripts/test-store, which gives the same orders to a real store.
+	if slices.Contains(os.Args[1:], "--orders") {
+		for _, order := range practice.NewRestock(time.Now()).Orders() {
+			raw, err := json.Marshal(order)
+			if err != nil {
+				return err
+			}
+			fmt.Printf("%s\n", raw)
+		}
+		return nil
+	}
 	var config net.ListenConfig
 	listener, err := config.Listen(context.Background(), "tcp", "127.0.0.1:0")
 	if err != nil {
@@ -28,6 +40,9 @@ func run() error {
 	}
 	fmt.Printf("http://%s\n", listener.Addr())
 	store := practice.New()
+	if slices.Contains(os.Args[1:], "--restock") {
+		store = practice.NewRestock(time.Now())
+	}
 	// The invented token can change the store only if asked to, like a real one.
 	if slices.Contains(os.Args[1:], "--writable") {
 		store.AllowWrites()

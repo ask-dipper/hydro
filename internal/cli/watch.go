@@ -252,6 +252,9 @@ func judgeJob(ctx context.Context, name string) (job, stock.Snapshot, map[string
 	if err != nil {
 		return job{}, stock.Snapshot{}, nil, err
 	}
+	if j.reorder != nil {
+		return job{}, stock.Snapshot{}, nil, fmt.Errorf("%s: a reorder can only be previewed so far", j.file)
+	}
 	snapshot, err := client.Stock(ctx)
 	if err != nil {
 		return job{}, stock.Snapshot{}, nil, err

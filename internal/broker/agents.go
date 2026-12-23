@@ -29,11 +29,12 @@ type Agent struct {
 const (
 	toolInspect = "inspect store"
 	toolRead    = "read stock"
+	toolSales   = "read sales"
 	toolRun     = "run"
 	toolShow    = "show"
 )
 
-var tools = []string{toolInspect, toolRead, toolRun, toolShow}
+var tools = []string{toolInspect, toolRead, toolSales, toolRun, toolShow}
 
 // The name becomes a folder.
 var agentName = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]*$`)

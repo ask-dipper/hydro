@@ -39,7 +39,9 @@ type Snapshot struct {
 // Product is a member of the collection with every variant it is sold in.
 type Product struct {
 	Item
-	Variants []Variant `json:"variants"`
+	// CreatedAt is read only with sales, as are SKU, UnitCost and Incoming below.
+	CreatedAt time.Time `json:"created_at,omitzero"`
+	Variants  []Variant `json:"variants"`
 }
 
 // Variant is one size, colour or other version of a product.
@@ -48,6 +50,9 @@ type Variant struct {
 	// Preorder means the store accepts orders when none is available.
 	Preorder bool    `json:"preorder"`
 	Counts   []Count `json:"counts"`
+	SKU      string  `json:"sku,omitzero"`
+	// UnitCost is in hundredths of the store's currency. Nil means none is known.
+	UnitCost *int `json:"unit_cost,omitzero"`
 }
 
 // Count is the stock at one location. A nil Available means the store gave no
@@ -55,4 +60,6 @@ type Variant struct {
 type Count struct {
 	Location  Item `json:"location"`
 	Available *int `json:"available"`
+	// Incoming is what is on its way there.
+	Incoming *int `json:"incoming,omitzero"`
 }
