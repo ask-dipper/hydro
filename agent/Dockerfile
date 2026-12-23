@@ -29,3 +29,8 @@ RUN echo '{"version": 1, "store": {"socket": "/dipper/dipper.sock"}}' >/workspac
 USER 1500:2000
 WORKDIR /workspace
 ENTRYPOINT ["node", "/agent/main.mjs"]
+
+FROM node:24-alpine AS gateway
+COPY agent/gateway.mjs /
+USER 1600:1600
+CMD ["node", "/gateway.mjs"]

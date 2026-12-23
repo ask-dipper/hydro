@@ -24,6 +24,14 @@ test-agent:
 ask-agent RUN REQUEST="What is sold out? Propose removing it.":
     docker compose -f agent/compose.yaml run --build --rm --quiet-build stock-bot {{quote(RUN)}} {{quote(REQUEST)}}
 
+# Save an OpenAI key in the macOS keychain. Asks for it without showing it.
+save-openai-key:
+    @scripts/save-openai-key.sh
+
+# Ask an agent with a real OpenAI model, in the invented store. This costs money. Needs Docker and a key.
+ask-openai RUN REQUEST="What is sold out? Propose removing it.":
+    scripts/ask-openai.sh {{quote(RUN)}} {{quote(REQUEST)}}
+
 fmt:
     {{golangci}} fmt
 

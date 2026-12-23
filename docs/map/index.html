@@ -233,16 +233,16 @@
     <p><b>Demo:</b> Let a reviewer inspect the evidence and approve or reject the exact removal in the practice environment. Show the decision after a restart. No write path is needed yet.</p>
 
     <h3>3 · With an agent — let Pi Durable do the job</h3>
-    <p><a href="https://earendil.com/posts/pi-durable/">Pi Durable</a> is the agent harness. It is a separate program and a client of Dipper, like everyone else. It keeps the agent’s conversation, waits, retries and model login. Dipper keeps the store’s token, permissions, approvals and records. Pi Durable can repeat a step after a crash, so Dipper must recognise a repeated request.</p>
+    <p><a href="https://earendil.com/posts/pi-durable/">Pi Durable</a> is the agent harness. It is a separate program and a client of Dipper, like everyone else. It keeps the agent’s conversation, waits and retries. A gateway keeps the model’s key, so the agent never has it. Dipper keeps the store’s token, permissions, approvals and records. Pi Durable can repeat a step after a crash, so Dipper must recognise a repeated request.</p>
     <ol start="9">
       <li><strong>Know which agent is asking.</strong> Give each agent its own connection and a list of the tools it may use, kept in the owner’s folder. Check the list in Dipper as well as in the agent’s program.
         <p><b>Check:</b> Two agents with different lists can each run only their own commands. Every proposal names its agent. Removing a tool takes effect on the next request.</p></li>
-      <li><strong>Run one agent in its own container.</strong> Share only its connection. Give it Dipper’s commands as tools, with no shell, files or web access. If an agent later needs a shell, run that in a third container, away from the model login.
-        <p><b>Check:</b> With a scripted model, the agent proposes one removal, is refused approval and says who to ask. It can’t reach the token, the records or the internet beyond its model provider.</p></li>
+      <li><strong>Run one agent in its own container.</strong> Share only its connection. Give it Dipper’s commands as tools, with no shell, files or web access. If an agent later needs a shell, run that in a separate container.
+        <p><b>Check:</b> With a scripted model, the agent proposes one removal, is refused approval and says who to ask. It can’t reach the token, the model’s key, the records or anything online except its model.</p></li>
       <li><strong>Wake it with a command.</strong> Starting a run needs no AI and gives the run an ID. Repeating the same request returns the same run.
         <p><b>Check:</b> Kill the agent partway through and restart it. It finishes the same run and leaves one proposal. Then try a real model, with a spending limit.</p></li>
     </ol>
-    <p><b>Demo:</b> Run <code>just ask-agent monday</code> to have the agent find what is sold out. Approve its proposal yourself. <code>just test-agent</code> runs these checks with a scripted model.</p>
+    <p><b>Demo:</b> Run <code>just ask-agent monday</code> to have the agent find what is sold out. Approve its proposal yourself. <code>just test-agent</code> runs these checks with a scripted model. <code>just ask-openai tuesday</code> uses a real one.</p>
 
     <h3>4 · Trustworthy — make one safe change and survive failure</h3>
     <ol start="12">

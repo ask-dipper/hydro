@@ -1,0 +1,11 @@
+# Sends the gateway's requests to an invented OpenAI.
+services:
+  gateway:
+    environment: {MODEL_UPSTREAM: "http://fake-openai:9000"}
+    depends_on: [fake-openai]
+  fake-openai:
+    image: node:24-alpine
+    init: true
+    command: [node, /fake-openai.mjs]
+    networks: [outside]
+    volumes: ["./testdata/fake-openai.mjs:/fake-openai.mjs:ro"]

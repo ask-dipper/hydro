@@ -6,7 +6,8 @@ root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 out=$(mktemp -d)
 # Its own project, so it never touches a demo that is running.
 compose() { docker compose -p dipper-agent-test -f "$root/agent/compose.yaml" "$@"; }
-trap 'compose --profile agent down -v >/dev/null 2>&1; rm -rf "$out"' EXIT
+openai() { compose -f "$root/agent/compose.openai.yaml" -f "$root/agent/testdata/compose.yaml" "$@"; }
+trap 'openai --profile agent down -v >/dev/null 2>&1; rm -rf "$out"' EXIT
 fail() { echo "FAIL: $1"; cat "$out"/*; exit 1; }
 ask() { compose run --rm "$@" >"$out/answer" 2>"$out/errors"; }
 # A shell in the agent's container, with everything the agent has.
@@ -66,3 +67,18 @@ if ask stock-bot poor "$request"; then fail "the agent should stop at its spendi
 grep -q "spending limit" "$out/errors" || fail "the agent should say it reached its spending limit"
 [ "$(proposals)" = 3 ] || fail "a stopped run should propose nothing"
 echo "ok: the agent stops before passing its spending limit"
+
+# The same agent with OpenAI's API, played by an invented one, behind the gateway.
+export DIPPER_OPENAI_KEY=sk-invented
+openai --profile agent build -q
+allow '{"stock-bot": {"tools": ["run"], "max_run_usd": 0.5}}'
+openai run --rm stock-bot real "$request" >"$out/answer" 2>"$out/errors" || fail "the agent should finish through the gateway"
+grep -q "dipper approve [a-z2-7]\{10\} " "$out/answer" && [ "$(proposals)" = 4 ] || fail "the agent should propose through the gateway"
+grep -q 'spent at most $0.0090 of' "$out/errors" || fail "the run should count OpenAI's tokens"
+if ask stock-bot real "$request"; then fail "a run ID should not move to another model"; fi
+online() { openai run --rm --entrypoint sh stock-bot -c "$1" >"$out/answer" 2>"$out/errors"; }
+online "nc -z gateway 8080" || fail "the agent should reach the gateway"
+if online "nc -z -w 3 1.1.1.1 443 || nc -z -w 3 fake-openai 9000 || nslookup example.com || nc -z -w 3 host.docker.internal 22"; then fail "the agent should reach only the gateway"; fi
+online "wget -O- http://gateway:8080/v1/models 2>&1 | grep 403" || fail "the gateway should pass on only model requests"
+if online "env | grep sk-invented || grep -r sk-invented /run /state /dipper"; then fail "the agent should not see the key"; fi
+echo "ok: with OpenAI's API, the agent reaches only the gateway and never has the key"

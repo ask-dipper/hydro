@@ -1,0 +1,23 @@
+# Use with compose.yaml to give the agent a real model. The gateway holds the key.
+# The agent's network has the gateway on it and nothing else.
+services:
+  stock-bot:
+    network_mode: !reset null
+    networks: [model]
+    environment: {OPENAI_MODEL: "${OPENAI_MODEL:-gpt-6.2-sol}"}
+    depends_on: {gateway: {condition: service_healthy}}
+  gateway:
+    build: {context: .., dockerfile: agent/Dockerfile, target: gateway}
+    init: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [model, outside]
+    secrets: [openai_key]
+    healthcheck: {test: "nc -z 127.0.0.1 8080", interval: 1s, retries: 20}
+networks:
+  model:
+    internal: true
+    driver_opts: {com.docker.network.bridge.gateway_mode_ipv4: isolated} # Not even this machine.
+  outside: {}
+secrets:
+  openai_key: {environment: DIPPER_OPENAI_KEY}

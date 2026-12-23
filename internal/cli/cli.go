@@ -26,6 +26,7 @@ Usage:
 In a workspace folder:
   init                 Create ` + configFile + `, keeping any existing one
   validate             Check ` + configFile + ` and every file in ` + jobsDir + `/
+  inspect jobs         List the jobs you can run, and what each one does
   inspect store        Show what the store connection allows
   inspect agent        Show which tools this agent may use, and its spending limit
   read stock           Show stock by variant and location
@@ -87,12 +88,14 @@ func dispatch(ctx context.Context, args []string, stdin io.Reader, stdout io.Wri
 		return serveStore(ctx, rest, stdin, stdout)
 	case "inspect":
 		switch {
+		case slices.Equal(rest, []string{"jobs"}):
+			return inspectJobs(stdout)
 		case slices.Equal(rest, []string{"store"}):
 			return inspectStore(ctx, stdout)
 		case slices.Equal(rest, []string{"agent"}):
 			return inspectAgent(ctx, stdout)
 		}
-		return usageError("inspect needs one thing to inspect: store or agent")
+		return usageError("inspect needs one thing to inspect: jobs, store or agent")
 	case "read":
 		if !slices.Equal(rest, []string{"stock"}) {
 			return usageError("read needs one thing to read: stock")

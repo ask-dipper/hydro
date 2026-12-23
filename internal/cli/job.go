@@ -3,10 +3,12 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 
 	"github.com/ask-dipper/dipper/internal/stock"
 )
@@ -28,10 +30,40 @@ func jobPath(name string) (string, error) {
 	return filepath.Join(jobsDir, name+".json"), nil
 }
 
+// inspectJobs lists what can be run. An agent's program gives it to the agent.
+func inspectJobs(stdout io.Writer) error {
+	if _, err := loadConfig(); err != nil {
+		return err
+	}
+	files, err := filepath.Glob(filepath.Join(jobsDir, "*.json"))
+	if err != nil {
+		return err
+	}
+	var out strings.Builder
+	for _, file := range files {
+		name := strings.TrimSuffix(filepath.Base(file), ".json")
+		path, err := jobPath(name)
+		if err != nil {
+			return err
+		}
+		j, err := loadJob(path)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(&out, "%s: remove sold-out products from %s (max_available %d, keep_preorders %t)\n",
+			name, j.collection, j.soldOut.MaxAvailable, j.soldOut.KeepPreorders)
+	}
+	if len(files) == 0 {
+		fmt.Fprintf(&out, "There are no jobs in %s/.\n", jobsDir)
+	}
+	_, err = io.WriteString(stdout, out.String())
+	return err
+}
+
 func loadJob(path string) (job, error) {
 	raw, err := os.ReadFile(path) //nolint:gosec // The caller builds the path from a checked job name or a listing of jobs/.
 	if errors.Is(err, fs.ErrNotExist) {
-		return job{}, fmt.Errorf("no job at %s", path)
+		return job{}, fmt.Errorf("no job at %s; run 'dipper inspect jobs' to see the ones there are", path)
 	}
 	if err != nil {
 		return job{}, err

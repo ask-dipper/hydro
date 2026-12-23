@@ -2,7 +2,7 @@
 
 Dipper is a planned CLI for running repeatable business jobs. The owner defines a job in plain files. A person or an agent can propose a change, but code enforces the owner's limits and records the outcome.
 
-**Current state:** the CLI can preview which sold-out products to remove from one collection, and explain why every other product stays. It can save each removal as a proposal for someone to review. The store's owner can approve or reject one. Dipper cannot change a store yet. An agent in its own container can do the job when asked, so far with a scripted model instead of a real one. Everything has been tested against an invented store, not a live one.
+**Current state:** the CLI can preview which sold-out products to remove from one collection, and explain why every other product stays. It can save each removal as a proposal for someone to review. The store's owner can approve or reject one. Dipper cannot change a store yet. An agent in its own container can do the job when asked, with a real OpenAI model or a scripted one. Everything has been tested against an invented store, not a live one.
 
 ## Try it
 
@@ -25,7 +25,7 @@ This starts an invented store with four products, then previews the job in `play
 
 ### Define a job
 
-`dipper init` creates a workspace, `dipper validate` names any invalid field, and [examples/hide-sold-out](examples/hide-sold-out) is a complete one. Its rule is in `jobs/hide.json`:
+`dipper init` creates a workspace, `dipper validate` names any invalid field, `dipper inspect jobs` lists the jobs, and [examples/hide-sold-out](examples/hide-sold-out) is a complete one. Its rule is in `jobs/hide.json`:
 
 | Field | Meaning |
 | --- | --- |
@@ -86,7 +86,16 @@ docker compose -f agent/compose.yaml exec dipper dipper approve ID --records /re
 docker compose -f agent/compose.yaml --profile agent down -v    # remove everything
 ```
 
-This needs Docker. It starts Dipper with the invented store in one container and a [Pi Durable](https://earendil.com/posts/pi-durable/) agent in another. They share only the agent's connection. The agent's tools are the Dipper commands it is allowed. It has no shell, file or web tools. `monday` names the run: repeat it to continue a run that was interrupted, or to see its answer again. The model is a script, so there is no login, cost or network. A real model is the next step.
+This needs Docker. It starts Dipper with the invented store in one container and a [Pi Durable](https://earendil.com/posts/pi-durable/) agent in another. They share only the agent's connection. The agent's tools are the Dipper commands it is allowed. It has no shell, file or web tools. `monday` names the run: repeat it to continue a run that was interrupted, or to see its answer again. The model is a script, so there is no login, cost or network.
+
+To use a real OpenAI model instead, create an API key with a [monthly hard limit](https://help.openai.com/en/articles/9186755-managing-projects-in-the-api-platform) and save it in the macOS keychain. The first command asks for the key without showing it:
+
+```sh
+just save-openai-key
+just ask-openai tuesday
+```
+
+On other systems, set `DIPPER_OPENAI_KEY`. This costs money, up to `max_run_usd` in `agent/agents.json` for each run. It sends the request, the agent's instructions and what its commands print to OpenAI. For now that is the invented store's data. The key stays in a small gateway container, which adds it to model requests and passes on nothing else. The agent never has the key and can reach only the gateway. Set `OPENAI_MODEL` to change the model from `gpt-6.2-sol`. A run that fails is final, so use a new name to try again.
 
 **Limit:** Dipper can only tell the owner from an agent if they use different accounts. A program running under the owner's account can approve proposals and may get at the token by other means, such as the keychain. Before letting an agent use a real store, run `serve` under a separate account and give each agent's account access only to its own connection. [scripts/test-accounts.sh](scripts/test-accounts.sh) shows that setup on Linux and tests it. It has not been set up on a Mac yet. Always review with `--records`: without it, `dipper show` trusts whatever connection the workspace names.
 

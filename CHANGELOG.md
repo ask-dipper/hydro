@@ -11,5 +11,8 @@
 - Add `just test-accounts` to check with two Linux accounts that an agent can propose but not approve.
 - Give each agent its own connection. The owner lists agents, their tools and a spending limit in `agents.json` in the records folder, and `dipper serve --agents FOLDER` replaces `--socket`. Dipper checks the list on every request, and each proposal names its agent. `dipper inspect agent` shows an agent its own entry.
 - Add `dipper run JOB --request ID`. Repeating a request returns its first answer, even if Dipper stopped halfway through it.
-- Add a [Pi Durable agent](agent) that runs in its own container with Dipper commands as its only tools. It uses a scripted model for now. Try it with `just ask-agent RUN`, and check it with `just test-agent`.
+- Add a [Pi Durable agent](agent) that runs in its own container with Dipper commands as its only tools. Try it with a scripted model using `just ask-agent RUN`, and check it with `just test-agent`.
+- Add `dipper inspect jobs` to list the jobs in a workspace. The agent is told about them when it starts.
+- Add `just save-openai-key` to save an OpenAI key in the macOS keychain.
+- Add `just ask-openai RUN` to give the agent a real OpenAI model. A gateway container holds the key and is the only thing the agent can reach.
 - Add `just demo` to preview the job against an invented store.

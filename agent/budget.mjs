@@ -4,17 +4,19 @@ import { calculateCost } from "@earendil-works/pi-ai/models";
 // The longest reply to ask for. It bounds what a request can cost.
 const maxReplyTokens = 4096;
 
-// Budget remembers one run's request and spending, in a file that survives a crash.
+// Budget remembers one run's request, model and spending, in a file that survives a crash.
 export class Budget {
   #file;
   #limit;
   #run;
 
-  constructor(file, request, limit) {
+  constructor(file, { request, model }, limit) {
     this.#file = file;
     this.#limit = limit;
-    this.#run = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : { request, spent_usd: 0 };
-    if (this.#run.request !== request) throw new Error("this run ID was used for a different request; use a new one");
+    this.#run = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : { request, model, spent_usd: 0 };
+    if (this.#run.request !== request || this.#run.model !== model) {
+      throw new Error("this run ID was used for a different request or model; use a new one");
+    }
     this.#save();
   }
 

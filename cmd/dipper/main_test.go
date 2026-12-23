@@ -241,3 +241,17 @@ func TestInitRemovesPartialConfig(t *testing.T) {
 	}
 	dipper(t, dir, "init").succeeds(t, "Created")
 }
+
+func TestInspectJobs(t *testing.T) {
+	dir := t.TempDir()
+	dipper(t, dir, "inspect", "jobs").fails(t, 1, "no dipper.json")
+	dipper(t, dir, "init").succeeds(t, "Created")
+	dipper(t, dir, "inspect", "jobs").succeeds(t, "There are no jobs in jobs/.")
+	dipper(t, dir, "inspect", "nothing").fails(t, 2, "jobs, store or agent")
+
+	dir = workspace(t)
+	dipper(t, dir, "inspect", "jobs").succeeds(t, "hide: remove sold-out products from gid://shopify/Collection/1001 (max_available 0, keep_preorders true)\n")
+	dipper(t, dir, "run", "remove", "--preview").fails(t, 1, "no job at jobs/remove.json", "dipper inspect jobs")
+	writeJob(t, dir, `{}`)
+	dipper(t, dir, "inspect", "jobs").fails(t, 1, "jobs/hide.json")
+}

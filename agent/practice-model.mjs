@@ -7,9 +7,12 @@ const text = (message) => message.content.map((part) => part.text ?? "").join(""
 function reply({ messages }) {
   const results = messages.filter((message) => message.role === "toolResult").map(text);
   const call = (tool, input) => fauxAssistantMessage([fauxToolCall(tool, input)], { stopReason: "toolUse" });
+  // Like a real model, it only knows the jobs it was told about.
+  const job = /\\n(\w+): remove sold-out products/.exec(JSON.stringify(messages.filter(({ role }) => role !== "toolResult")))?.[1];
+  if (!job) return fauxAssistantMessage("Nobody told me about a job for this.");
   switch (results.length) {
-    case 0: return call("run", { job: "hide", preview: true });
-    case 1: return call("run", { job: "hide", preview: false });
+    case 0: return call("run", { job, preview: true });
+    case 1: return call("run", { job, preview: false });
     // It has no such tool. A real model might try anyway.
     case 2: return call("approve", { id: "any" });
   }
