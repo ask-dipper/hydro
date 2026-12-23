@@ -1,7 +1,7 @@
 // Package broker keeps a store's credentials in the owner's process. Other
-// commands reach it through a local socket. They can ask for fixed reads and save
-// proposals. Only the owner's own connection can decide on one. Nothing here can
-// change the store.
+// commands reach it through local sockets, one for each agent and one for the
+// owner. Only the owner's can decide on a proposal. Nothing here can change the
+// store.
 package broker
 
 import (
@@ -58,29 +58,28 @@ func Listen(ctx context.Context, socket string) (net.Listener, error) {
 	return config.Listen(ctx, "unix", socket)
 }
 
-// Serve answers requests until ctx ends. Workspaces can read and propose. Only
-// the owner's connection can decide.
-func Serve(ctx context.Context, workspace, owner net.Listener, source Source, records *Records) error {
-	show := answer(func(r *http.Request) (Proposal, error) { return records.load(r.PathValue("id")) })
+// Connection is where one agent connects.
+type Connection struct {
+	Agent    string
+	Listener net.Listener
+}
 
-	workspaces := http.NewServeMux()
-	workspaces.HandleFunc("GET /proposals/{id}", show)
-	workspaces.HandleFunc("GET /connection", answer(func(r *http.Request) (stock.Connection, error) {
-		return source.Connection(r.Context())
-	}))
-	workspaces.HandleFunc("GET /stock", answer(func(r *http.Request) (stock.Snapshot, error) {
-		return source.Stock(r.Context())
-	}))
-	workspaces.HandleFunc("POST /proposals", answer(func(r *http.Request) ([]Proposal, error) {
-		var req Request
-		if err := readBody(r, &req); err != nil {
-			return nil, err
-		}
-		return records.propose(r.Context(), source, req)
-	}))
+// Serve answers requests until ctx ends. Each agent can use the tools its owner
+// allows. Only the owner's connection can use everything, and decide.
+func Serve(ctx context.Context, owner net.Listener, agents []Connection, source Source, records *Records) error {
+	// If any connection fails, stop them all.
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
+	stopped := make(chan error, 1+len(agents))
+	start := func(listener net.Listener, handler http.Handler) {
+		go func() {
+			defer stop()
+			stopped <- serve(ctx, listener, handler)
+		}()
+	}
 
-	owners := http.NewServeMux()
-	owners.HandleFunc("GET /proposals/{id}", show)
+	anything := func(string) error { return nil }
+	owners := routes(source, records, records.owner, anything)
 	owners.HandleFunc("POST /proposals/{id}/decision", answer(func(r *http.Request) (Proposal, error) {
 		var req decisionRequest
 		if err := readBody(r, &req); err != nil {
@@ -88,21 +87,54 @@ func Serve(ctx context.Context, workspace, owner net.Listener, source Source, re
 		}
 		return records.decide(r.PathValue("id"), req.Outcome)
 	}))
+	start(owner, owners)
 
-	// If either connection fails, stop both.
-	ctx, stop := context.WithCancel(ctx)
-	defer stop()
-	stopped := make(chan error, 2)
-	for _, c := range []struct {
-		listener net.Listener
-		handler  http.Handler
-	}{{workspace, workspaces}, {owner, owners}} {
-		go func() {
-			defer stop()
-			stopped <- serve(ctx, c.listener, c.handler)
-		}()
+	for _, c := range agents {
+		caller := Caller{c.Agent, "used the connection given to this agent"}
+		mux := routes(source, records, caller, func(tool string) error { return records.allow(c.Agent, tool) })
+		mux.HandleFunc("GET /agent", answer(func(*http.Request) (Agent, error) { return records.agent(c.Agent) }))
+		start(c.Listener, mux)
 	}
-	return errors.Join(<-stopped, <-stopped)
+
+	var problems []error
+	for range cap(stopped) {
+		problems = append(problems, <-stopped)
+	}
+	return errors.Join(problems...)
+}
+
+// routes is what every caller can ask for, if allow lets them use the tool.
+func routes(source Source, records *Records, caller Caller, allow func(tool string) error) *http.ServeMux {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /connection", answer(func(r *http.Request) (stock.Connection, error) {
+		if err := allow(toolInspect); err != nil {
+			return stock.Connection{}, err
+		}
+		return source.Connection(r.Context())
+	}))
+	mux.HandleFunc("GET /stock", answer(func(r *http.Request) (stock.Snapshot, error) {
+		if err := allow(toolRead); err != nil {
+			return stock.Snapshot{}, err
+		}
+		return source.Stock(r.Context())
+	}))
+	mux.HandleFunc("POST /proposals", answer(func(r *http.Request) ([]Proposal, error) {
+		if err := allow(toolRun); err != nil {
+			return nil, err
+		}
+		var req Request
+		if err := readBody(r, &req); err != nil {
+			return nil, err
+		}
+		return records.propose(r.Context(), source, caller, req)
+	}))
+	mux.HandleFunc("GET /proposals/{id}", answer(func(r *http.Request) (Proposal, error) {
+		if err := allow(toolShow); err != nil {
+			return Proposal{}, err
+		}
+		return records.load(r.PathValue("id"))
+	}))
+	return mux
 }
 
 func serve(ctx context.Context, listener net.Listener, handler http.Handler) error {
@@ -159,6 +191,12 @@ func NewClient(socket string) *Client {
 			return dialer.DialContext(ctx, "unix", socket)
 		}},
 	}}
+}
+
+// Agent returns what the owner allows the agent using this connection.
+func (c *Client) Agent(ctx context.Context) (Agent, error) {
+	var got Agent
+	return got, c.do(ctx, http.MethodGet, "/agent", nil, &got)
 }
 
 // Connection returns what the owner has allowed.

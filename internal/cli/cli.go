@@ -27,15 +27,19 @@ In a workspace folder:
   init                 Create ` + configFile + `, keeping any existing one
   validate             Check ` + configFile + ` and every file in ` + jobsDir + `/
   inspect store        Show what the store connection allows
+  inspect agent        Show which tools this agent may use, and its spending limit
   read stock           Show stock by variant and location
   run JOB --preview    Show what ` + jobsDir + `/JOB.json would change, and why
   run JOB              Save each change it suggests as a proposal, without making it
+  run JOB --request ID  Do the same, but answer a repeat of this request with the first answer
   show ID              Show a saved proposal and its evidence
 
 For the store's owner:
-  serve --shop URL --collection ID --socket PATH --records FOLDER
-                       Read an access token from stdin, then read the store for
-                       workspaces and save their proposals until stopped
+  serve --shop URL --collection ID --records FOLDER [--agents FOLDER]
+                       Read an access token from stdin, then read the store and
+                       save proposals until stopped. Agents and their tools are
+                       listed in ` + broker.AgentsFile + ` in the records folder. Each gets
+                       a connection at NAME/dipper.sock in the agents folder
   show ID --records FOLDER
   approve ID --records FOLDER
   reject ID --records FOLDER
@@ -82,10 +86,13 @@ func dispatch(ctx context.Context, args []string, stdin io.Reader, stdout io.Wri
 	case "serve":
 		return serveStore(ctx, rest, stdin, stdout)
 	case "inspect":
-		if !slices.Equal(rest, []string{"store"}) {
-			return usageError("inspect needs one thing to inspect: store")
+		switch {
+		case slices.Equal(rest, []string{"store"}):
+			return inspectStore(ctx, stdout)
+		case slices.Equal(rest, []string{"agent"}):
+			return inspectAgent(ctx, stdout)
 		}
-		return inspectStore(ctx, stdout)
+		return usageError("inspect needs one thing to inspect: store or agent")
 	case "read":
 		if !slices.Equal(rest, []string{"stock"}) {
 			return usageError("read needs one thing to read: stock")
@@ -94,11 +101,13 @@ func dispatch(ctx context.Context, args []string, stdin io.Reader, stdout io.Wri
 	case "run":
 		switch {
 		case len(rest) == 1:
-			return proposeJob(ctx, rest[0], stdout)
+			return proposeJob(ctx, rest[0], "", stdout)
+		case len(rest) == 3 && rest[1] == "--request" && rest[2] != "":
+			return proposeJob(ctx, rest[0], rest[2], stdout)
 		case len(rest) == 2 && rest[1] == "--preview":
 			return previewJob(ctx, rest[0], stdout)
 		}
-		return usageError("run needs a job name, then optionally --preview")
+		return usageError("run needs a job name, then optionally --preview or --request ID")
 	case "show", "approve", "reject":
 		withFolder := len(rest) == 3 && rest[1] == "--records" && rest[2] != ""
 		if (len(rest) != 1 && !withFolder) || rest[0] == "" {

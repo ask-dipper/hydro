@@ -20,13 +20,29 @@ import (
 
 const hideJob = `{"remove_from_collection": "gid://shopify/Collection/1001", "when_sold_out": {"max_available": 0, "keep_preorders": true}}`
 
-// workspace has the hide job and a store connection, but nobody serving it.
+const (
+	agentsList  = `{"stock-bot": {"tools": ["inspect store", "read stock", "run", "show"], "max_run_usd": 0.5}}`
+	agentSocket = "../agents/stock-bot/dipper.sock"
+)
+
+// workspace has the hide job and an agent's connection, but nobody serving it.
 func workspace(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
-	writeConfig(t, dir, `{"version": 1, "store": {"socket": "store.sock"}}`)
+	writeConfig(t, dir, `{"version": 1, "store": {"socket": "`+agentSocket+`"}}`)
+	if err := os.Mkdir(filepath.Join(dir, ownerFolder), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	allowAgents(t, dir, agentsList)
 	writeJob(t, dir, hideJob)
 	return dir
+}
+
+func allowAgents(t *testing.T, dir, content string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(dir, ownerFolder, "agents.json"), []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func writeJob(t *testing.T, dir, content string) {
@@ -53,7 +69,7 @@ func practiceStore(t *testing.T) (*practice.Store, string) {
 }
 
 func serveArgs(url string) []string {
-	return []string{"serve", "--shop", url, "--collection", practice.Collection, "--socket", "store.sock", "--records", "../records"}
+	return []string{"serve", "--shop", url, "--collection", practice.Collection, "--records", ownerFolder, "--agents", "../agents"}
 }
 
 // serve starts the owner's process and waits until it is ready.
@@ -173,6 +189,7 @@ func TestIncompleteAnswerIsNotUsed(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			dir := workspace(t)
 			t.Chdir(dir) // Keeps the socket path short.
+			writeConfig(t, dir, `{"version": 1, "store": {"socket": "store.sock"}}`)
 			listener, err := new(net.ListenConfig).Listen(t.Context(), "unix", "store.sock")
 			if err != nil {
 				t.Fatal(err)
@@ -224,8 +241,8 @@ func TestServeRefusesToStart(t *testing.T) {
 		"wrong token":        {"invented-wrong", serveArgs(url), 1, "refused the token"},
 		"no token":           {"", serveArgs(url), 1, "one access token"},
 		"two lines":          {"invented-a\ninvented-b", serveArgs(url), 1, "one access token"},
-		"another collection": {practice.Token, []string{"serve", "--shop", url, "--collection", "gid://shopify/Collection/9", "--socket", "s", "--records", "r"}, 1, "no collection"},
-		"not a collection":   {practice.Token, []string{"serve", "--shop", url, "--collection", "9", "--socket", "s", "--records", "r"}, 2, "--collection must be"},
+		"another collection": {practice.Token, []string{"serve", "--shop", url, "--collection", "gid://shopify/Collection/9", "--records", "r"}, 1, "no collection"},
+		"not a collection":   {practice.Token, []string{"serve", "--shop", url, "--collection", "9", "--records", "r"}, 2, "--collection must be"},
 		"missing flags":      {practice.Token, []string{"serve", "--shop", url}, 2, "serve needs"},
 		"token as a flag":    {practice.Token, append(serveArgs(url), "--token", "x"), 2, "serve"},
 		"plain http":         {practice.Token, serveArgs("http://example.myshopify.com"), 2, "--shop must be"},
@@ -274,7 +291,7 @@ func TestServeStopsAndRestarts(t *testing.T) {
 	if err := second.Wait(); err != nil {
 		t.Errorf("stopping should succeed, got %v", err)
 	}
-	if _, err := os.Lstat(filepath.Join(dir, "store.sock")); !os.IsNotExist(err) {
+	if _, err := os.Lstat(filepath.Join(dir, agentSocket)); !os.IsNotExist(err) {
 		t.Errorf("stopping should remove the socket, got %v", err)
 	}
 }
@@ -282,7 +299,10 @@ func TestServeStopsAndRestarts(t *testing.T) {
 func TestServeKeepsOtherFiles(t *testing.T) {
 	dir := workspace(t)
 	_, url := practiceStore(t)
-	path := filepath.Join(dir, "store.sock")
+	path := filepath.Join(dir, agentSocket)
+	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(path, []byte("notes"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -296,7 +316,7 @@ func TestStoreCommandsNeedAConnection(t *testing.T) {
 	dir := t.TempDir()
 	dipper(t, dir, "read", "stock").fails(t, 1, "no dipper.json")
 	dipper(t, dir, "init").succeeds(t, "Created")
-	dipper(t, dir, "read", "stock").fails(t, 1, "has no store", "dipper serve")
+	dipper(t, dir, "read", "stock").fails(t, 1, "has no store", "its owner gave you")
 }
 
 func TestStoreUsageErrors(t *testing.T) {

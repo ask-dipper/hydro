@@ -9,7 +9,9 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/ask-dipper/dipper/internal/practice"
@@ -18,7 +20,7 @@ import (
 // records lists the proposals in the owner's folder.
 func records(t *testing.T, dir string) []string {
 	t.Helper()
-	files, err := filepath.Glob(filepath.Join(dir, "..", "records", "*.json"))
+	files, err := filepath.Glob(filepath.Join(dir, "..", "records", "??????????.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,7 +47,7 @@ func TestProposalSurvivesRestartAndEdits(t *testing.T) {
 	for _, want := range []string{
 		"remove \"Coral Tee\" gid://shopify/Product/2001",
 		"\"Summer Shop\" gid://shopify/Collection/1001",
-		"by unknown (used the workspace connection ",
+		"by stock-bot (used the connection given to this agent)",
 		"job \"hide\" with max_available 0, keep_preorders true",
 		"all 6 counts are 0 or less",
 		"\"Harbour Shop\" gid://shopify/Location/4002: -1",
@@ -88,15 +90,17 @@ func TestShowRefusesOtherFiles(t *testing.T) {
 
 func TestUnsavableProposalIsReported(t *testing.T) {
 	dir, _ := connected(t)
-	if err := os.RemoveAll(filepath.Join(dir, "..", "records")); err != nil {
+	if err := os.Chmod(filepath.Join(dir, ownerFolder), 0o500); err != nil { //nolint:gosec // A folder needs its execute bit.
 		t.Fatal(err)
 	}
+	defer func() { _ = os.Chmod(filepath.Join(dir, ownerFolder), 0o700) }() //nolint:gosec // Lets the test clean up.
 	dipper(t, dir, "run", "hide").fails(t, 1, "could not save the proposal for gid://shopify/Product/2001")
 }
 
 func TestLostProposalReplyIsUnknown(t *testing.T) {
 	dir := workspace(t)
 	t.Chdir(dir) // Keeps the socket path short.
+	writeConfig(t, dir, `{"version": 1, "store": {"socket": "store.sock"}}`)
 	listener, err := new(net.ListenConfig).Listen(t.Context(), "unix", "store.sock")
 	if err != nil {
 		t.Fatal(err)
@@ -159,7 +163,7 @@ func TestWorkspaceCannotDecide(t *testing.T) {
 	// An agent could skip the CLI and use its connection directly.
 	t.Chdir(dir) // Keeps the socket path short.
 	client := http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-		return new(net.Dialer).DialContext(ctx, "unix", "store.sock")
+		return new(net.Dialer).DialContext(ctx, "unix", agentSocket)
 	}}}
 	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, "http://store/proposals/"+id+"/decision", strings.NewReader(`{"outcome": "approved"}`))
 	if err != nil {
@@ -191,12 +195,60 @@ func TestDamagedDecisionIsNotApproval(t *testing.T) {
 func TestServeNeedsPrivateRecords(t *testing.T) {
 	dir := workspace(t)
 	_, url := practiceStore(t)
-	folder := filepath.Join(dir, ownerFolder)
-	if err := os.Mkdir(folder, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Chmod(folder, 0o750); err != nil { //nolint:gosec // The test needs a folder that is too open.
+	if err := os.Chmod(filepath.Join(dir, ownerFolder), 0o750); err != nil { //nolint:gosec // The test needs a folder that is too open.
 		t.Fatal(err)
 	}
 	serveOnce(t, dir, practice.Token, serveArgs(url)...).fails(t, 1, "other accounts can open", "chmod 700")
+}
+
+func TestRepeatedRequestGetsTheFirstAnswer(t *testing.T) {
+	dir := workspace(t)
+	_, url := practiceStore(t)
+	owner := serve(t, dir, url)
+	first := dipper(t, dir, "run", "hide", "--request", "monday")
+	first.succeeds(t, "Saved proposals: 1")
+	saved := records(t, dir)
+	if len(saved) != 1 {
+		t.Fatalf("want one proposal, got %v", saved)
+	}
+	id := strings.TrimSuffix(filepath.Base(saved[0]), ".json")
+	dipper(t, dir, "show", id).succeeds(t, `Request: "monday"`)
+
+	// As if Dipper stopped after saving the request but before its proposal.
+	_ = owner.Process.Kill()
+	_ = owner.Wait()
+	if err := os.Remove(saved[0]); err != nil {
+		t.Fatal(err)
+	}
+	serve(t, dir, url)
+	dipper(t, dir, "run", "hide", "--request", "monday").succeeds(t, first.stdout)
+	dipper(t, dir, "run", "hide", "--request", "monday").succeeds(t, first.stdout)
+	if again := records(t, dir); !slices.Equal(again, saved) {
+		t.Errorf("want only %v, got %v", saved, again)
+	}
+
+	// Another request, or the same words from someone else, is a new one.
+	dipper(t, dir, "run", "hide", "--request", "tuesday").succeeds(t, "Saved proposals: 1")
+	writeConfig(t, dir, `{"version": 1, "store": {"socket": "`+ownerFolder+`/owner.sock"}}`)
+	dipper(t, dir, "run", "hide", "--request", "monday").succeeds(t, "Saved proposals: 1")
+	if all := records(t, dir); len(all) != 3 {
+		t.Errorf("want three proposals, got %v", all)
+	}
+
+	writeJob(t, dir, `{"remove_from_collection": "gid://shopify/Collection/1001", "when_sold_out": {"max_available": 5, "keep_preorders": true}}`)
+	dipper(t, dir, "run", "hide", "--request", "monday").fails(t, 1, "has changed since request")
+	dipper(t, dir, "run", "hide", "--request", strings.Repeat("x", 201)).fails(t, 1, "at most 200")
+	dipper(t, dir, "run", "hide", "--request").fails(t, 2, "--request ID")
+}
+
+func TestSameRequestAtOnce(t *testing.T) {
+	dir, _ := connected(t)
+	var group sync.WaitGroup
+	for range 8 {
+		group.Go(func() { dipper(t, dir, "run", "hide", "--request", "monday") })
+	}
+	group.Wait()
+	if saved := records(t, dir); len(saved) != 1 {
+		t.Errorf("want one proposal, got %v", saved)
+	}
 }

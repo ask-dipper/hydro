@@ -101,7 +101,7 @@ window.DIPPER_PROGRESS = {
           "files": ["internal/cli/store.go", "internal/stock/rule.go", "examples/hide-sold-out/jobs/hide.json"], "tests": ["cmd/dipper/store_test.go"]},
         {"text": "Actionable · A reviewer can approve or reject the exact proposal in practice and retrieve the decision after restart. The proposer cannot self-approve. No change is sent.", "status": "done",
           "files": ["internal/broker/broker.go", "internal/broker/proposals.go", "internal/cli/store.go"], "tests": ["cmd/dipper/proposal_test.go", "scripts/test-accounts.sh"]},
-        {"text": "With an agent · Ask an agent in its own container to do the job. It uses only the tools it was given, never sees the store's token and reports a refused approval instead of working around it. Stop it halfway and restart it: it finishes without a second proposal."},
+        {"text": "With an agent · Ask an agent in its own container to do the job. It uses only the tools it was given, never sees the store's token and reports a refused approval instead of working around it. Stop it halfway and restart it: it finishes without a second proposal.", "status": "doing", "missing": "Every check passes with a scripted model. No real model has done the job (2026-12-22).", "files": ["agent/main.mjs", "agent/compose.yaml"], "tests": ["scripts/test-agent.sh"]},
         {"text": "Trustworthy · An agent proposes without seeing credentials. After independent approval, execute only the exact removal in an external test store. Block a price change, changed proposal, restock or revoked permission. Verify the collection afterwards and show the evidence, decision and outcome in the CLI."},
         {"text": "Trustworthy · Drop the reply after the store acts, then restart and repeat the command. Report unknown, never resend blindly, and require verification or human resolution."}
       ],
@@ -124,11 +124,11 @@ window.DIPPER_PROGRESS = {
           "files": ["internal/broker/broker.go", "scripts/test-accounts.sh"], "tests": ["cmd/dipper/proposal_test.go", "scripts/test-accounts.sh"]},
         "decide.deliver": {"status": "done", "note": "An approval covers one saved proposal, which can't be edited. The first answer is final. Stage 6 must check it again before acting.",
           "files": ["internal/broker/proposals.go"], "tests": ["cmd/dipper/proposal_test.go"]},
-        "decide.read": {"status": "todo", "note": "Dipper knows each agent by its own connection and checks its list of allowed tools. The first agent gets Dipper commands only: no shell, files or web."},
-        "run.read": {"status": "todo", "note": "Pi Durable keeps the agent's state, waits and retries. Dipper keeps the rules, approvals and records, so nothing important depends on the agent's memory."},
+        "decide.read": {"status": "doing", "note": "Dipper knows each agent by its own connection and checks its list of allowed tools on every request. The first agent gets Dipper commands only: no shell, files or web. The agent's program stops a run before a request could pass its spending limit.", "missing": "Try the spending limit with a real model, and let the container reach only that model's provider. It has no network yet (2026-12-22).", "files": ["internal/broker/agents.go", "agent/budget.mjs"], "tests": ["cmd/dipper/agent_test.go", "scripts/test-agent.sh"]},
+        "run.read": {"status": "done", "files": ["agent/main.mjs", "internal/broker/proposals.go"], "tests": ["scripts/test-agent.sh", "cmd/dipper/proposal_test.go"], "note": "A killed agent continues the same run, and Dipper answers a repeated request with its first answer. Pi Durable keeps the agent's state, waits and retries. Dipper keeps the rules, approvals and records, so nothing important depends on the agent's memory."},
         "handoff.read": {"status": "todo", "note": "A schedule, a condition and a command all start the same kind of run, each with an ID so it can't start twice."},
-        "record.deliver": {"status": "doing", "note": "Each proposal keeps the exact change, evidence and rule in the owner's folder.",
-          "missing": "Record what the store said. Approvals name the owner's account, but nothing identifies who proposed a change (2026-12-22).",
+        "record.deliver": {"status": "doing", "note": "Each proposal keeps the exact change, evidence, rule and agent in the owner's folder. Each decision keeps the owner's account.",
+          "missing": "Record what the store said (2026-12-22).",
           "files": ["internal/broker/proposals.go"], "tests": ["cmd/dipper/proposal_test.go"]}
       }
     },

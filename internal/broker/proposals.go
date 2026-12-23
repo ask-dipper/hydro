@@ -3,6 +3,7 @@ package broker
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
@@ -24,6 +25,16 @@ type Request struct {
 	Job        string     `json:"job"`
 	Collection string     `json:"collection"`
 	Rule       stock.Rule `json:"rule"`
+	// ID is the caller's own name for this request. If it isn't empty, asking
+	// again returns the first answer.
+	ID string `json:"id,omitempty"`
+}
+
+// answered keeps every proposal made for one request with an ID.
+type answered struct {
+	Caller    string     `json:"caller"`
+	Request   Request    `json:"request"`
+	Proposals []Proposal `json:"proposals"`
 }
 
 // Proposal is one suggested removal and everything a reviewer needs to judge
@@ -32,6 +43,7 @@ type Proposal struct {
 	ID         string     `json:"id"`
 	Proposed   time.Time  `json:"proposed"`
 	Proposer   Caller     `json:"proposer"`
+	Request    string     `json:"request,omitempty"`
 	Job        string     `json:"job"`
 	Rule       stock.Rule `json:"rule"`
 	Source     string     `json:"source"`
@@ -73,18 +85,14 @@ var proposalID = regexp.MustCompile(`^[a-z2-7]{10}$`)
 
 // Records keeps proposals in the owner's folder, one file each.
 type Records struct {
-	root             *os.Root
-	workspace, owner Caller
+	root  *os.Root
+	owner Caller
 }
 
 // OpenRecords creates the folder if needed. It refuses one that other accounts
 // can open, because reaching the owner's connection inside it proves who the
-// caller is. Any workspace can use the other socket, which proves nothing.
-func OpenRecords(dir, socket string) (*Records, error) {
-	socket, err := filepath.Abs(socket)
-	if err != nil {
-		return nil, err
-	}
+// caller is.
+func OpenRecords(dir string) (*Records, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
@@ -103,18 +111,63 @@ func OpenRecords(dir, socket string) (*Records, error) {
 	if err != nil {
 		return nil, errors.Join(err, root.Close())
 	}
-	return &Records{
-		root:      root,
-		workspace: Caller{"unknown", "used the workspace connection " + socket},
-		owner:     Caller{account.Username, "used the connection that only this account can open"},
-	}, nil
+	return &Records{root, Caller{account.Username, "used the connection that only this account can open"}}, nil
 }
 
 // Close releases the folder.
 func (r *Records) Close() error { return r.root.Close() }
 
-// propose reads the store, applies the rule and saves every removal it suggests.
-func (r *Records) propose(ctx context.Context, source Source, req Request) ([]Proposal, error) {
+// propose saves every removal the job suggests. A request with an ID is answered
+// once: the whole answer is saved before any proposal in it, so a repeat can
+// finish what an interruption left.
+func (r *Records) propose(ctx context.Context, source Source, caller Caller, req Request) ([]Proposal, error) {
+	if len(req.ID) > maxRequestID {
+		return nil, fmt.Errorf("a request ID can have at most %d characters", maxRequestID)
+	}
+	if req.ID == "" {
+		proposals, err := r.judge(ctx, source, caller, req)
+		if err != nil {
+			return nil, err
+		}
+		return proposals, r.saveAll(proposals)
+	}
+
+	name := requestFile(caller.Name, req)
+	var first answered
+	err := r.read(name, &first)
+	if errors.Is(err, fs.ErrNotExist) {
+		proposals, judgeErr := r.judge(ctx, source, caller, req)
+		if judgeErr != nil {
+			return nil, judgeErr
+		}
+		err = r.create(name, answered{caller.Name, req, proposals})
+		if err != nil && !errors.Is(err, fs.ErrExist) {
+			return nil, fmt.Errorf("could not save the request: %w", err)
+		}
+		// If the same request arrived twice at once, both use the one saved first.
+		err = r.read(name, &first)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if first.Request != req {
+		return nil, fmt.Errorf("the job %q has changed since request %q; use a new request ID", req.Job, req.ID)
+	}
+	return first.Proposals, r.saveAll(first.Proposals)
+}
+
+func (r *Records) saveAll(proposals []Proposal) error {
+	for i, p := range proposals {
+		// A repeated request finds its proposals already there.
+		if err := r.create(p.ID+".json", p); err != nil && !errors.Is(err, fs.ErrExist) {
+			return fmt.Errorf("could not save the proposal for %s; %d saved before it: %w", p.Product.ID, i, err)
+		}
+	}
+	return nil
+}
+
+// judge reads the store and applies the rule. It saves nothing.
+func (r *Records) judge(ctx context.Context, source Source, caller Caller, req Request) ([]Proposal, error) {
 	snapshot, err := source.Stock(ctx)
 	if err != nil {
 		return nil, err
@@ -122,23 +175,19 @@ func (r *Records) propose(ctx context.Context, source Source, req Request) ([]Pr
 	if snapshot.Collection.ID != req.Collection {
 		return nil, fmt.Errorf("the job's collection is not the one its owner allowed, %s", snapshot.Collection.ID)
 	}
-	saved := []Proposal{}
+	proposals := []Proposal{}
 	for _, product := range snapshot.Products {
 		soldOut, reasons := req.Rule.Judge(product)
 		if !soldOut {
 			continue
 		}
-		p := Proposal{
-			ID: strings.ToLower(rand.Text()[:10]), Proposed: time.Now().UTC(), Proposer: r.workspace,
+		proposals = append(proposals, Proposal{
+			ID: strings.ToLower(rand.Text()[:10]), Proposed: time.Now().UTC(), Proposer: caller, Request: req.ID,
 			Job: req.Job, Rule: req.Rule, Source: snapshot.Source, RemoveFrom: snapshot.Collection, Product: product,
 			Started: snapshot.Started, Finished: snapshot.Finished, Reasons: reasons,
-		}
-		if err := r.create(p.ID+".json", p); err != nil {
-			return nil, fmt.Errorf("could not save the proposal for %s; %d saved before it: %w", product.ID, len(saved), err)
-		}
-		saved = append(saved, p)
+		})
 	}
-	return saved, nil
+	return proposals, nil
 }
 
 // decide saves the owner's answer. The proposal itself is never rewritten.
@@ -164,6 +213,13 @@ func (r *Records) decide(id, outcome string) (Proposal, error) {
 }
 
 func decisionFile(id string) string { return id + ".decision.json" }
+
+const maxRequestID = 200
+
+// requestFile hashes the names, because a caller chooses them.
+func requestFile(caller string, req Request) string {
+	return fmt.Sprintf("%x.request.json", sha256.Sum256(fmt.Appendf(nil, "%q %q %q", caller, req.Job, req.ID)))
+}
 
 // create writes a whole file or none, and never replaces one.
 func (r *Records) create(name string, value any) error {

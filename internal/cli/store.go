@@ -3,12 +3,15 @@ package cli
 import (
 	"bytes"
 	"context"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -25,13 +28,13 @@ func serveStore(ctx context.Context, args []string, stdin io.Reader, stdout io.W
 	flags.SetOutput(io.Discard)
 	shop := flags.String("shop", "", "")
 	collection := flags.String("collection", "", "")
-	socket := flags.String("socket", "", "")
 	folder := flags.String("records", "", "")
+	agentsFolder := flags.String("agents", "", "")
 	if err := flags.Parse(args); err != nil {
 		return usageError("serve: " + err.Error())
 	}
-	if flags.NArg() > 0 || *shop == "" || *collection == "" || *socket == "" || *folder == "" {
-		return usageError("serve needs --shop, --collection, --socket and --records, and nothing else")
+	if flags.NArg() > 0 || *shop == "" || *collection == "" || *folder == "" {
+		return usageError("serve needs --shop, --collection and --records, then optionally --agents")
 	}
 	token, err := readToken(stdin)
 	if err != nil {
@@ -48,23 +51,55 @@ func serveStore(ctx context.Context, args []string, stdin io.Reader, stdout io.W
 	if err != nil {
 		return err
 	}
-	records, err := broker.OpenRecords(*folder, *socket)
+	records, err := broker.OpenRecords(*folder)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = records.Close() }()
-	listener, err := broker.Listen(ctx, *socket)
+	allowed, err := records.Agents()
 	if err != nil {
 		return err
 	}
+	if (len(allowed) > 0) != (*agentsFolder != "") {
+		return fmt.Errorf("to let agents connect, list them in %s and give serve a folder for their connections with --agents", filepath.Join(*folder, broker.AgentsFile))
+	}
+
+	// Serve closes these. Closing one twice is harmless.
+	var open []io.Closer
+	defer func() {
+		for _, listener := range open {
+			_ = listener.Close()
+		}
+	}()
 	owner, err := broker.Listen(ctx, broker.OwnerSocket(*folder))
 	if err != nil {
-		return errors.Join(err, listener.Close())
+		return err
 	}
-	if _, err := fmt.Fprintf(stdout, "Serving read-only stock for %q on %s. Press Ctrl-C to stop.\n", connection.Collection.Title, *socket); err != nil {
-		return errors.Join(err, listener.Close(), owner.Close())
+	open = append(open, owner)
+	var agents []broker.Connection
+	names := "no agents"
+	for i, a := range allowed {
+		socket := broker.AgentSocket(*agentsFolder, a.Name)
+		// The agent may read this folder but not replace the socket in it.
+		if err := os.MkdirAll(filepath.Dir(socket), 0o750); err != nil {
+			return err
+		}
+		listener, err := broker.Listen(ctx, socket)
+		if err != nil {
+			return err
+		}
+		open = append(open, listener)
+		agents = append(agents, broker.Connection{Agent: a.Name, Listener: listener})
+		if i == 0 {
+			names = a.Name
+		} else {
+			names += ", " + a.Name
+		}
 	}
-	return broker.Serve(ctx, listener, owner, store, records)
+	if _, err := fmt.Fprintf(stdout, "Serving read-only stock for %q to its owner and %s. Press Ctrl-C to stop.\n", connection.Collection.Title, names); err != nil {
+		return err
+	}
+	return broker.Serve(ctx, owner, agents, store, records)
 }
 
 func readToken(stdin io.Reader) (string, error) {
@@ -91,9 +126,27 @@ func storeClient() (*broker.Client, error) {
 		return nil, err
 	}
 	if c.socket == "" {
-		return nil, fmt.Errorf("%s has no store; add \"store\": {\"socket\": \"PATH\"} with the path its owner gave to 'dipper serve'", configFile)
+		return nil, fmt.Errorf("%s has no store; add \"store\": {\"socket\": \"PATH\"} with the path to the connection its owner gave you", configFile)
 	}
 	return broker.NewClient(c.socket), nil
+}
+
+// inspectAgent prints JSON because the program running an agent reads it.
+func inspectAgent(ctx context.Context, stdout io.Writer) error {
+	client, err := storeClient()
+	if err != nil {
+		return err
+	}
+	agent, err := client.Agent(ctx)
+	if err != nil {
+		return err
+	}
+	raw, err := json.Marshal(agent, jsontext.WithIndent("  "))
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(stdout, "%s\n", raw)
+	return err
 }
 
 func inspectStore(ctx context.Context, stdout io.Writer) error {
@@ -206,12 +259,12 @@ func previewJob(ctx context.Context, name string, stdout io.Writer) error {
 
 // proposeJob sends only the job. The owner's process reads the stock and applies
 // the rule itself, so a workspace can't supply its own evidence.
-func proposeJob(ctx context.Context, name string, stdout io.Writer) error {
+func proposeJob(ctx context.Context, name, request string, stdout io.Writer) error {
 	j, client, err := openJob(name)
 	if err != nil {
 		return err
 	}
-	saved, err := client.Propose(ctx, broker.Request{Job: name, Collection: j.collection, Rule: j.soldOut})
+	saved, err := client.Propose(ctx, broker.Request{Job: name, Collection: j.collection, Rule: j.soldOut, ID: request})
 	if err != nil {
 		return err
 	}
@@ -223,6 +276,7 @@ func proposeJob(ctx context.Context, name string, stdout io.Writer) error {
 	out.WriteString("\nThe store was not changed.")
 	if len(saved) > 0 {
 		out.WriteString(" Use 'dipper show ID' to see the evidence for a proposal.")
+		out.WriteString("\nOnly the store's owner can approve one, with 'dipper approve ID --records FOLDER'.")
 	}
 	fmt.Fprintf(&out, "\nUse 'dipper run %s --preview' to see why other products stay.\n", name)
 	_, err = io.WriteString(stdout, out.String())
@@ -283,6 +337,9 @@ Why:
 		p.Job, p.Rule.MaxAvailable, p.Rule.KeepPreorders)
 	for _, reason := range p.Reasons {
 		fmt.Fprintf(&out, "  - %s\n", reason)
+	}
+	if p.Request != "" {
+		fmt.Fprintf(&out, "\nRequest: %q\n", p.Request)
 	}
 	out.WriteString("\nStock when read:\n")
 	writeCounts(&out, p.Product.Variants)

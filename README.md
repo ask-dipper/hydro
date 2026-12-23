@@ -2,7 +2,7 @@
 
 Dipper is a planned CLI for running repeatable business jobs. The owner defines a job in plain files. A person or an agent can propose a change, but code enforces the owner's limits and records the outcome.
 
-**Current state:** the CLI can preview which sold-out products to remove from one collection, and explain why every other product stays. It can save each removal as a proposal for someone to review. The store's owner can approve or reject one. Dipper cannot change a store yet. It has been tested against an invented store, not a live one.
+**Current state:** the CLI can preview which sold-out products to remove from one collection, and explain why every other product stays. It can save each removal as a proposal for someone to review. The store's owner can approve or reject one. Dipper cannot change a store yet. An agent in its own container can do the job when asked, so far with a scripted model instead of a real one. Everything has been tested against an invented store, not a live one.
 
 ## Try it
 
@@ -21,7 +21,7 @@ dipper --help
 just demo
 ```
 
-This starts an invented store with four products, then previews the job in `playground/demo` and saves a proposal in `playground/demo-records`. One product is sold out. The others stay: one accepts preorders, one has a missing count and one is in stock at a second location. While the demo waits, edit `playground/demo/jobs/hide.json` in another terminal and run `dipper run hide --preview` there again. The demo keeps your edits. Delete both folders to start over.
+This starts an invented store with four products, then previews the job in `playground/demo` and saves a proposal in `playground/demo-records`. It connects as an agent called `stock-bot`. One product is sold out. The others stay: one accepts preorders, one has a missing count and one is in stock at a second location. While the demo waits, edit `playground/demo/jobs/hide.json` in another terminal and run `dipper run hide --preview` there again. The demo keeps your edits. Delete `playground/demo*` to start over.
 
 ### Define a job
 
@@ -42,7 +42,7 @@ dipper run hide        # save one proposal for each suggested removal
 dipper show ID         # show what would change, why, and the stock when it was read
 ```
 
-The owner's `dipper serve` reads the store and applies the rule itself, so a workspace can't supply its own evidence. It saves each proposal with the exact rule used. Later edits to the workspace don't change it. Running the job again saves new proposals.
+The owner's `dipper serve` reads the store and applies the rule itself, so a workspace can't supply its own evidence. It saves each proposal with the exact rule used. Later edits to the workspace don't change it. Running the job again saves new proposals. To repeat a request safely, for example after a crash, give it a name with `dipper run hide --request ID`. The same agent, job and ID always get the first answer.
 
 ### Approve or reject it
 
@@ -59,12 +59,36 @@ The store's owner runs `dipper serve` and pipes in a Shopify access token. For e
 
 ```sh
 security find-generic-password -s dipper-store -w |
-  dipper serve --shop https://NAME.myshopify.com --collection gid://shopify/Collection/ID --socket /path/to/store.sock --records /path/to/records
+  dipper serve --shop https://NAME.myshopify.com --collection gid://shopify/Collection/ID --records /path/to/records --agents /path/to/agents
 ```
 
-Give the token only `read_products`, `read_inventory` and `read_locations`. `serve` refuses a token that can write, and sends it only to that shop. Put the socket's path in the workspace's `dipper.json`, under `store.socket`. Workspace commands can then ask for that one collection, but never receive the token. Keep the records folder outside every workspace. `serve` refuses a folder that other accounts can open.
+Give the token only `read_products`, `read_inventory` and `read_locations`. `serve` refuses a token that can write, and sends it only to that shop. Keep the records folder outside every workspace. `serve` refuses a folder that other accounts can open.
 
-**Limit:** Dipper can only tell the owner from an agent if they use different accounts. A program running under the owner's account can approve proposals and may get at the token by other means, such as the keychain. Before letting an agent use a real store, run `serve` under a separate account and give the agent's account access only to the socket. [scripts/test-accounts.sh](scripts/test-accounts.sh) shows that setup on Linux and tests it. It has not been set up on a Mac yet. Always review with `--records`: without it, `dipper show` trusts whatever connection the workspace names.
+### Let an agent connect
+
+List each agent in `agents.json`, inside the records folder:
+
+```json
+{
+  "stock-bot": {"tools": ["inspect store", "read stock", "run", "show"], "max_run_usd": 0.5}
+}
+```
+
+`serve` gives each one a connection at `NAME/dipper.sock` in the `--agents` folder. Put that path in the agent's `dipper.json`, under `store.socket`. Its commands can then ask for that one collection, but never receive the token. Dipper checks the tools on every request, so removing one takes effect at once. Restart `serve` to add an agent. `run --preview` needs `read stock`, because it changes nothing.
+
+`max_run_usd` is what one run may spend on a model. Dipper doesn't call models, so the program running the agent enforces it.
+
+### Ask an agent
+
+```sh
+just ask-agent monday
+docker compose -f agent/compose.yaml exec dipper dipper approve ID --records /records
+docker compose -f agent/compose.yaml --profile agent down -v    # remove everything
+```
+
+This needs Docker. It starts Dipper with the invented store in one container and a [Pi Durable](https://earendil.com/posts/pi-durable/) agent in another. They share only the agent's connection. The agent's tools are the Dipper commands it is allowed. It has no shell, file or web tools. `monday` names the run: repeat it to continue a run that was interrupted, or to see its answer again. The model is a script, so there is no login, cost or network. A real model is the next step.
+
+**Limit:** Dipper can only tell the owner from an agent if they use different accounts. A program running under the owner's account can approve proposals and may get at the token by other means, such as the keychain. Before letting an agent use a real store, run `serve` under a separate account and give each agent's account access only to its own connection. [scripts/test-accounts.sh](scripts/test-accounts.sh) shows that setup on Linux and tests it. It has not been set up on a Mac yet. Always review with `--records`: without it, `dipper show` trusts whatever connection the workspace names.
 
 Never put credentials in a workspace. Commands exit 0 on success, 1 on failure and 2 for a mistake in the command line.
 
@@ -87,6 +111,7 @@ Install Go (see [go.mod](go.mod)) and [just](https://just.systems). From the rep
 just setup   # once per clone: enable the secret check and the dipper command
 just check   # lint, run tests and scan for secrets
 just test-accounts   # check that an agent's account cannot approve (needs Docker)
+just test-agent      # check the agent in its container (needs Docker)
 ```
 
 The tests run the built CLI against an invented store and validate the roadmap. See [AGENTS.md](AGENTS.md) for working rules.

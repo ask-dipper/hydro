@@ -7,3 +7,4 @@
 .env.*
 # Private access notes for the local roadmap only.
 /docs/map/access.local.js
+/agent/node_modules/

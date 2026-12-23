@@ -34,20 +34,25 @@ go build -C "$root" -o bin/ ./cmd/dipper ./cmd/practice-store
 mkdir -p "$workspace/jobs"
 cd "$workspace"
 # Keep any edits from an earlier demo.
-[ -e dipper.json ] || cp "$root/examples/hide-sold-out/dipper.json" .
 [ -e jobs/hide.json ] || cp "$root/examples/hide-sold-out/jobs/hide.json" jobs/
 
+# The workspace connects as one agent, which the owner lists in the records folder.
+mkdir -p ../demo-records
+chmod 700 ../demo-records
+[ -e ../demo-records/agents.json ] || cp "$root/agent/agents.json" ../demo-records/
 "$root/bin/practice-store" >"$logs/store" 2>"$logs/store.err" &
 store=$!
 first_line store "$store"
 printf 'practice-token' >"$logs/token"
 "$root/bin/dipper" serve --shop "$(cat "$logs/store")" --collection gid://shopify/Collection/1001 \
-    --socket store.sock --records ../demo-records <"$logs/token" >"$logs/owner" 2>"$logs/owner.err" &
+    --records ../demo-records --agents ../demo-agents <"$logs/token" >"$logs/owner" 2>"$logs/owner.err" &
 owner=$!
 first_line owner "$owner"
+echo '{"version": 1, "store": {"socket": "../demo-agents/stock-bot/dipper.sock"}}' >dipper.json
 
 show validate
 show inspect store
+show inspect agent
 show read stock
 show run hide --preview
 show run hide | tee "$logs/run"

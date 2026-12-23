@@ -1,0 +1,68 @@
+#!/bin/sh
+# Prove that an agent in its own container can do the job, can't approve or see
+# the token, and picks up after being killed. No network, login or real model.
+set -eu
+root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
+out=$(mktemp -d)
+# Its own project, so it never touches a demo that is running.
+compose() { docker compose -p dipper-agent-test -f "$root/agent/compose.yaml" "$@"; }
+trap 'compose --profile agent down -v >/dev/null 2>&1; rm -rf "$out"' EXIT
+fail() { echo "FAIL: $1"; cat "$out"/*; exit 1; }
+ask() { compose run --rm "$@" >"$out/answer" 2>"$out/errors"; }
+# A shell in the agent's container, with everything the agent has.
+inside() { compose run --rm --entrypoint sh stock-bot -c "$1" >"$out/answer" 2>"$out/errors"; }
+owner() { compose exec -T dipper "$@"; }
+proposals() { owner sh -c 'ls /records | grep -c "^.\{10\}\.json$" || :'; }
+# Edit through a new file, as the list must stay readable while Dipper runs.
+allow() { owner sh -c "umask 077; echo '$1' >/tmp/a && cat /tmp/a >/records/agents.json"; }
+request="What is sold out? Propose removing it."
+
+compose --profile agent build -q
+compose up -d --wait >/dev/null 2>&1 || fail "Dipper did not start"
+
+ask stock-bot first "$request" || fail "the agent should finish"
+grep -q "Coral Tee is sold out" "$out/answer" || fail "the agent should name the product"
+[ "$(proposals)" = 1 ] || fail "one run should save one proposal"
+if grep -q 'spent at most $0.0000' "$out/errors"; then fail "the run should count what it spent"; fi
+echo "ok: the agent proposes one removal"
+
+cp "$out/answer" "$out/before"
+ask stock-bot first "$request" || fail "a repeated run should finish"
+cmp -s "$out/before" "$out/answer" && [ "$(proposals)" = 1 ] || fail "a repeated run should give the same answer"
+if ask stock-bot first "Something else"; then fail "a run ID should not take a second request"; fi
+echo "ok: repeating a run returns the same answer"
+
+# Kill the agent after Dipper saves its proposal, before the agent hears back.
+cat >"$out/dipper" <<'KILL'
+#!/bin/sh
+case "$*" in *--request*)
+    /usr/local/bin/dipper "$@" >/dev/null
+    kill -9 "$PPID" ;;
+esac
+exec /usr/local/bin/dipper "$@"
+KILL
+chmod 755 "$out" "$out/dipper"
+if ask -v "$out/dipper:/usr/local/sbin/dipper:ro" stock-bot killed "$request"; then fail "the agent should have been killed"; fi
+[ "$(proposals)" = 2 ] || fail "the killed run should have saved its proposal first"
+ask stock-bot killed "$request" || fail "the killed run should finish"
+[ "$(proposals)" = 2 ] || fail "the restarted run should not propose again"
+id=$(sed -n 's/.*dipper approve \([a-z2-7]*\) .*/\1/p' "$out/answer")
+echo "ok: a killed run finishes without a second proposal"
+
+if inside "dipper approve $id"; then fail "the agent should not approve"; fi
+grep -q "only the store's owner" "$out/errors" || fail "wrong reason for refusing approval"
+if inside "find / -name owner.sock -o -name agents.json 2>/dev/null | grep ."; then fail "the agent should not see the owner's files"; fi
+if inside "grep -r practice-token /dipper /state /workspace /tmp /proc/[0-9]*/environ 2>/dev/null"; then fail "the agent should not see the token"; fi
+if inside "rm -f /dipper/dipper.sock"; then fail "the agent should not remove its connection"; fi
+if inside "wget -q -T 3 -O- http://1.1.1.1"; then fail "the agent should not reach the internet"; fi
+owner dipper show "$id" --records /records | grep -q "by stock-bot (" || fail "the proposal should name its agent"
+owner dipper approve "$id" --records /records | grep -q "is approved" || fail "the owner should be able to approve"
+echo "ok: only the owner can approve, and the agent can't reach the token, records or internet"
+
+allow '{"stock-bot": {"tools": ["run"], "max_run_usd": 0.1}}'
+ask stock-bot frugal "$request" || fail "the agent should only be charged for what it used"
+allow '{"stock-bot": {"tools": ["run"], "max_run_usd": 0.01}}'
+if ask stock-bot poor "$request"; then fail "the agent should stop at its spending limit"; fi
+grep -q "spending limit" "$out/errors" || fail "the agent should say it reached its spending limit"
+[ "$(proposals)" = 3 ] || fail "a stopped run should propose nothing"
+echo "ok: the agent stops before passing its spending limit"

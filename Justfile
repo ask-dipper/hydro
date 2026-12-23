@@ -16,6 +16,14 @@ demo:
 test-accounts:
     scripts/test-accounts.sh
 
+# Prove that an agent in its own container can do the job and nothing else. Needs Docker.
+test-agent:
+    scripts/test-agent.sh
+
+# Ask a scripted agent to do the first job. Repeating a run ID returns the same answer. Needs Docker.
+ask-agent RUN REQUEST="What is sold out? Propose removing it.":
+    docker compose -f agent/compose.yaml run --build --rm --quiet-build stock-bot {{quote(RUN)}} {{quote(REQUEST)}}
+
 fmt:
     {{golangci}} fmt
 

@@ -6,7 +6,10 @@
 - Add `dipper init` to create a versioned `dipper.json` without replacing an existing one, and `dipper validate` to name its invalid fields.
 - Add `dipper run JOB --preview` to show which sold-out products a job would remove from a collection and why the others stay. The rule lives in `jobs/JOB.json`, which `dipper validate` also checks.
 - Add `dipper serve` to keep a Shopify token in its owner's process and answer read-only requests for one collection. `dipper inspect store` and `dipper read stock` show what it allows and what it read.
-- Add `dipper run JOB` to save each suggested removal as a proposal in the owner's folder, and `dipper show ID` to show it with its evidence. `dipper serve` reads the stock and applies the rule itself, and now needs `--records FOLDER`.
+- Add `dipper run JOB` to save each suggested removal as a proposal in the owner's folder, and `dipper show ID` to show it with its evidence. `dipper serve` reads the stock and applies the rule itself, and needs `--records FOLDER`.
 - Add `dipper approve ID` and `dipper reject ID` for the store's owner. They use a connection inside the private `--records` folder. Workspaces have no way to decide. The first answer is final and records who gave it. Nothing changes the store yet.
 - Add `just test-accounts` to check with two Linux accounts that an agent can propose but not approve.
+- Give each agent its own connection. The owner lists agents, their tools and a spending limit in `agents.json` in the records folder, and `dipper serve --agents FOLDER` replaces `--socket`. Dipper checks the list on every request, and each proposal names its agent. `dipper inspect agent` shows an agent its own entry.
+- Add `dipper run JOB --request ID`. Repeating a request returns its first answer, even if Dipper stopped halfway through it.
+- Add a [Pi Durable agent](agent) that runs in its own container with Dipper commands as its only tools. It uses a scripted model for now. Try it with `just ask-agent RUN`, and check it with `just test-agent`.
 - Add `just demo` to preview the job against an invented store.

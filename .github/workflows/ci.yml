@@ -35,7 +35,7 @@ jobs:
           cache-dependency-path: go.mod
       - run: go test -race ./...
       - if: runner.os == 'Linux' # Needs Docker.
-        run: scripts/test-accounts.sh
+        run: scripts/test-accounts.sh && scripts/test-agent.sh
 
   secrets:
     runs-on: ubuntu-latest

@@ -1,0 +1,8 @@
+# Send Docker only what the images need.
+*
+!go.mod
+!cmd
+!internal
+!agent
+!examples
+agent/node_modules
