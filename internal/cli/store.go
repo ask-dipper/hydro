@@ -57,10 +57,14 @@ func serveStore(ctx context.Context, args []string, stdin io.Reader, stdout io.W
 	if err != nil {
 		return err
 	}
-	if _, err := fmt.Fprintf(stdout, "Serving read-only stock for %q on %s. Press Ctrl-C to stop.\n", connection.Collection.Title, *socket); err != nil {
+	owner, err := broker.Listen(ctx, broker.OwnerSocket(*folder))
+	if err != nil {
 		return errors.Join(err, listener.Close())
 	}
-	return broker.Serve(ctx, listener, store, records)
+	if _, err := fmt.Fprintf(stdout, "Serving read-only stock for %q on %s. Press Ctrl-C to stop.\n", connection.Collection.Title, *socket); err != nil {
+		return errors.Join(err, listener.Close(), owner.Close())
+	}
+	return broker.Serve(ctx, listener, owner, store, records)
 }
 
 func readToken(stdin io.Reader) (string, error) {
@@ -225,14 +229,42 @@ func proposeJob(ctx context.Context, name string, stdout io.Writer) error {
 	return err
 }
 
-func showProposal(ctx context.Context, id string, stdout io.Writer) error {
-	client, err := storeClient()
+// ownerClient uses the owner's folder, never the workspace, which an agent
+// could have pointed somewhere else.
+func ownerClient(records string) *broker.Client {
+	return broker.NewClient(broker.OwnerSocket(records))
+}
+
+// decideProposal saves the owner's answer. Without the owner's folder it only
+// explains who can decide, so that an agent knows what to ask for.
+func decideProposal(ctx context.Context, verb, outcome, id, records string, stdout io.Writer) error {
+	if records == "" {
+		return fmt.Errorf("only the store's owner can %[1]s a proposal; ask them to run 'dipper %[1]s %[2]s --records FOLDER', using the folder they gave to 'dipper serve'", verb, id)
+	}
+	p, err := ownerClient(records).Decide(ctx, id, outcome)
 	if err != nil {
 		return err
+	}
+	_, err = fmt.Fprintf(stdout, "Proposal %s is %s: remove %s from %s.\nThe store was not changed. Dipper can't make changes yet.\n",
+		p.ID, outcome, describe(p.Product.Item), describe(p.RemoveFrom))
+	return err
+}
+
+func showProposal(ctx context.Context, id, records string, stdout io.Writer) error {
+	client := ownerClient(records)
+	if records == "" {
+		var err error
+		if client, err = storeClient(); err != nil {
+			return err
+		}
 	}
 	p, err := client.Proposal(ctx, id)
 	if err != nil {
 		return err
+	}
+	decision := "none yet"
+	if d := p.Decision; d != nil {
+		decision = fmt.Sprintf("%s %s by %s", d.Outcome, d.Decided.Format(time.RFC3339), who(d.By))
 	}
 	var out strings.Builder
 	fmt.Fprintf(&out, `Proposal:   %s
@@ -240,12 +272,13 @@ Change:     remove %s
 From:       %s
 Store:      %s
 Proposed:   %s by %s
+Decision:   %s
 Read:       %s to %s, complete
 Rule:       job %q with max_available %d, keep_preorders %t
 
 Why:
 `, p.ID, describe(p.Product.Item), describe(p.RemoveFrom), p.Source,
-		p.Proposed.Format(time.RFC3339), p.Proposer,
+		p.Proposed.Format(time.RFC3339), who(p.Proposer), decision,
 		p.Started.Format(time.RFC3339), p.Finished.Format(time.RFC3339),
 		p.Job, p.Rule.MaxAvailable, p.Rule.KeepPreorders)
 	for _, reason := range p.Reasons {
@@ -253,10 +286,12 @@ Why:
 	}
 	out.WriteString("\nStock when read:\n")
 	writeCounts(&out, p.Product.Variants)
-	out.WriteString("\nThis is only a proposal. Showing it does not check the store again.\n")
+	out.WriteString("\nThe store was not changed, and was not read again to show this.\n")
 	_, err = io.WriteString(stdout, out.String())
 	return err
 }
+
+func who(c broker.Caller) string { return fmt.Sprintf("%s (%s)", c.Name, c.Proof) }
 
 func header(out *strings.Builder, s stock.Snapshot) {
 	fmt.Fprintf(out, "Store:      %s\n", s.Source)

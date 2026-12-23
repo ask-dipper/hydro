@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"io"
 	"net"
 	"net/http"
@@ -10,12 +11,14 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/ask-dipper/dipper/internal/practice"
 )
 
 // records lists the proposals in the owner's folder.
 func records(t *testing.T, dir string) []string {
 	t.Helper()
-	files, err := filepath.Glob(filepath.Join(dir, "..", "records", "*"))
+	files, err := filepath.Glob(filepath.Join(dir, "..", "records", "*.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,7 +45,7 @@ func TestProposalSurvivesRestartAndEdits(t *testing.T) {
 	for _, want := range []string{
 		"remove \"Coral Tee\" gid://shopify/Product/2001",
 		"\"Summer Shop\" gid://shopify/Collection/1001",
-		"store.sock (identity not checked)",
+		"by unknown (used the workspace connection ",
 		"job \"hide\" with max_available 0, keep_preorders true",
 		"all 6 counts are 0 or less",
 		"\"Harbour Shop\" gid://shopify/Location/4002: -1",
@@ -85,7 +88,7 @@ func TestShowRefusesOtherFiles(t *testing.T) {
 
 func TestUnsavableProposalIsReported(t *testing.T) {
 	dir, _ := connected(t)
-	if err := os.Remove(filepath.Join(dir, "..", "records")); err != nil {
+	if err := os.RemoveAll(filepath.Join(dir, "..", "records")); err != nil {
 		t.Fatal(err)
 	}
 	dipper(t, dir, "run", "hide").fails(t, 1, "could not save the proposal for gid://shopify/Product/2001")
@@ -106,4 +109,94 @@ func TestLostProposalReplyIsUnknown(t *testing.T) {
 	server.Start()
 	defer server.Close()
 	dipper(t, dir, "run", "hide").fails(t, 1, "may or may not have been saved")
+}
+
+const ownerFolder = "../records"
+
+func TestOwnerDecides(t *testing.T) {
+	for verb, outcome := range map[string]string{"approve": "approved", "reject": "rejected"} {
+		t.Run(verb, func(t *testing.T) {
+			dir := workspace(t)
+			_, url := practiceStore(t)
+			owner := serve(t, dir, url)
+			id := propose(t, dir)
+			dipper(t, dir, "show", id, "--records", ownerFolder).succeeds(t, "Decision:   none yet")
+			dipper(t, dir, verb, id, "--records", ownerFolder).succeeds(t, "Proposal "+id+" is "+outcome+": remove \"Coral Tee\"")
+
+			_ = owner.Process.Kill()
+			_ = owner.Wait()
+			serve(t, dir, url)
+			for _, args := range [][]string{{"show", id}, {"show", id, "--records", ownerFolder}} {
+				got := dipper(t, dir, args...)
+				got.succeeds(t, "Decision:   "+outcome+" ")
+				got.succeeds(t, "only this account can open")
+			}
+			for _, again := range []string{"approve", "reject"} {
+				dipper(t, dir, again, id, "--records", ownerFolder).fails(t, 1, "already "+outcome)
+			}
+		})
+	}
+}
+
+func TestApprovalCoversOneProposal(t *testing.T) {
+	dir, _ := connected(t)
+	writeJob(t, dir, strings.Replace(hideJob, "true", "false", 1))
+	got := dipper(t, dir, "run", "hide")
+	ids := regexp.MustCompile(`(\S+)  remove`).FindAllStringSubmatch(got.stdout, -1)
+	if len(ids) != 2 {
+		t.Fatalf("want two proposals, got %s", got.stdout)
+	}
+	dipper(t, dir, "approve", ids[0][1], "--records", ownerFolder).succeeds(t, "approved")
+	dipper(t, dir, "show", ids[1][1]).succeeds(t, "Decision:   none yet")
+}
+
+func TestWorkspaceCannotDecide(t *testing.T) {
+	dir, _ := connected(t)
+	id := propose(t, dir)
+	dipper(t, dir, "approve", id).fails(t, 1, "only the store's owner can approve", "dipper approve "+id+" --records")
+	dipper(t, dir, "reject", id).fails(t, 1, "only the store's owner can reject")
+
+	// An agent could skip the CLI and use its connection directly.
+	t.Chdir(dir) // Keeps the socket path short.
+	client := http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return new(net.Dialer).DialContext(ctx, "unix", "store.sock")
+	}}}
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, "http://store/proposals/"+id+"/decision", strings.NewReader(`{"outcome": "approved"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusNotFound {
+		t.Errorf("want no way to decide, got status %d", resp.StatusCode)
+	}
+	dipper(t, dir, "show", id).succeeds(t, "Decision:   none yet")
+}
+
+func TestDamagedDecisionIsNotApproval(t *testing.T) {
+	dir, _ := connected(t)
+	id := propose(t, dir)
+	for _, content := range []string{"", `{"outcome": "maybe"}`} {
+		if err := os.WriteFile(filepath.Join(dir, ownerFolder, id+".decision.json"), []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		dipper(t, dir, "show", id).fails(t, 1, "damaged")
+		dipper(t, dir, "approve", id, "--records", ownerFolder).fails(t, 1, "damaged")
+	}
+}
+
+func TestServeNeedsPrivateRecords(t *testing.T) {
+	dir := workspace(t)
+	_, url := practiceStore(t)
+	folder := filepath.Join(dir, ownerFolder)
+	if err := os.Mkdir(folder, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(folder, 0o750); err != nil { //nolint:gosec // The test needs a folder that is too open.
+		t.Fatal(err)
+	}
+	serveOnce(t, dir, practice.Token, serveArgs(url)...).fails(t, 1, "other accounts can open", "chmod 700")
 }

@@ -8,7 +8,9 @@ window.DIPPER_PROGRESS = {
       {"goal": "Show the stock by variant and location, including when it was read", "pieces": ["record.read", "skip", "transform.shape"]},
       {"goal": "Preview one proposed removal and explain every skipped product", "pieces": ["define.transform"]},
       {"goal": "Separate the approver from the proposer and bind approval to the exact change", "pieces": ["access.deliver", "decide.deliver"]},
-      {"goal": "Record intent before writing, recheck permissions and stock, then test recovery in a test store", "pieces": ["record.deliver", "run.deliver", "deliver.system"]}
+      {"goal": "Give one Pi Durable agent its own container and have it do this job when asked", "pieces": ["decide.read", "run.read"]},
+      {"goal": "Record intent before writing, recheck permissions and stock, then test recovery in a test store", "pieces": ["record.deliver", "run.deliver", "deliver.system"]},
+      {"goal": "Wake the agent on a schedule or when a condition is met", "pieces": ["handoff.read"], "later": true}
     ] },
     {"job": "reorder", "why": "Reuse the first job’s permissions and action history. Add a forecast someone can check before risking money.", "stages": [
       {"goal": "Limit the read to current stock and a stated sales window", "pieces": ["connect.service", "decide.read", "read.live", "skip"]},
@@ -97,16 +99,16 @@ window.DIPPER_PROGRESS = {
       "doneWhen": [
         {"text": "Useful · A person can preview one removal and explain every exclusion from the CLI without an AI or write access. Missing counts, preorders and stock at another location all prevent a suggestion.", "status": "done",
           "files": ["internal/cli/store.go", "internal/stock/rule.go", "examples/hide-sold-out/jobs/hide.json"], "tests": ["cmd/dipper/store_test.go"]},
-        {"text": "Actionable · A reviewer can approve or reject the exact proposal in practice and retrieve the decision after restart. The proposer cannot self-approve. No change is sent.", "status": "doing",
-          "missing": "Proposals are saved and survive a restart, but nobody can approve or reject one yet (2026-12-22).",
-          "files": ["internal/broker/proposals.go", "internal/cli/store.go"], "tests": ["cmd/dipper/proposal_test.go"]},
+        {"text": "Actionable · A reviewer can approve or reject the exact proposal in practice and retrieve the decision after restart. The proposer cannot self-approve. No change is sent.", "status": "done",
+          "files": ["internal/broker/broker.go", "internal/broker/proposals.go", "internal/cli/store.go"], "tests": ["cmd/dipper/proposal_test.go", "scripts/test-accounts.sh"]},
+        {"text": "With an agent · Ask an agent in its own container to do the job. It uses only the tools it was given, never sees the store's token and reports a refused approval instead of working around it. Stop it halfway and restart it: it finishes without a second proposal."},
         {"text": "Trustworthy · An agent proposes without seeing credentials. After independent approval, execute only the exact removal in an external test store. Block a price change, changed proposal, restock or revoked permission. Verify the collection afterwards and show the evidence, decision and outcome in the CLI."},
         {"text": "Trustworthy · Drop the reply after the store acts, then restart and repeat the command. Report unknown, never resend blindly, and require verification or human resolution."}
       ],
       "pieces": {
         "access.connect": {"status": "doing", "note": "The owner's process holds the token, refuses one that can write and answers only fixed reads.",
-          "missing": "Before using a real store: renew expiring tokens, accept only the three listed read permissions, and show that an agent in a separate account can reach the socket but not the token. So far tested under one account (2026-12-22).",
-          "files": ["internal/broker/broker.go", "internal/cli/store.go"], "tests": ["cmd/dipper/store_test.go"]},
+          "missing": "Before using a real store: renew expiring tokens, accept only the three listed read permissions, and set up a separate account on the owner's Mac. The separation is tested on Linux only (2026-12-22).",
+          "files": ["internal/broker/broker.go", "internal/cli/store.go"], "tests": ["cmd/dipper/store_test.go", "scripts/test-accounts.sh"]},
         "connect.service": {"status": "doing", "note": "Tested against an invented store. The queries match Shopify's 2026-10 schema.",
           "missing": "No live shop has been read (2026-12-22).",
           "files": ["internal/shopify/shopify.go", "internal/practice/practice.go"], "tests": ["cmd/dipper/store_test.go", "internal/shopify/shopify_test.go"]},
@@ -118,8 +120,15 @@ window.DIPPER_PROGRESS = {
         "transform.shape": {"status": "done", "files": ["internal/stock/stock.go", "internal/stock/rule.go"], "tests": ["cmd/dipper/store_test.go"]},
         "define.transform": {"status": "done", "note": "The owner sets the rule in the job file. Code always keeps a product with a missing count.",
           "files": ["examples/hide-sold-out/jobs/hide.json", "internal/cli/job.go", "internal/stock/rule.go"], "tests": ["cmd/dipper/store_test.go"]},
+        "access.deliver": {"status": "done", "note": "Only the owner's account can approve. Workspaces have no way to decide. Letting agents approve within limits a person set comes after stage 6.",
+          "files": ["internal/broker/broker.go", "scripts/test-accounts.sh"], "tests": ["cmd/dipper/proposal_test.go", "scripts/test-accounts.sh"]},
+        "decide.deliver": {"status": "done", "note": "An approval covers one saved proposal, which can't be edited. The first answer is final. Stage 6 must check it again before acting.",
+          "files": ["internal/broker/proposals.go"], "tests": ["cmd/dipper/proposal_test.go"]},
+        "decide.read": {"status": "todo", "note": "Dipper knows each agent by its own connection and checks its list of allowed tools. The first agent gets Dipper commands only: no shell, files or web."},
+        "run.read": {"status": "todo", "note": "Pi Durable keeps the agent's state, waits and retries. Dipper keeps the rules, approvals and records, so nothing important depends on the agent's memory."},
+        "handoff.read": {"status": "todo", "note": "A schedule, a condition and a command all start the same kind of run, each with an ID so it can't start twice."},
         "record.deliver": {"status": "doing", "note": "Each proposal keeps the exact change, evidence and rule in the owner's folder.",
-          "missing": "Record who proposed it, who approved it and what the store said. The proposer's identity is not checked yet (2026-12-22).",
+          "missing": "Record what the store said. Approvals name the owner's account, but nothing identifies who proposed a change (2026-12-22).",
           "files": ["internal/broker/proposals.go"], "tests": ["cmd/dipper/proposal_test.go"]}
       }
     },

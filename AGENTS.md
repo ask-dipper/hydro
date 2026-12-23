@@ -8,7 +8,7 @@ Refer to roadmap work by job, then stage and item number as shown on the Progres
 
 - Make every operation available to people and agents through an understandable CLI. Put results on stdout, errors and usage on stderr, and exit non-zero on failure.
 - Keep jobs and business definitions in plain, owner-controlled files. Keep service details in connectors and the engine independent of any business, tool, model or database.
-- AI is optional and untrusted. Never give agents credentials or let a proposer authorise its own change. Enforce limits and permissions in trusted code, including at execution time.
+- AI is optional and untrusted. Never give agents credentials or let a proposer authorise its own change, except within a permission a person granted in advance. Agents cannot create or widen a permission. Enforce limits and permissions in trusted code, including at execution time.
 - Record the evidence, decision and outcome of consequential actions. If the outcome is unknown, say so. Verify or ask; never retry blindly.
 - Build only what the current job needs. Map labels are not package names. Prefer the Go standard library and justify new dependencies. Do not inherit architecture or compatibility obligations from archived implementations.
 

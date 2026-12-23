@@ -12,6 +12,10 @@ setup:
 demo:
     scripts/demo.sh
 
+# Prove that an agent in its own Linux account cannot approve. Needs Docker.
+test-accounts:
+    scripts/test-accounts.sh
+
 fmt:
     {{golangci}} fmt
 

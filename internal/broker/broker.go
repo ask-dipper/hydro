@@ -1,6 +1,7 @@
 // Package broker keeps a store's credentials in the owner's process. Other
 // commands reach it through a local socket. They can ask for fixed reads and save
-// proposals, but nothing here can change the store.
+// proposals. Only the owner's own connection can decide on one. Nothing here can
+// change the store.
 package broker
 
 import (
@@ -57,27 +58,56 @@ func Listen(ctx context.Context, socket string) (net.Listener, error) {
 	return config.Listen(ctx, "unix", socket)
 }
 
-// Serve answers requests until ctx ends.
-func Serve(ctx context.Context, listener net.Listener, source Source, records *Records) error {
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /connection", answer(func(r *http.Request) (stock.Connection, error) {
+// Serve answers requests until ctx ends. Workspaces can read and propose. Only
+// the owner's connection can decide.
+func Serve(ctx context.Context, workspace, owner net.Listener, source Source, records *Records) error {
+	show := answer(func(r *http.Request) (Proposal, error) { return records.load(r.PathValue("id")) })
+
+	workspaces := http.NewServeMux()
+	workspaces.HandleFunc("GET /proposals/{id}", show)
+	workspaces.HandleFunc("GET /connection", answer(func(r *http.Request) (stock.Connection, error) {
 		return source.Connection(r.Context())
 	}))
-	mux.HandleFunc("GET /stock", answer(func(r *http.Request) (stock.Snapshot, error) {
+	workspaces.HandleFunc("GET /stock", answer(func(r *http.Request) (stock.Snapshot, error) {
 		return source.Stock(r.Context())
 	}))
-	mux.HandleFunc("POST /proposals", answer(func(r *http.Request) ([]Proposal, error) {
+	workspaces.HandleFunc("POST /proposals", answer(func(r *http.Request) ([]Proposal, error) {
 		var req Request
-		if err := json.UnmarshalRead(http.MaxBytesReader(nil, r.Body, maxRequest), &req, json.RejectUnknownMembers(true)); err != nil {
-			return nil, errors.New("the job was not in the expected form")
+		if err := readBody(r, &req); err != nil {
+			return nil, err
 		}
 		return records.propose(r.Context(), source, req)
 	}))
-	mux.HandleFunc("GET /proposals/{id}", answer(func(r *http.Request) (Proposal, error) {
-		return records.load(r.PathValue("id"))
+
+	owners := http.NewServeMux()
+	owners.HandleFunc("GET /proposals/{id}", show)
+	owners.HandleFunc("POST /proposals/{id}/decision", answer(func(r *http.Request) (Proposal, error) {
+		var req decisionRequest
+		if err := readBody(r, &req); err != nil {
+			return Proposal{}, err
+		}
+		return records.decide(r.PathValue("id"), req.Outcome)
 	}))
+
+	// If either connection fails, stop both.
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
+	stopped := make(chan error, 2)
+	for _, c := range []struct {
+		listener net.Listener
+		handler  http.Handler
+	}{{workspace, workspaces}, {owner, owners}} {
+		go func() {
+			defer stop()
+			stopped <- serve(ctx, c.listener, c.handler)
+		}()
+	}
+	return errors.Join(<-stopped, <-stopped)
+}
+
+func serve(ctx context.Context, listener net.Listener, handler http.Handler) error {
 	server := &http.Server{
-		Handler: mux, ReadHeaderTimeout: 5 * time.Second,
+		Handler: handler, ReadHeaderTimeout: 5 * time.Second,
 		// Stop reads in progress when the owner stops the process.
 		BaseContext: func(net.Listener) context.Context { return ctx },
 	}
@@ -85,6 +115,17 @@ func Serve(ctx context.Context, listener net.Listener, source Source, records *R
 	defer stopped()
 	if err := server.Serve(listener); !errors.Is(err, http.ErrServerClosed) {
 		return err
+	}
+	return nil
+}
+
+type decisionRequest struct {
+	Outcome string `json:"outcome"`
+}
+
+func readBody(r *http.Request, into any) error {
+	if err := json.UnmarshalRead(http.MaxBytesReader(nil, r.Body, maxRequest), into, json.RejectUnknownMembers(true)); err != nil {
+		return errors.New("the request was not in the expected form")
 	}
 	return nil
 }
@@ -152,6 +193,21 @@ func (c *Client) Propose(ctx context.Context, job Request) ([]Proposal, error) {
 	return got, err
 }
 
+// Decide saves the owner's answer to one proposal. It only works through the
+// owner's connection.
+func (c *Client) Decide(ctx context.Context, id, outcome string) (Proposal, error) {
+	body, err := json.Marshal(decisionRequest{outcome})
+	if err != nil {
+		return Proposal{}, err
+	}
+	var got Proposal
+	err = c.do(ctx, http.MethodPost, "/proposals/"+url.PathEscape(id)+"/decision", body, &got)
+	if errors.Is(err, errNoAnswer) {
+		return Proposal{}, fmt.Errorf("%w, so the decision may or may not have been saved; check with 'dipper show'", err)
+	}
+	return got, err
+}
+
 // Proposal returns one saved proposal.
 func (c *Client) Proposal(ctx context.Context, id string) (Proposal, error) {
 	var got Proposal
@@ -167,6 +223,9 @@ func (c *Client) do(ctx context.Context, method, path string, body []byte, into 
 	}
 	resp, err := c.http.Do(req)
 	if op, ok := errors.AsType[*net.OpError](err); ok && op.Op == "dial" {
+		if errors.Is(err, fs.ErrPermission) {
+			return fmt.Errorf("this account is not allowed to use %s", c.socket)
+		}
 		return fmt.Errorf("nothing is serving the store on %s; ask its owner to start 'dipper serve'", c.socket)
 	}
 	if err != nil {

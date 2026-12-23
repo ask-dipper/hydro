@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"io"
 	"slices"
+
+	"github.com/ask-dipper/dipper/internal/broker"
 )
 
 // Exit codes returned by Run.
@@ -34,6 +36,11 @@ For the store's owner:
   serve --shop URL --collection ID --socket PATH --records FOLDER
                        Read an access token from stdin, then read the store for
                        workspaces and save their proposals until stopped
+  show ID --records FOLDER
+  approve ID --records FOLDER
+  reject ID --records FOLDER
+                       Review a proposal. The answer is final. Only the account
+                       running serve can do this
 
   help                 Show this help
 `
@@ -64,7 +71,7 @@ func dispatch(ctx context.Context, args []string, stdin io.Reader, stdout io.Wri
 	}
 	name, rest := args[0], args[1:]
 	switch name {
-	case "help", "--help", "-h", "init", "validate", "inspect", "read", "run", "show", "serve":
+	case "help", "--help", "-h", "init", "validate", "inspect", "read", "run", "show", "approve", "reject", "serve":
 	default:
 		return usageError(fmt.Sprintf("unknown command %q", name))
 	}
@@ -92,11 +99,22 @@ func dispatch(ctx context.Context, args []string, stdin io.Reader, stdout io.Wri
 			return previewJob(ctx, rest[0], stdout)
 		}
 		return usageError("run needs a job name, then optionally --preview")
-	case "show":
-		if len(rest) != 1 || rest[0] == "" {
-			return usageError("show needs one proposal ID")
+	case "show", "approve", "reject":
+		withFolder := len(rest) == 3 && rest[1] == "--records" && rest[2] != ""
+		if (len(rest) != 1 && !withFolder) || rest[0] == "" {
+			return usageError(name + " needs one proposal ID, then optionally --records FOLDER")
 		}
-		return showProposal(ctx, rest[0], stdout)
+		records := ""
+		if withFolder {
+			records = rest[2]
+		}
+		switch name {
+		case "approve":
+			return decideProposal(ctx, name, broker.Approved, rest[0], records, stdout)
+		case "reject":
+			return decideProposal(ctx, name, broker.Rejected, rest[0], records, stdout)
+		}
+		return showProposal(ctx, rest[0], records, stdout)
 	}
 	if len(rest) > 0 {
 		return usageError(fmt.Sprintf("%s takes no arguments, got %q", name, rest[0]))

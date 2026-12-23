@@ -138,7 +138,7 @@ window.DIPPER_MAP = {
       read: { ask: "Only the approved fields", does: "Private details are left behind unless there's a reason to take them." },
       store: { ask: "Who can open this copy?", does: "A copy is never easier to see than the source it came from." },
       transform: { ask: "A summary stays as private as its source", does: "Privacy follows the data into labels, summaries and totals." },
-      deliver: { ask: "Who may say yes?", does: "Approval belongs to a person. An AI can't approve its own suggestion." },
+      deliver: { ask: "Who may say yes?", does: "A person can always decide. An AI can say yes only within limits a person set in advance, and can't widen them." },
     } },
   ],
 
@@ -322,6 +322,9 @@ window.DIPPER_MAP = {
       { step: "read", text: "Check the stock now, at every location.", on: {
         "read.live": "A delivery may have arrived this morning. An old copy could hide something that's back in stock.",
         "record.read": "The person approving can see when the stock was checked.",
+        "decide.read": "The agent gets only the tools we list for it, and a limit on what each run may cost.",
+        "run.read": "An agent that is interrupted picks up where it left off, without proposing the same change twice.",
+        "handoff.read": "Start at 9am, when stock runs out or when someone asks. Deciding to start needs no AI.",
       } },
       { step: "transform", text: "Decide which products are sold out.", on: {
         "skip": "The answer is only useful right now, so there's no need to store it first.",
@@ -330,7 +333,7 @@ window.DIPPER_MAP = {
       } },
       { step: "deliver", text: "Suggest hiding one product. Someone approves that exact change.", on: {
         "decide.deliver": "The yes covers this product in this collection. Another product, or a price, isn't included.",
-        "access.deliver": "The AI that suggested it can't approve it, and the owner can take away its permission at any time.",
+        "access.deliver": "The AI that suggested it can't approve it, unless a person has already allowed that kind of change. The owner can take that permission away at any time.",
       } },
       { step: "deliver", text: "Make the change once. If the store doesn't answer, say so.", on: {
         "deliver.system": "The product has to disappear from the collection in the store itself.",

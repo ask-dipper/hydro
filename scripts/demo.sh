@@ -52,11 +52,17 @@ show read stock
 show run hide --preview
 show run hide | tee "$logs/run"
 id=$(awk '$2 == "remove" { print $1; exit }' "$logs/run")
-[ -z "$id" ] || show show "$id"
+if [ -n "$id" ]; then
+    show show "$id"
+    # Refused on purpose: only the owner can say yes.
+    show approve "$id" || :
+fi
 
 if [ -t 0 ]; then
     printf '\nThe practice store is still running. In another terminal:\n'
-    printf '  cd %s\n  (edit jobs/hide.json, then) dipper run hide --preview\n' "$workspace"
+    printf '  cd %s\n' "$workspace"
+    [ -z "$id" ] || printf '  dipper approve %s --records ../demo-records\n' "$id"
+    printf '  (edit jobs/hide.json, then) dipper run hide --preview\n'
     printf 'Press Enter here to stop it. '
     read -r _ || :
 fi
