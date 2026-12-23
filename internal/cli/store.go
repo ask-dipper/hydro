@@ -33,11 +33,15 @@ func serveStore(ctx context.Context, args []string, stdin io.Reader, stdout io.W
 	folder := flags.String("records", "", "")
 	agentsFolder := flags.String("agents", "", "")
 	removals := flags.Bool("allow-removals", false, "")
+	budget := flags.Uint("order-budget", 0, "")
 	if err := flags.Parse(args); err != nil {
 		return usageError("serve: " + err.Error())
 	}
 	if flags.NArg() > 0 || *shop == "" || *collection == "" || *folder == "" {
-		return usageError("serve needs --shop, --collection and --records, then optionally --agents and --allow-removals")
+		return usageError("serve needs --shop, --collection and --records, then optionally --agents, --allow-removals and --order-budget")
+	}
+	if *budget > maxBudget {
+		return usageError(fmt.Sprintf("--order-budget can be at most %d", maxBudget))
 	}
 	token, err := readToken(stdin)
 	if err != nil {
@@ -59,6 +63,7 @@ func serveStore(ctx context.Context, args []string, stdin io.Reader, stdout io.W
 		return err
 	}
 	defer func() { _ = records.Close() }()
+	records.AllowOrders(int(*budget) * 100)
 	allowed, err := records.Agents()
 	if err != nil {
 		return err
@@ -103,11 +108,17 @@ func serveStore(ctx context.Context, args []string, stdin io.Reader, stdout io.W
 	if *removals {
 		ability = "stock and approved removals"
 	}
+	if *budget > 0 {
+		ability += fmt.Sprintf(", and approved orders up to %d,", *budget)
+	}
 	if _, err := fmt.Fprintf(stdout, "Serving %s for %q to its owner and %s. Press Ctrl-C to stop.\n", ability, connection.Collection.Title, names); err != nil {
 		return err
 	}
 	return broker.Serve(ctx, owner, agents, store, records)
 }
+
+// maxBudget keeps the total in hundredths far from overflowing.
+const maxBudget = 100_000_000
 
 func readToken(stdin io.Reader) (string, error) {
 	// Typing a token at a prompt would show it on screen.
@@ -329,25 +340,33 @@ func previewJob(ctx context.Context, name string, stdout io.Writer) error {
 
 // proposeJob sends only the job. The owner's process reads the stock and applies
 // the rule itself, so a workspace can't supply its own evidence.
-func proposeJob(ctx context.Context, name, request string, stdout io.Writer) error {
+func proposeJob(ctx context.Context, name, request, changesFile string, stdin io.Reader, stdout io.Writer) error {
 	j, client, err := openJob(name)
 	if err != nil {
 		return err
 	}
 	if j.reorder != nil {
-		return fmt.Errorf("a reorder can only be previewed so far; use 'dipper run %s --preview'", name)
+		return proposeReorder(ctx, j, client, name, request, changesFile, stdin, stdout)
+	}
+	if changesFile != "" {
+		return usageError("--changes is only for a reorder job")
 	}
 	saved, err := client.Propose(ctx, broker.Request{Job: name, Collection: j.collection, Rule: j.soldOut, ID: request})
 	if err != nil {
 		return err
 	}
 	var out strings.Builder
-	fmt.Fprintf(&out, "Saved proposals: %d\n", len(saved))
+	waiting := 0
+	var list strings.Builder
 	for _, p := range saved {
-		fmt.Fprintf(&out, "  %s  remove %s\n", p.ID, describe(p.Product.Item))
+		if p.Decision == nil {
+			waiting++
+		}
+		fmt.Fprintf(&list, "  %s  remove %s%s\n", p.ID, describe(p.Product.Item), alreadyDecided(p))
 	}
+	fmt.Fprintf(&out, "Saved proposals: %d\n%s", waiting, list.String())
 	out.WriteString("\nThe store was not changed.")
-	if len(saved) > 0 {
+	if waiting > 0 {
 		out.WriteString(" Use 'dipper show ID' to see the evidence for a proposal.")
 		out.WriteString("\nOnly the store's owner can approve one, with 'dipper approve ID --records FOLDER'.")
 	}
@@ -364,17 +383,24 @@ func ownerClient(records string) *broker.Client {
 
 // decideProposal saves the owner's answer. Without the owner's folder it only
 // explains who can decide, so that an agent knows what to ask for.
-func decideProposal(ctx context.Context, verb, outcome, id, records string, stdout io.Writer) error {
+func decideProposal(ctx context.Context, verb, outcome, id, records, because string, stdout io.Writer) error {
 	if records == "" {
 		return fmt.Errorf("only the store's owner can %[1]s a proposal; ask them to run 'dipper %[1]s %[2]s --records FOLDER', using the folder they gave to 'dipper serve'", verb, id)
 	}
-	p, err := ownerClient(records).Decide(ctx, id, outcome)
+	p, err := ownerClient(records).Decide(ctx, id, outcome, because)
 	if err != nil {
 		return err
 	}
 	next := ""
 	if outcome == broker.Approved {
 		next = fmt.Sprintf(" Use 'dipper apply %s --records FOLDER' to make the change.", p.ID)
+	}
+	if p.Order != nil {
+		if next != "" {
+			next = fmt.Sprintf(" Use 'dipper apply %s --records FOLDER' to write the order file.", p.ID)
+		}
+		_, err = fmt.Fprintf(stdout, "Proposal %s is %s: %s.\nNothing was ordered.%s\n", p.ID, outcome, orderSummary(*p.Order), next)
+		return err
 	}
 	_, err = fmt.Fprintf(stdout, "Proposal %s is %s: remove %s from %s.\nThe store was not changed.%s\n",
 		p.ID, outcome, describe(p.Product.Item), describe(p.RemoveFrom), next)
@@ -391,6 +417,14 @@ func applyProposal(ctx context.Context, id, records string, stdout io.Writer) er
 		return err
 	}
 	switch o := p.Outcome; {
+	case p.Order != nil && o != nil:
+		again := ""
+		if p.Repeated {
+			again = "This was already done, so nothing was written again. "
+		}
+		_, err = fmt.Fprintf(stdout, "%sOrder %s: %s.\nThe order is in %s. Dipper sent it to nobody, so that is yours to do.\nIt now counts as on the way, for the %d days a delivery takes.\n",
+			again, p.ID, orderSummary(*p.Order), filepath.Join(records, p.ID+".order.csv"), p.Order.Settings.DeliveryDays)
+		return err
 	case o == nil:
 		return fmt.Errorf(`the outcome is unknown: Dipper tried to remove %s at %s, but it is still in the collection or could not be checked
 Dipper will not send this again. Run the same command later to check again. If the product still needs removing, run the job again for a new proposal`,
@@ -423,6 +457,12 @@ func showProposal(ctx context.Context, id, records string, stdout io.Writer) err
 	decision := "none yet"
 	if d := p.Decision; d != nil {
 		decision = fmt.Sprintf("%s %s by %s", d.Outcome, d.Decided.Format(time.RFC3339), who(d.By))
+		if d.Because != "" {
+			decision += fmt.Sprintf(", because %q", d.Because)
+		}
+	}
+	if p.Order != nil {
+		return showOrder(p, decision, stdout)
 	}
 	var out strings.Builder
 	fmt.Fprintf(&out, `Proposal:   %s
@@ -465,6 +505,18 @@ func outcome(p broker.Proposal) string {
 }
 
 func who(c broker.Caller) string { return fmt.Sprintf("%s (%s)", c.Name, c.Proof) }
+
+// alreadyDecided marks an earlier proposal that still answers for a repeat.
+func alreadyDecided(p broker.Proposal) string {
+	if p.Decision == nil {
+		return ""
+	}
+	because := ""
+	if p.Decision.Because != "" {
+		because = fmt.Sprintf(" because %q", p.Decision.Because)
+	}
+	return fmt.Sprintf(", which the owner %s on %s%s", p.Decision.Outcome, p.Decision.Decided.Format(time.DateOnly), because)
+}
 
 func header(out *strings.Builder, s stock.Snapshot) {
 	fmt.Fprintf(out, "Store:      %s\n", s.Source)

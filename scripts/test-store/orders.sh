@@ -2,7 +2,7 @@
 # Give a Shopify development store the invented store's 60 days of past orders.
 # Run restore.sh first. Shopify allows five new orders a minute in a development
 # store, so this takes about an hour. Stopping and starting again continues it,
-# because each order carries its own tag.
+# because each order carries its own tag. The sales end on the day it first ran.
 #
 # Shopify lets only an app create orders, so this needs an app of its own with
 # write_orders and read_products. Never give those to Dipper's app. Save its login:
@@ -53,12 +53,14 @@ while :; do
     after=$(jq .orders.pageInfo.endCursor "$work/page")
 done
 
-(cd "$root" && go run ./cmd/practice-store --orders) >"$work/orders"
+# Continue the history that is there, instead of mixing in one for another day.
+day=$(grep -Eo '^dt-[0-9]{4}-[0-9]{2}-[0-9]{2}-' "$work/done" | sort -u | cut -c4-13) || day=$(TZ=America/Denver date +%F)
+[ "$(printf '%s\n' "$day" | wc -l | tr -d ' ')" = 1 ] || fail "the store has orders from more than one history; delete those tagged $tag first"
+(cd "$root" && go run ./cmd/practice-store --orders "$day") >"$work/orders"
 total=$(wc -l <"$work/orders" | tr -d ' ')
 made=0 kept=0
 while IFS= read -r order <&3; do
-    # The tag is the order's date and contents, so tomorrow's run adds only one day.
-    mark=dt-$(printf '%s' "$order" | jq -c '[.at[0:16], .lines]' | shasum | cut -c1-16)
+    mark=dt-$day-$(printf '%s' "$order" | jq -r '.id | split("/") | last')
     if grep -qx "$mark" "$work/done"; then
         kept=$((kept + 1))
         continue

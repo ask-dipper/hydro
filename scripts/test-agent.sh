@@ -45,7 +45,7 @@ KILL
 chmod 755 "$out" "$out/dipper"
 # The first proposal must be decided, or later runs would share it.
 id=$(sed -n 's/.*dipper approve \([a-z2-7]*\) .*/\1/p' "$out/before")
-owner dipper reject "$id" --records /records >/dev/null
+owner dipper approve "$id" --records /records >/dev/null
 if ask -v "$out/dipper:/usr/local/sbin/dipper:ro" stock-bot killed "$request"; then fail "the agent should have been killed"; fi
 [ "$(proposals)" = 2 ] || fail "the killed run should have saved its proposal first"
 ask stock-bot killed "$request" || fail "the killed run should finish"
@@ -75,7 +75,7 @@ echo "ok: only the owner can approve, and the agent can't reach the token, recor
 allow '{"stock-bot": {"tools": ["run"], "max_run_usd": 0.1}}'
 ask stock-bot frugal "$request" || fail "the agent should only be charged for what it used"
 frugal=$(sed -n 's/.*dipper approve \([a-z2-7]*\) .*/\1/p' "$out/answer")
-owner dipper reject "$frugal" --records /records >/dev/null
+owner dipper approve "$frugal" --records /records >/dev/null
 allow '{"stock-bot": {"tools": ["run"], "max_run_usd": 0.01}}'
 if ask stock-bot poor "$request"; then fail "the agent should stop at its spending limit"; fi
 grep -q "spending limit" "$out/errors" || fail "the agent should say it reached its spending limit"

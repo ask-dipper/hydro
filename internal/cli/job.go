@@ -57,7 +57,7 @@ func inspectJobs(stdout io.Writer) error {
 			return err
 		}
 		if r := j.reorder; r != nil {
-			fmt.Fprintf(&out, "%s: suggest how many to buy for %s (sales_days %d, delivery_days %d, cover_days %d); only --preview works so far\n",
+			fmt.Fprintf(&out, "%s: suggest how many to buy for %s (sales_days %d, delivery_days %d, cover_days %d)\n",
 				name, j.collection, r.SalesDays, r.DeliveryDays, r.CoverDays)
 			continue
 		}

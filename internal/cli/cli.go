@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"strings"
 
 	"github.com/ask-dipper/dipper/internal/broker"
 )
@@ -34,6 +35,9 @@ In a workspace folder:
   run JOB --preview    Show what ` + jobsDir + `/JOB.json would change, and why
   run JOB              Save each change it suggests as a proposal, without making it
   run JOB --request ID  Do the same, but answer a repeat of this request with the first answer
+  run JOB --changes FILE
+                       Propose an order with some quantities of your own. FILE, or - for
+                       stdin, is JSON: {"SKU": {"quantity": 5, "why": "reason"}}
   show ID              Show a saved proposal and its evidence
   watch TRIGGER --state FILE [--once] -- COMMAND
                        Check a job as often as ` + triggersDir + `/TRIGGER.json says. When it
@@ -42,18 +46,21 @@ In a workspace folder:
 
 For the store's owner:
   serve --shop URL --collection ID --records FOLDER [--agents FOLDER] [--allow-removals]
+        [--order-budget AMOUNT]
                        Read an access token from stdin, then read the store and
                        save proposals until stopped. Agents and their tools are
                        listed in ` + broker.AgentsFile + ` in the records folder. Each gets
                        a connection at NAME/dipper.sock in the agents folder.
-                       Without --allow-removals, nothing can change the store
+                       Without --allow-removals, nothing can change the store.
+                       With --order-budget, orders up to that cost can be proposed
   show ID --records FOLDER
   approve ID --records FOLDER
-  reject ID --records FOLDER
+  reject ID --records FOLDER [--because REASON]
                        Review a proposal. The answer is final. Only the account
                        running serve can do this
   apply ID --records FOLDER
-                       Make an approved change, if the stock still justifies it.
+                       Make an approved change, or write an approved order to a file,
+                       if the stock still justifies it.
                        It is sent once, so repeating this only checks the outcome
 
   help                 Show this help
@@ -116,29 +123,33 @@ func dispatch(ctx context.Context, args []string, stdin io.Reader, stdout, stder
 		}
 		return usageError("read needs one thing to read: stock, or sales --days N")
 	case "run":
+		preview := false
+		values, ok := options(rest, "--request", "--changes")
+		if len(rest) == 2 && rest[1] == "--preview" {
+			preview, ok = true, true
+		}
 		switch {
-		case len(rest) == 1:
-			return proposeJob(ctx, rest[0], "", stdout)
-		case len(rest) == 3 && rest[1] == "--request" && rest[2] != "":
-			return proposeJob(ctx, rest[0], rest[2], stdout)
-		case len(rest) == 2 && rest[1] == "--preview":
+		case !ok:
+			return usageError("run needs a job name, then --preview, or optionally --request ID and --changes FILE")
+		case preview:
 			return previewJob(ctx, rest[0], stdout)
 		}
-		return usageError("run needs a job name, then optionally --preview or --request ID")
+		return proposeJob(ctx, rest[0], values["--request"], values["--changes"], stdin, stdout)
 	case "show", "approve", "reject", "apply":
-		withFolder := len(rest) == 3 && rest[1] == "--records" && rest[2] != ""
-		if (len(rest) != 1 && !withFolder) || rest[0] == "" {
-			return usageError(name + " needs one proposal ID, then optionally --records FOLDER")
+		allowed := []string{"--records"}
+		if name == "reject" {
+			allowed = append(allowed, "--because")
 		}
-		records := ""
-		if withFolder {
-			records = rest[2]
+		values, ok := options(rest, allowed...)
+		if !ok {
+			return usageError(name + " needs one proposal ID, then optionally " + strings.Join(allowed, " and "))
 		}
+		records := values["--records"]
 		switch name {
 		case "approve":
-			return decideProposal(ctx, name, broker.Approved, rest[0], records, stdout)
+			return decideProposal(ctx, name, broker.Approved, rest[0], records, "", stdout)
 		case "reject":
-			return decideProposal(ctx, name, broker.Rejected, rest[0], records, stdout)
+			return decideProposal(ctx, name, broker.Rejected, rest[0], records, values["--because"], stdout)
 		case "apply":
 			return applyProposal(ctx, rest[0], records, stdout)
 		}
@@ -155,6 +166,22 @@ func dispatch(ctx context.Context, args []string, stdin io.Reader, stdout, stder
 	default:
 		return help(stdout)
 	}
+}
+
+// options reads what follows a command's one argument, as pairs of a name and a
+// value. Each can be given once, in any order.
+func options(args []string, allowed ...string) (map[string]string, bool) {
+	values := map[string]string{}
+	if len(args) == 0 || args[0] == "" || len(args)%2 == 0 {
+		return nil, false
+	}
+	for pair := range slices.Chunk(args[1:], 2) {
+		if _, repeated := values[pair[0]]; repeated || !slices.Contains(allowed, pair[0]) || pair[1] == "" {
+			return nil, false
+		}
+		values[pair[0]] = pair[1]
+	}
+	return values, true
 }
 
 func help(stdout io.Writer) error {

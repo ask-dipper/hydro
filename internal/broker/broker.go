@@ -96,7 +96,7 @@ func Serve(ctx context.Context, owner net.Listener, agents []Connection, source 
 		if err := readBody(r, &req); err != nil {
 			return Proposal{}, err
 		}
-		return records.decide(r.PathValue("id"), req.Outcome)
+		return records.decide(r.PathValue("id"), req)
 	}))
 	owners.HandleFunc("POST /proposals/{id}/apply", answer(func(r *http.Request) (Proposal, error) {
 		// Finish even if the owner's command stops waiting.
@@ -141,7 +141,7 @@ func routes(source Source, records *Records, caller Caller, allow func(tool stri
 		if err != nil || days < 1 || days > maxSalesDays {
 			return stock.Sales{}, fmt.Errorf("sales can be read for 1 to %d days", maxSalesDays)
 		}
-		return source.Sales(r.Context(), days)
+		return records.sales(r.Context(), source, days)
 	}))
 	mux.HandleFunc("POST /proposals", answer(func(r *http.Request) ([]Proposal, error) {
 		if err := allow(toolRun); err != nil {
@@ -178,6 +178,7 @@ func serve(ctx context.Context, listener net.Listener, handler http.Handler) err
 
 type decisionRequest struct {
 	Outcome string `json:"outcome"`
+	Because string `json:"because,omitzero"`
 }
 
 func readBody(r *http.Request, into any) error {
@@ -254,7 +255,7 @@ func (c *Client) Sales(ctx context.Context, days int) (stock.Sales, error) {
 	return got, nil
 }
 
-// Propose saves a proposal for every removal the job suggests.
+// Propose saves a proposal for every removal, or one for the whole order.
 func (c *Client) Propose(ctx context.Context, job Request) ([]Proposal, error) {
 	body, err := json.Marshal(job)
 	if err != nil {
@@ -270,8 +271,8 @@ func (c *Client) Propose(ctx context.Context, job Request) ([]Proposal, error) {
 
 // Decide saves the owner's answer to one proposal. It only works through the
 // owner's connection.
-func (c *Client) Decide(ctx context.Context, id, outcome string) (Proposal, error) {
-	body, err := json.Marshal(decisionRequest{outcome})
+func (c *Client) Decide(ctx context.Context, id, outcome, because string) (Proposal, error) {
+	body, err := json.Marshal(decisionRequest{outcome, because})
 	if err != nil {
 		return Proposal{}, err
 	}

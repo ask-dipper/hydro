@@ -94,7 +94,7 @@ func TestUnsavableProposalIsReported(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = os.Chmod(filepath.Join(dir, ownerFolder), 0o700) }() //nolint:gosec // Lets the test clean up.
-	dipper(t, dir, "run", "hide").fails(t, 1, "could not save the proposal for gid://shopify/Product/2001")
+	dipper(t, dir, "run", "hide").fails(t, 1, "could not save proposal")
 }
 
 func TestLostProposalReplyIsUnknown(t *testing.T) {
@@ -229,7 +229,7 @@ func TestRepeatedRequestGetsTheFirstAnswer(t *testing.T) {
 
 	// Another request gets the proposal that is still waiting, or a new one after that.
 	dipper(t, dir, "run", "hide", "--request", "tuesday").succeeds(t, id)
-	dipper(t, dir, "reject", id, "--records", ownerFolder).succeeds(t, "rejected")
+	dipper(t, dir, "approve", id, "--records", ownerFolder).succeeds(t, "approved")
 	dipper(t, dir, "run", "hide", "--request", "wednesday").succeeds(t, "Saved proposals: 1")
 	dipper(t, dir, "run", "hide", "--request", "monday").succeeds(t, first.stdout)
 
@@ -241,7 +241,7 @@ func TestRepeatedRequestGetsTheFirstAnswer(t *testing.T) {
 	}
 
 	writeJob(t, dir, `{"remove_from_collection": "gid://shopify/Collection/1001", "when_sold_out": {"max_available": 5, "keep_preorders": true}}`)
-	dipper(t, dir, "run", "hide", "--request", "monday").fails(t, 1, "has changed since request")
+	dipper(t, dir, "run", "hide", "--request", "monday").fails(t, 1, "are not the same as in request")
 	dipper(t, dir, "run", "hide", "--request", strings.Repeat("x", 201)).fails(t, 1, "at most 200")
 	dipper(t, dir, "run", "hide", "--request").fails(t, 2, "--request ID")
 }
@@ -274,4 +274,27 @@ func TestSameRequestAtOnce(t *testing.T) {
 	if saved := records(t, dir); len(saved) != 1 {
 		t.Errorf("want one proposal, got %v", saved)
 	}
+}
+
+func TestRejectionIsRemembered(t *testing.T) {
+	dir, store := connected(t)
+	id := propose(t, dir)
+	dipper(t, dir, "reject", id, "--records", ownerFolder, "--because", "back next week").succeeds(t, "rejected")
+	got := dipper(t, dir, "run", "hide")
+	got.succeeds(t, "Saved proposals: 0\n  "+id)
+	got.succeeds(t, `which the owner rejected on `)
+	got.succeeds(t, `because "back next week"`)
+	dipper(t, dir, "show", id).succeeds(t, `because "back next week"`)
+	// Another product is still proposed.
+	store.SellOut()
+	dipper(t, dir, "run", "hide").succeeds(t, "Saved proposals: 1")
+
+	// A month later, the answer may have changed.
+	name := filepath.Join(ownerFolder, id+".decision.json")
+	raw, err := os.ReadFile(filepath.Join(dir, name)) //nolint:gosec // Written by this test.
+	if err != nil {
+		t.Fatal(err)
+	}
+	put(t, dir, name, regexp.MustCompile(`"decided": "[^"]+"`).ReplaceAllString(string(raw), `"decided": "2020-01-01T00:00:00Z"`))
+	dipper(t, dir, "run", "hide").succeeds(t, "Saved proposals: 2")
 }

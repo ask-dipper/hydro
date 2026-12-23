@@ -37,7 +37,7 @@ func writeTrigger(t *testing.T, dir, content string) {
 
 func put(t *testing.T, dir, name, content string) {
 	t.Helper()
-	if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600); err != nil { //nolint:gosec // The tests choose the name.
 		t.Fatal(err)
 	}
 }

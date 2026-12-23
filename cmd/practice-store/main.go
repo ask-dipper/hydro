@@ -23,8 +23,13 @@ func main() {
 
 func run() error {
 	// For scripts/test-store, which gives the same orders to a real store.
-	if slices.Contains(os.Args[1:], "--orders") {
-		for _, order := range practice.NewRestock(time.Now()).Orders() {
+	if len(os.Args) == 3 && os.Args[1] == "--orders" {
+		day, err := time.Parse(time.DateOnly, os.Args[2])
+		if err != nil {
+			return err
+		}
+		// By noon in London, it is the same date in the invented shop.
+		for _, order := range practice.NewRestock(day.Add(12 * time.Hour)).Orders() {
 			raw, err := json.Marshal(order)
 			if err != nil {
 				return err

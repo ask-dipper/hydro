@@ -18,10 +18,11 @@ type Attempt struct {
 	By      Caller    `json:"by"`
 }
 
-// The two results that Dipper can be certain of.
+// The results that Dipper can be certain of.
 const (
 	Removed = "removed"
 	Refused = "refused"
+	Written = "written" // An order's file.
 )
 
 // Outcome is what certainly happened, and how Dipper knows.
@@ -65,8 +66,15 @@ func (r *Records) apply(ctx context.Context, source Source, id string) (Proposal
 	if err != nil {
 		return Proposal{}, err
 	}
-	if connection.Source != p.Source || connection.Collection.ID != p.RemoveFrom.ID {
-		return Proposal{}, fmt.Errorf("proposal %q is for %s in %s, which is not what 'dipper serve' is connected to", id, p.RemoveFrom.ID, p.Source)
+	collection := p.RemoveFrom.ID
+	if p.Order != nil {
+		collection = p.Collection.ID
+	}
+	if connection.Source != p.Source || connection.Collection.ID != collection {
+		return Proposal{}, fmt.Errorf("proposal %q is for %s in %s, which is not what 'dipper serve' is connected to", id, collection, p.Source)
+	}
+	if p.Order != nil {
+		return r.writeOrder(ctx, source, p)
 	}
 	if p.Attempt != nil {
 		return r.settle(ctx, source, p, 1, "a later check found that the product is not in the collection")
@@ -151,7 +159,7 @@ func (r *Records) loadAttempt(p *Proposal) error {
 		return nil
 	case err != nil:
 		return err
-	case o.Result != Removed && o.Result != Refused:
+	case o.Result != Removed && o.Result != Refused && o.Result != Written:
 		return fmt.Errorf("the record %s is damaged", outcomeFile(p.ID))
 	}
 	p.Outcome = &o

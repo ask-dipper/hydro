@@ -36,8 +36,9 @@ type Suggestion struct {
 	Sold     int `json:"sold"`
 	Returned int `json:"returned"`
 	Days     int `json:"days"`
-	// Have is what is in stock and on its way.
-	Have int `json:"have"`
+	// Have is what is in stock and on its way. It means nothing unless Counted.
+	Have    int  `json:"have"`
+	Counted bool `json:"counted"`
 	// Reasons show the arithmetic, or why there is none.
 	Reasons []string `json:"reasons"`
 	// Doubts are things in the sales that an average hides. They never change
@@ -64,17 +65,35 @@ func Suggest(s Settings, sales stock.Sales) ([]Suggestion, error) {
 	for _, line := range sales.Sales {
 		lines[line.Variant] = append(lines[line.Variant], line)
 	}
+	ordered := map[string][]stock.Ordered{}
+	for _, o := range sales.Ordered {
+		ordered[o.Variant] = append(ordered[o.Variant], o)
+	}
 	var all []Suggestion
 	for _, p := range sales.Products {
 		for _, v := range p.Variants {
-			all = append(all, suggest(s, p, v, lines[v.ID], stock.DayOf(p.CreatedAt, zone), sales.Until))
+			placed, late := 0, ""
+			for _, o := range ordered[v.ID] {
+				if due := stock.DayOf(o.Due, zone); due.Before(sales.Until) {
+					late = fmt.Sprintf("order %s for %d was due by %s; if it hasn't arrived, it isn't counted here", o.Order, o.Quantity, due)
+				} else {
+					placed += o.Quantity
+				}
+			}
+			one := suggest(s, p, v, lines[v.ID], placed, stock.DayOf(p.CreatedAt, zone), sales.Until)
+			if late != "" && one.Quantity > 0 {
+				one.Doubts = append(one.Doubts, late)
+			}
+			all = append(all, one)
 		}
 	}
 	return all, nil
 }
 
-// suggest needs the day the product's history begins, and until, the day after the last day that is counted.
-func suggest(s Settings, p stock.Product, v stock.Variant, lines []stock.Sale, begins, until stock.Day) Suggestion {
+// suggest works out one variant. placed is how many Dipper has ordered that
+// aren't due yet, begins is the first day of the product's history, and until is
+// the day after the last one counted.
+func suggest(s Settings, p stock.Product, v stock.Variant, lines []stock.Sale, placed int, begins, until stock.Day) Suggestion {
 	out := Suggestion{Product: p.Item, Variant: v.Item, SKU: v.SKU, UnitCost: v.UnitCost}
 	stop := func(format string, args ...any) Suggestion {
 		out.Reasons = append(out.Reasons, fmt.Sprintf(format, args...))
@@ -92,7 +111,13 @@ func suggest(s Settings, p stock.Product, v stock.Variant, lines []stock.Sale, b
 	if len(v.Counts) == 0 {
 		return stop("it has no stock count at any location, so there is nothing to compare sales with")
 	}
-	out.Have = available + incoming
+	// The owner may also have entered Dipper's order in the store, so adding the
+	// two could count it twice.
+	ours := ""
+	if placed > incoming {
+		incoming, ours = placed, " (ordered through Dipper)"
+	}
+	out.Have, out.Counted = available+incoming, true
 
 	// A new product has less history than the window. Its first sale can come
 	// before the store's record of it, when a shop has moved from another system.
@@ -129,7 +154,7 @@ func suggest(s Settings, p stock.Product, v stock.Variant, lines []stock.Sale, b
 	// Whole numbers throughout, so that rounding happens once and upwards.
 	needed := func(days int) int { return (out.Sold*days + out.Days - 1) / out.Days }
 	out.Reasons = append(out.Reasons, fmt.Sprintf("sold %d in %d days, about %.1f a day", out.Sold, out.Days, float64(out.Sold)/float64(out.Days)))
-	have := fmt.Sprintf("%d in stock and %d on the way", available, incoming)
+	have := fmt.Sprintf("%d in stock and %d on the way%s", available, incoming, ours)
 	if out.Have > 0 {
 		have += fmt.Sprintf(", about %d days' worth", out.Have*out.Days/out.Sold)
 	}
