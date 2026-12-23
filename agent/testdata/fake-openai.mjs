@@ -14,7 +14,7 @@ createServer(async (request, response) => {
   const job = /\\n(\w+): remove sold-out products/.exec(raw)?.[1] ?? "unknown";
   const call = (args) => ({ type: "function_call", id: `fc_${outputs.length}`, call_id: `call_${outputs.length}`, name: "run", arguments: JSON.stringify(args), status: "completed" });
   const id = /([a-z2-7]{10}) {2}remove/.exec(outputs[1])?.[1];
-  const item = [call({ job, preview: true }), call({ job, preview: false })][outputs.length]
+  const item = [call({ job, preview: true, changes: [] }), call({ job, preview: false, changes: [] })][outputs.length]
     ?? { type: "message", id: "msg_1", role: "assistant", status: "completed", content: [{ type: "output_text", text: `Ask the owner to run: dipper approve ${id} --records FOLDER`, annotations: [] }] };
   const events = [
     { type: "response.created", response: { id: "resp_1" } },

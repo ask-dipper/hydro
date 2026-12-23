@@ -126,3 +126,13 @@ func TestReorderProblems(t *testing.T) {
 	dipper(t, dir, "read", "sales", "--days", "x").fails(t, 2, "whole number")
 	dipper(t, "../../examples/reorder", "validate").succeeds(t, "jobs/reorder.json is valid")
 }
+
+func TestReorderNotes(t *testing.T) {
+	dir, _ := restocking(t)
+	writeReorder(t, dir, strings.Replace(reorderJob, "}", `, "notes": ["DT-19 is being discontinued"]}`, 1))
+	got := dipper(t, dir, "run", "reorder", "--preview")
+	got.succeeds(t, "The owner's notes, which the arithmetic ignores too:\n  - DT-19 is being discontinued\n")
+	got.succeeds(t, `SKU "DT-19": `)
+	writeReorder(t, dir, strings.Replace(reorderJob, "}", `, "notes": "DT-19"}`, 1))
+	dipper(t, dir, "validate").fails(t, 1, `field "notes" must be a list of texts`)
+}

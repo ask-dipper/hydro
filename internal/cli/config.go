@@ -185,3 +185,15 @@ func (f fields) finish() {
 		f.problem("unknown field %q", f.prefix+name)
 	}
 }
+
+func (f fields) texts(name string) []string {
+	value, ok := f.take(name)
+	if !ok {
+		return nil
+	}
+	var texts []string
+	if value.Kind() != '[' || json.Unmarshal(value, &texts) != nil || slices.Contains(texts, "") {
+		f.problem("field %q must be a list of texts", f.prefix+name)
+	}
+	return texts
+}

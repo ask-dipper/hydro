@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/ask-dipper/dipper/internal/practice"
@@ -47,6 +48,14 @@ func run() error {
 	store := practice.New()
 	if slices.Contains(os.Args[1:], "--restock") {
 		store = practice.NewRestock(time.Now())
+	}
+	// For scripts/reorder-trial.sh. The number chooses the store.
+	if i := slices.Index(os.Args, "--trial"); i > 0 && i+1 < len(os.Args) {
+		seed, err := strconv.ParseUint(os.Args[i+1], 10, 64)
+		if err != nil {
+			return err
+		}
+		store = practice.NewTrial(time.Now(), seed).Store
 	}
 	// The invented token can change the store only if asked to, like a real one.
 	if slices.Contains(os.Args[1:], "--writable") {

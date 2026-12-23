@@ -188,6 +188,12 @@ func previewReorder(ctx context.Context, j job, client *broker.Client, stdout io
 	if unpriced > 0 {
 		fmt.Fprintf(&out, ", plus %d with no known cost", unpriced)
 	}
+	if len(j.notes) > 0 {
+		out.WriteString("\n\nThe owner's notes, which the arithmetic ignores too:\n")
+		for _, note := range j.notes {
+			fmt.Fprintf(&out, "  - %s\n", note)
+		}
+	}
 	out.WriteString("\nLines marked ? are doubts that the arithmetic ignores.\nThis is a preview. Nothing was ordered.\n")
 	_, err = io.WriteString(stdout, out.String())
 	return err

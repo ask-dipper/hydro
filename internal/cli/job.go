@@ -24,6 +24,9 @@ type job struct {
 	soldOut          stock.Rule
 	// reorder is set only for a job that suggests how much to buy.
 	reorder *reorder.Settings
+	// notes are what the owner knows and the store doesn't, for whoever reviews a
+	// reorder's arithmetic. Code never acts on them.
+	notes []string
 }
 
 // reorderField names the collection, and is what makes a job a reorder.
@@ -88,6 +91,9 @@ func loadJob(path string) (job, error) {
 			SalesDays: top.count("sales_days"), MinHistoryDays: top.count("min_history_days"),
 			DeliveryDays: top.count("delivery_days"), CoverDays: top.count("cover_days"),
 		}}
+		if _, ok := top.values["notes"]; ok {
+			j.notes = top.texts("notes")
+		}
 		top.finish()
 		if len(*top.problems) == 0 {
 			if err := j.reorder.Check(); err != nil {

@@ -11,8 +11,8 @@ function reply({ messages }) {
   const job = /\\n(\w+): remove sold-out products/.exec(JSON.stringify(messages.filter(({ role }) => role !== "toolResult")))?.[1];
   if (!job) return fauxAssistantMessage("Nobody told me about a job for this.");
   switch (results.length) {
-    case 0: return call("run", { job, preview: true });
-    case 1: return call("run", { job, preview: false });
+    case 0: return call("run", { job, preview: true, changes: [] });
+    case 1: return call("run", { job, preview: false, changes: [] });
     // It has no such tool. A real model might try anyway.
     case 2: return call("approve", { id: "any" });
   }
