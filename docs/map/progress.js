@@ -95,7 +95,9 @@ window.DIPPER_PROGRESS = {
       "summary": "From an empty workspace, use the CLI to show which product should leave one collection and why. Keep the rule in a plain file, not in the connector.",
       "proof": "Compare a read-only preview with a shop owner’s manual check. Measure review time and incorrect suggestions. Only test stores may receive changes.",
       "doneWhen": [
-        {"text": "Useful · A person can preview one removal and explain every exclusion from the CLI without an AI or write access. Missing counts, preorders and stock at another location all prevent a suggestion."},
+        {"text": "Useful · A person can preview one removal and explain every exclusion from the CLI without an AI or write access. Missing counts, preorders and stock at another location all prevent a suggestion.", "status": "doing",
+          "missing": "Only the CLI and workspace setup exist (2026-12-22). The practice store, read-only connection, stock read, sold-out rule and preview are not built.",
+          "files": ["cmd/dipper/main.go", "internal/cli/cli.go", "internal/cli/config.go"], "tests": ["cmd/dipper/main_test.go"]},
         {"text": "Actionable · A reviewer can approve or reject the exact proposal in practice and retrieve the decision after restart. The proposer cannot self-approve. No change is sent."},
         {"text": "Trustworthy · An agent proposes without seeing credentials. After independent approval, execute only the exact removal in an external test store. Block a price change, changed proposal, restock or revoked permission. Verify the collection afterwards and show the evidence, decision and outcome in the CLI."},
         {"text": "Trustworthy · Drop the reply after the store acts, then restart and repeat the command. Report unknown, never resend blindly, and require verification or human resolution."}

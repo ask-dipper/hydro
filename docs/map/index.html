@@ -198,7 +198,7 @@
 <main id="build" class="guide" role="tabpanel" aria-labelledby="tab-build" hidden>
   <article class="job">
     <h2>From a Go template to one safe change</h2>
-    <p>Job 1: <a href="#job-hide">Hide a sold-out product</a>. Build one small change at a time. Each step ends with a test you can run from a fresh checkout. Commands below are proposed interfaces, not installed features.</p>
+    <p>Job 1: <a href="#job-hide">Hide a sold-out product</a>. Build one small change at a time. Each step ends with a test you can run from a fresh checkout. Steps 1 and 2 are built: <code>dipper --help</code>, <code>dipper init</code> and <code>dipper validate</code> work today. Later commands are proposed interfaces.</p>
     <p>Use invented data. Keep business rules in workspace files, store-specific calls in a connector and limits in trusted code. Start without a scheduler, warehouse or AI runtime.</p>
 
     <p>Demo each milestone before starting the next. The first two need no write access to an external system.</p>
@@ -476,7 +476,8 @@
       el("p", {}, el("b", {}, "How to test business value: "), about.proof),
       ...(about.doneWhen ? [el("h3", {}, "CLI checks before moving on"), ...about.doneWhen.map((e) => {
         const status = e.status ?? "todo";
-        return el("div.piece", {}, mark(status), el("div", {}, e.text, ...evidence({ ...e, status }).filter(Boolean)));
+        return el("div.piece", {}, mark(status), el("div", {}, e.text,
+          ...[e.missing ? el("p", {}, el("b", {}, "Still missing: "), e.missing) : null, ...evidence({ ...e, status })].filter(Boolean)));
       })] : []),
       ...(plan?.stages ?? []).flatMap((stage, i) => [
         el("h3", {}, el("span", {}, stage.later ? "Later: " : `Stage ${i + 1}: `), stage.goal),

@@ -3,9 +3,10 @@ golangci := "go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@" + t
 default:
     @just --list
 
-# Enable the pre-commit secret check once per clone.
+# Enable the pre-commit secret check, and `dipper` in this folder if direnv is installed. Run once per clone.
 setup:
     git config core.hooksPath .githooks
+    if command -v direnv >/dev/null; then direnv allow; fi
 
 fmt:
     {{golangci}} fmt

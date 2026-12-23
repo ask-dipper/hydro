@@ -1,0 +1,6 @@
+#!/bin/sh
+# Build and run the CLI from this checkout, so `dipper` always matches the code.
+set -e
+root=$(CDPATH='' cd -- "$(dirname -- "$0")/../.." && pwd)
+go build -C "$root" -o bin/dipper ./cmd/dipper
+exec "$root/bin/dipper" "$@"
