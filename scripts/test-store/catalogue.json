@@ -1,0 +1,26 @@
+{
+  "collection": "Restock Test",
+  "tag": "dipper-test-data",
+  "products": [
+    {"sku": "DT-01", "title": "Harbour Mug", "price": 18, "cost": 6, "stock": 20, "why": "Steady seller, runs out before a delivery could arrive", "sales": [[60, 1, 14]]},
+    {"sku": "DT-02", "title": "Pebble Candle", "price": 24, "cost": 8, "stock": 200, "why": "Steady seller with plenty left", "sales": [[60, 1, 14]]},
+    {"sku": "DT-03", "title": "Lantern Tote", "price": 32, "cost": 11, "stock": 12, "why": "One bulk order makes the average far too high", "sales": [[60, 1, 2]], "bulk": [[21, 60]]},
+    {"sku": "DT-04", "title": "Fern Notebook", "price": 14, "cost": 4, "stock": 0, "why": "Sold out for the last 30 days, so the average is too low", "sales": [[60, 31, 14]]},
+    {"sku": "DT-05", "title": "Saltwater Soap", "price": 9, "cost": 3, "stock": 10, "incoming": 80, "why": "Low, but a delivery is already on its way", "sales": [[60, 1, 14]]},
+    {"sku": "DT-06", "title": "Gull Print", "price": 40, "cost": 15, "stock": 9, "why": "No sales at all", "sales": []},
+    {"sku": "DT-07", "title": "Tern Keyring", "price": 8, "cost": 2, "stock": 6, "why": "New: only 7 days of history", "sales": [[7, 1, 14]]},
+    {"sku": "DT-08", "title": "Kelp Scarf", "price": 45, "cost": 17, "stock": 25, "why": "Demand is growing quickly", "sales": [[60, 29, 3], [28, 15, 10], [14, 1, 24]]},
+    {"sku": "DT-09", "title": "Beach Towel", "price": 38, "cost": 14, "stock": 15, "why": "Demand is fading quickly", "sales": [[60, 29, 21], [28, 15, 6], [14, 1, 1]]},
+    {"sku": "DT-10", "title": "Driftwood Frame", "price": 60, "cost": 24, "stock": 8, "why": "Many sales came back as returns", "sales": [[60, 1, 7]], "returned": 0.5},
+    {"sku": "DT-11", "title": "Anchor Socks", "price": 12, "cost": 4, "stock": -3, "why": "Oversold: stock is below zero", "sales": [[60, 1, 10]]},
+    {"sku": "DT-12", "title": "Marina Jacket", "price": 180, "cost": 95, "stock": 4, "why": "Expensive enough to go over the budget", "sales": [[60, 1, 7]]},
+    {"sku": "DT-13", "title": "Shell Magnet", "price": 5, "cost": 1, "stock": 30, "why": "Cheap and very fast", "sales": [[60, 1, 35]]},
+    {"sku": "DT-14", "title": "Reef Poster", "price": 25, "cost": null, "stock": 5, "why": "The cost is missing", "sales": [[60, 1, 7]]},
+    {"sku": "DT-15", "title": "Dune Blanket", "price": 90, "cost": 38, "stock": 14, "why": "Exactly enough to last until a delivery", "sales": [[60, 1, 7]]},
+    {"sku": "DT-16", "title": "Tide Clock", "price": 75, "cost": 30, "stock": 2, "why": "Sells about once a fortnight", "sales": [[60, 1, 0.5]]},
+    {"sku": "DT-17", "title": "Regatta Cap", "price": 28, "cost": 9, "stock": 10, "why": "One big week during an event", "sales": [[60, 36, 2], [35, 29, 40], [28, 1, 2]]},
+    {"sku": "DT-18", "title": "Lighthouse Lamp", "price": 110, "cost": 48, "stock": 0, "why": "Never stocked and never sold", "sales": []},
+    {"sku": "DT-19", "title": "Cove Apron", "price": 34, "cost": 12, "stock": 7, "why": "Being discontinued, which only a note says", "sales": [[60, 1, 7]]},
+    {"sku": "DT-20", "title": "Sail Bag", "price": 65, "cost": 26, "stock": 9, "incoming": 5, "why": "A delivery is on its way but is too small", "sales": [[60, 1, 10]]}
+  ]
+}

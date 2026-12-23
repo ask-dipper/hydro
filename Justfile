@@ -56,6 +56,10 @@ owner-shopify STORE ACTION ID:
 stop-shopify STORE:
     @scripts/shopify.sh stop {{quote(STORE)}}
 
+# Put a development store's test products, stock and deliveries back to a known state. Changes only stores Shopify says are for development.
+restore-test-store STORE:
+    @scripts/test-store/restore.sh {{quote(STORE)}}
+
 fmt:
     {{golangci}} fmt
 
