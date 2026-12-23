@@ -1,0 +1,17 @@
+# Use with compose.shopify.yaml and compose.openai.yaml to keep a watch running
+# in the background, also after Docker restarts. See `start` in scripts/shopify.sh.
+services:
+  stock-bot:
+    profiles: !reset []
+    restart: unless-stopped
+    entrypoint:
+      - dipper
+      - watch
+      - "${DIPPER_TRIGGER:-}"
+      - --state
+      - "/state/watch-${DIPPER_TRIGGER:-}.json"
+      - --
+      - node
+      - /agent/main.mjs
+  gateway:
+    restart: unless-stopped

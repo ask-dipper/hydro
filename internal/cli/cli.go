@@ -40,19 +40,24 @@ In a workspace folder:
                        stdin, is JSON: {"SKU": {"quantity": 5, "why": "reason"}}
   show ID              Show a saved proposal and its evidence
   watch TRIGGER --state FILE [--once] -- COMMAND
-                       Check a job as often as ` + triggersDir + `/TRIGGER.json says. When it
-                       would change something new, run COMMAND with a run ID and the
-                       trigger's request. FILE remembers what it has woken for
+                       Run COMMAND with a run ID and the trigger's request, either at
+                       the times in ` + triggersDir + `/TRIGGER.json or when a check finds that
+                       the job would change something new. FILE remembers what it has
+                       woken for
 
 For the store's owner:
   serve --shop URL --collection ID --records FOLDER [--agents FOLDER] [--allow-removals]
-        [--order-budget AMOUNT]
+        [--order-budget AMOUNT] [--app-login]
                        Read an access token from stdin, then read the store and
                        save proposals until stopped. Agents and their tools are
                        listed in ` + broker.AgentsFile + ` in the records folder. Each gets
                        a connection at NAME/dipper.sock in the agents folder.
                        Without --allow-removals, nothing can change the store.
-                       With --order-budget, orders up to that cost can be proposed
+                       With --order-budget, orders up to that cost can be proposed.
+                       With --app-login, stdin is a Shopify app's CLIENT_ID:SECRET, and
+                       serve renews the token by itself
+  list --records FOLDER
+                       List what is waiting for the owner
   show ID --records FOLDER
   approve ID --records FOLDER
   reject ID --records FOLDER [--because REASON]
@@ -92,7 +97,7 @@ func dispatch(ctx context.Context, args []string, stdin io.Reader, stdout, stder
 	}
 	name, rest := args[0], args[1:]
 	switch name {
-	case "help", "--help", "-h", "init", "validate", "inspect", "read", "run", "show", "approve", "reject", "apply", "serve", "watch":
+	case "help", "--help", "-h", "init", "validate", "inspect", "read", "run", "show", "approve", "reject", "apply", "serve", "watch", "list":
 	default:
 		return usageError(fmt.Sprintf("unknown command %q", name))
 	}
@@ -102,6 +107,11 @@ func dispatch(ctx context.Context, args []string, stdin io.Reader, stdout, stder
 	switch name {
 	case "serve":
 		return serveStore(ctx, rest, stdin, stdout)
+	case "list":
+		if len(rest) != 2 || rest[0] != "--records" || rest[1] == "" {
+			return usageError("list needs --records FOLDER")
+		}
+		return listWaiting(ctx, rest[1], stdout)
 	case "watch":
 		return watch(ctx, rest, stdout, stderr)
 	case "inspect":

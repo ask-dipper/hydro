@@ -31,8 +31,9 @@ const (
 
 const writeScope = "write_products"
 
-// Store reaches one collection with one access token.
+// Store reaches one collection with one access token, or a login that gets them.
 type Store struct {
+	login                     *login
 	source, token, collection string
 	removals                  bool
 	client                    *http.Client
@@ -307,8 +308,13 @@ func (c cost) wait() time.Duration {
 // query waits and asks again only when the store says it is busy, which is safe
 // for a read.
 func (s *Store) query(ctx context.Context, operation, text string, vars map[string]any, data any) error {
+	renewed := false
 	for range maxThrottled {
 		throttled, err := s.send(ctx, operation, text, vars, data)
+		if errors.Is(err, errToken) && s.login != nil && !renewed {
+			renewed = true // The token ended early. Reading again is safe.
+			continue
+		}
 		if err != nil || throttled == 0 {
 			return err
 		}
@@ -395,6 +401,8 @@ func (s *Store) remove(ctx context.Context, source, product string) error {
 	return nil
 }
 
+var errToken = stock.NotDone("the store refused the token; it may have expired or been revoked, so ask the owner")
+
 // send never includes the store's own error text, which is outside our control.
 func (s *Store) send(ctx context.Context, operation, text string, vars map[string]any, data any) (throttled time.Duration, err error) {
 	body, err := json.Marshal(map[string]any{"operationName": operation, "query": text, "variables": vars})
@@ -405,8 +413,12 @@ func (s *Store) send(ctx context.Context, operation, text string, vars map[strin
 	if err != nil {
 		return 0, err
 	}
+	token, err := s.access(ctx)
+	if err != nil {
+		return 0, err
+	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("X-Shopify-Access-Token", s.token)
+	req.Header.Set("X-Shopify-Access-Token", token)
 	resp, err := s.client.Do(req)
 	if err != nil {
 		return 0, fmt.Errorf("no usable answer from %s", s.source)
@@ -415,7 +427,8 @@ func (s *Store) send(ctx context.Context, operation, text string, vars map[strin
 	switch resp.StatusCode {
 	case http.StatusOK:
 	case http.StatusUnauthorized, http.StatusForbidden:
-		return 0, stock.NotDone("the store refused the token; it may have expired or been revoked, so ask the owner")
+		s.refused(token)
+		return 0, errToken
 	default:
 		return 0, fmt.Errorf("%s answered with HTTP status %d", s.source, resp.StatusCode)
 	}

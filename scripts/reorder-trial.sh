@@ -25,9 +25,10 @@ for seed in "$@"; do
             echo "seed $seed run $run: no answer; see $file.log" >&2
             continue
         fi
-        # Read the proposal as saved, whatever the agent says about it.
-        DIPPER_OPENAI_KEY=unused compose exec -T dipper sh -c \
-            "cd /records && grep -l '\"request\": \"trial-$seed-$run\"' ??????????.json | head -1 | xargs cat" >"$file.json" || :
+        # Read what Dipper answered this run, whatever the agent says about it. It
+        # can be an earlier run's proposal, when both chose the same order.
+        DIPPER_OPENAI_KEY=unused compose exec -T dipper sh -c 'grep -l "\"id\": \"$1\"" /records/*.request.json | xargs cat' - "trial-$seed-$run" |
+            jq '.proposals[0] // empty' >"$file.json" || :
         [ -s "$file.json" ] || echo "seed $seed run $run: no proposal; see $file.answer" >&2
         grep -h 'spent at most' "$file.log" || :
     done

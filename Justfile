@@ -44,15 +44,24 @@ serve-shopify STORE COLLECTION:
 ask-shopify STORE COLLECTION RUN REQUEST="What is sold out? Propose removing it.":
     @scripts/shopify.sh ask {{quote(STORE)}} {{quote(COLLECTION)}} {{quote(RUN)}} {{quote(REQUEST)}}
 
-# Wake that agent whenever something new sells out, as triggers/hide.json says. Each wake costs money. Ctrl-C stops it.
-watch-shopify STORE COLLECTION:
-    @scripts/shopify.sh watch {{quote(STORE)}} {{quote(COLLECTION)}}
+# Wake that agent as a file in triggers/ says: when something new sells out, or for `reorder`, at set times. Each wake costs money. Ctrl-C stops it.
+watch-shopify STORE COLLECTION TRIGGER="hide":
+    @scripts/shopify.sh watch {{quote(STORE)}} {{quote(COLLECTION)}} {{quote(TRIGGER)}}
 
-# Decide on what that agent proposed: show, approve, reject or apply a proposal.
-owner-shopify STORE ACTION ID:
-    @scripts/shopify.sh owner {{quote(STORE)}} {{quote(ACTION)}} {{quote(ID)}}
+# Do the same in the background until `just stop-shopify`, even after a restart.
+start-shopify STORE COLLECTION TRIGGER:
+    @scripts/shopify.sh start {{quote(STORE)}} {{quote(COLLECTION)}} {{quote(TRIGGER)}}
 
-# Stop Dipper's container for a development store. Its records are kept.
+# Show what the agent did in the background.
+logs-shopify STORE:
+    @scripts/shopify.sh logs {{quote(STORE)}}
+
+# Decide on what that agent proposed: list what is waiting, or show, approve, reject or apply a proposal.
+[positional-arguments]
+owner-shopify STORE ACTION *ID:
+    @scripts/shopify.sh owner "$@"
+
+# Stop everything running for a development store. Its records are kept.
 stop-shopify STORE:
     @scripts/shopify.sh stop {{quote(STORE)}}
 

@@ -21,11 +21,66 @@ import (
 
 const triggersDir = "triggers"
 
-// trigger is the owner's definition of when to wake an agent: as soon as a check
-// finds that the job would change something new.
+// trigger is the owner's definition of when to wake an agent: at set times, or as
+// soon as a check finds that the job would change something new.
 type trigger struct {
 	name, job, request string
 	every              time.Duration
+	at                 *schedule
+}
+
+// schedule is a time of day on some days of the week.
+type schedule struct {
+	days         []time.Weekday
+	hour, minute int
+	zone         *time.Location
+	text         string
+}
+
+var weekdays = map[string]time.Weekday{
+	"sunday": time.Sunday, "monday": time.Monday, "tuesday": time.Tuesday, "wednesday": time.Wednesday,
+	"thursday": time.Thursday, "friday": time.Friday, "saturday": time.Saturday,
+}
+
+// last returns the newest scheduled time that isn't after now.
+func (s schedule) last(now time.Time) time.Time {
+	y, m, d := now.In(s.zone).Date()
+	for back := 0; ; back++ { // Ends within a week, as there is at least one day.
+		at := time.Date(y, m, d-back, s.hour, s.minute, 0, 0, s.zone)
+		if !at.After(now) && slices.Contains(s.days, at.Weekday()) {
+			return at
+		}
+	}
+}
+
+func loadSchedule(f fields) *schedule {
+	var s schedule
+	clock, zone, days := f.text("time"), f.text("time_zone"), f.texts("days")
+	f.finish()
+	if len(*f.problems) > 0 {
+		return &s
+	}
+	at, err := time.Parse("15:04", clock)
+	if err != nil {
+		f.problem("field \"at.time\" must be a time of day such as 07:30")
+	}
+	s.hour, s.minute = at.Hour(), at.Minute()
+	if s.zone, err = time.LoadLocation(zone); err != nil {
+		f.problem("field \"at.time_zone\" must be a name such as America/Denver")
+	}
+	for _, name := range days {
+		day, ok := weekdays[name]
+		if !ok {
+			f.problem("field \"at.days\" must list days such as \"monday\"")
+			break
+		}
+		s.days = append(s.days, day)
+	}
+	if len(days) == 0 {
+		f.problem("field \"at.days\" must list at least one day")
+	}
+	s.text = clock + " " + zone + " " + strings.Join(days, " ")
+	return &s
 }
 
 func loadTrigger(path string) (trigger, error) {
@@ -45,6 +100,11 @@ func loadTrigger(path string) (trigger, error) {
 		return trigger{}, err
 	}
 	t := trigger{name: name, job: top.text("job"), request: top.text("request")}
+	if _, ok := top.values["at"]; ok {
+		t.at = loadSchedule(top.object("at"))
+		top.finish()
+		return t, errors.Join(*top.problems...)
+	}
 	minutes := top.count("check_every_minutes")
 	if len(*top.problems) == 0 && (minutes < 1 || minutes > maxMinutes) {
 		top.problem("field \"check_every_minutes\" must be from 1 to %d", maxMinutes)
@@ -65,6 +125,10 @@ type watched struct {
 	// Seen are the products it has already woken an agent about. One that comes
 	// back into stock is forgotten, so selling out again wakes an agent again.
 	Seen []string `json:"seen"`
+	// Last is the newest scheduled time that is over and done with.
+	Last time.Time `json:"last,omitzero"`
+	// Times are the ones that Last belongs to. New ones start afresh.
+	Times string `json:"times,omitzero"`
 	// Run is saved before the agent starts, so an interruption continues the same
 	// run and doesn't pay for another.
 	Run *wake `json:"run,omitempty"`
@@ -73,7 +137,9 @@ type watched struct {
 type wake struct {
 	ID       string   `json:"id"`
 	Products []string `json:"products"`
-	Tries    int      `json:"tries"`
+	// At is set only for a scheduled run.
+	At    time.Time `json:"at,omitzero"`
+	Tries int       `json:"tries"`
 }
 
 type watcher struct {
@@ -98,8 +164,12 @@ func watch(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if _, _, err := openJob(t.job); err != nil {
+	j, _, err := openJob(t.job)
+	if err != nil {
 		return err
+	}
+	if j.reorder != nil && t.at == nil {
+		return fmt.Errorf("a trigger for a reorder needs set times; give %s/%s.json an \"at\" instead of \"check_every_minutes\"", triggersDir, t.name)
 	}
 	w := watcher{t, args[2], command, stdout, stderr}
 	unlock, err := lock(w.state + ".lock")
@@ -116,7 +186,14 @@ func watch(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	if once {
 		return w.check(ctx)
 	}
-	if _, err := fmt.Fprintf(stdout, "Checking job %q now, then every %d min. Press Ctrl-C to stop.\n", t.job, int(t.every.Minutes())); err != nil {
+	starting := fmt.Sprintf("Checking job %q now, then every %d min.", t.job, int(t.every.Minutes()))
+	wait := t.every
+	if t.at != nil {
+		// A computer that was asleep notices within a minute of waking.
+		wait = time.Minute
+		starting = fmt.Sprintf("Waiting to run job %q at %02d:%02d in %s.", t.job, t.at.hour, t.at.minute, t.at.zone)
+	}
+	if _, err := fmt.Fprintf(stdout, "%s Press Ctrl-C to stop.\n", starting); err != nil {
 		return err
 	}
 	for {
@@ -127,7 +204,7 @@ func watch(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		select {
 		case <-ctx.Done():
 			return nil
-		case <-time.After(t.every):
+		case <-time.After(wait):
 		}
 	}
 }
@@ -136,6 +213,21 @@ func (w watcher) check(ctx context.Context) error {
 	state, err := w.load()
 	if err != nil {
 		return err
+	}
+	if state.Run == nil && w.at != nil {
+		at := w.at.last(time.Now()).UTC()
+		if state.Times != w.at.text {
+			state.Last, state.Times = at, w.at.text // Starting to watch doesn't make up for the past.
+			return w.save(state)
+		}
+		if !at.After(state.Last) {
+			return nil
+		}
+		// After a gap, this runs once, for the newest time that was missed.
+		state.Run = &wake{ID: w.name + "-" + at.Format("20060102-150405"), At: at}
+		if _, err := fmt.Fprintf(w.stdout, "%s Waking the agent, run %s, due %s\n", time.Now().UTC().Format(time.RFC3339), state.Run.ID, at.Format(time.RFC3339)); err != nil {
+			return err
+		}
 	}
 	if state.Run == nil {
 		_, snapshot, soldOut, err := judgeJob(ctx, w.job)
@@ -163,7 +255,25 @@ func (w watcher) check(ctx context.Context) error {
 			return err
 		}
 	}
+	if err := w.ready(ctx); err != nil {
+		return errors.Join(err, w.save(state)) // This isn't one of the tries.
+	}
 	return w.wake(ctx, state)
+}
+
+// ready does the job's own read, so that an agent isn't started, and doesn't use
+// up its tries, while the store can't be reached.
+func (w watcher) ready(ctx context.Context) error {
+	j, client, err := openJob(w.job)
+	if err != nil {
+		return err
+	}
+	if j.reorder != nil {
+		_, err = client.Sales(ctx, j.reorder.SalesDays)
+	} else {
+		_, err = client.Stock(ctx)
+	}
+	return err
 }
 
 // wake runs the agent. Its command must treat a repeated run ID as the same run.
@@ -190,7 +300,12 @@ func (w watcher) wake(ctx context.Context, state watched) error {
 		}
 		err = fmt.Errorf("%w\nDipper has given up on this run. Ask the agent yourself, or look at 'dipper run %s --preview'", err, w.job)
 	}
-	state.Seen, state.Run = run.Products, nil
+	if run.At.IsZero() {
+		state.Seen = run.Products
+	} else {
+		state.Last = run.At
+	}
+	state.Run = nil
 	return errors.Join(err, w.save(state))
 }
 
@@ -253,7 +368,7 @@ func judgeJob(ctx context.Context, name string) (job, stock.Snapshot, map[string
 		return job{}, stock.Snapshot{}, nil, err
 	}
 	if j.reorder != nil {
-		return job{}, stock.Snapshot{}, nil, fmt.Errorf("%s: a reorder can only be previewed so far", j.file)
+		return job{}, stock.Snapshot{}, nil, fmt.Errorf("%s: it is a reorder, which has nothing to watch for", j.file)
 	}
 	snapshot, err := client.Stock(ctx)
 	if err != nil {

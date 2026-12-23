@@ -14,6 +14,9 @@
 - `dipper run JOB` proposes a reorder as one order, if the owner sets a limit with `dipper serve --order-budget AMOUNT`. `--changes FILE` proposes other quantities, each with a reason that the owner sees beside the arithmetic. `dipper apply` writes an approved order to a CSV file, once, and sends it to nobody. Dipper then counts it as on the way, so it isn't bought twice.
 - A reorder job can have `notes`, a list of what the owner knows and the store doesn't. The preview shows them, and code never acts on them.
 - The contained agent can read sales and propose an order with its own quantities. `scripts/reorder-trial.sh` measures whether they beat the arithmetic, in invented stores whose future is known.
+- `dipper watch` can wake an agent at set times, such as Mondays at 07:30, with `at` in the trigger's file. After a gap it runs once, for the newest time it missed.
+- `dipper list --records FOLDER` shows what is waiting for the owner.
+- `dipper serve --app-login` reads a Shopify app's login instead of a token, and gets a new token when one runs out. `just start-shopify` uses it to keep an agent's schedule going in the background, also after a restart.
 - `dipper reject` takes `--because REASON`. For 30 days, Dipper shows the owner's answer instead of proposing the same thing again.
 - Add `dipper read sales --days N`, which shows what sold each day and nothing about who bought it. An agent needs the new `read sales` tool, and the store's token needs `read_orders`.
 - Add `just fill-test-store` to give a Shopify development store invented past orders.

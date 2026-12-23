@@ -1,0 +1,5 @@
+{
+  "job": "reorder",
+  "at": {"time": "07:30", "time_zone": "America/New_York", "days": ["monday"]},
+  "request": "Work out this week's reorder, and propose it."
+}

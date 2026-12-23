@@ -16,6 +16,7 @@ import (
 // Invented values that a connection to a fresh store needs.
 const (
 	Token      = "practice-token"
+	Login      = "practice-app:practice-secret" // Of an app, instead of a token.
 	Collection = "gid://shopify/Collection/1001"
 )
 
@@ -57,6 +58,7 @@ type Store struct {
 	plan      string
 	title     string // Of the collection.
 	orders    []Order
+	logins    int // How many tokens its app's login has been given.
 }
 
 // Removal is how the store treats requests to remove a product.
@@ -94,6 +96,23 @@ func New() *Store {
 
 // Revoke makes the store refuse its token from now on.
 func (s *Store) Revoke() { s.set(func() { s.revoked = true }) }
+
+// Logins returns how many tokens the app's login has been given.
+func (s *Store) Logins() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.logins
+}
+
+// ExpireToken ends the token that works now. Its app's login can get another.
+func (s *Store) ExpireToken() { s.set(func() { s.logins++ }) }
+
+func (s *Store) token() string {
+	if s.logins == 0 {
+		return Token
+	}
+	return fmt.Sprintf("%s-%d", Token, s.logins)
+}
 
 // Grant replaces the token's permissions.
 func (s *Store) Grant(scopes ...string) { s.set(func() { s.scopes = scopes }) }
@@ -151,6 +170,15 @@ type object = map[string]any
 func (s *Store) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if r.URL.Path == "/admin/oauth/access_token" {
+		if s.revoked || r.PostFormValue("client_id")+":"+r.PostFormValue("client_secret") != Login {
+			http.Error(w, "Oauth error invalid_client", http.StatusBadRequest)
+			return
+		}
+		s.logins++
+		reply(w, object{"access_token": s.token(), "expires_in": 86399})
+		return
+	}
 	var body struct {
 		Operation string `json:"operationName"`
 		Query     string `json:"query"`
@@ -165,7 +193,7 @@ func (s *Store) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	badBody := json.UnmarshalRead(http.MaxBytesReader(w, r.Body, 1<<20), &body) != nil
 	if body.Operation == "Remove" && body.Query == removeMutation && slices.Contains(s.scopes, "write_products") &&
-		!s.revoked && r.Header.Get("X-Shopify-Access-Token") == Token &&
+		!s.revoked && r.Header.Get("X-Shopify-Access-Token") == s.token() &&
 		body.Variables.Collection == Collection && body.Variables.Source == sourceID {
 		s.remove(w, body.Variables.Product)
 		return
@@ -176,7 +204,7 @@ func (s *Store) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "this practice store is read-only", http.StatusForbidden)
 		return
 	}
-	if s.revoked || r.Header.Get("X-Shopify-Access-Token") != Token {
+	if s.revoked || r.Header.Get("X-Shopify-Access-Token") != s.token() {
 		http.Error(w, "invalid token", http.StatusUnauthorized)
 		return
 	}

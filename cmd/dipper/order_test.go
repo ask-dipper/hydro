@@ -187,3 +187,18 @@ func TestRepeatedOrderRequest(t *testing.T) {
 	put(t, dir, "other.json", `{"DT-01": {"quantity": 1, "why": "x"}}`)
 	run("other.json").fails(t, 1, "are not the same as in request")
 }
+
+func TestListShowsWhatIsWaiting(t *testing.T) {
+	dir, _ := buying(t, "2000")
+	list := func() result { return dipper(t, dir, "list", "--records", ownerFolder) }
+	list().succeeds(t, "Nothing is waiting for you.")
+	id := order(t, dir)
+	list().succeeds(t, "To approve or reject: 1\n  "+id+"  ")
+	list().succeeds(t, "order 441 units of 7 products for 1816.00 USD by stock-bot")
+	dipper(t, dir, "approve", id, "--records", ownerFolder).succeeds(t, "approved")
+	list().succeeds(t, "Approved, and not applied yet: 1\n  "+id)
+	dipper(t, dir, "apply", id, "--records", ownerFolder).succeeds(t, "")
+	list().succeeds(t, "Nothing is waiting for you.")
+	dipper(t, dir, "list").fails(t, 2, "--records FOLDER")
+	dipper(t, dir, "list", "--records", "../agents/stock-bot").fails(t, 1, "nothing is serving")
+}

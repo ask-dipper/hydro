@@ -55,7 +55,7 @@ func woken(t *testing.T, dir string, want int) []string {
 		t.Fatal(err)
 	}
 	var ids []string
-	for _, call := range regexp.MustCompile(`(?m)^(hide-\d{8}-\d{6}) What is sold out\?$`).FindAllStringSubmatch(string(raw), -1) {
+	for _, call := range regexp.MustCompile(`(?m)^((?:hide|reorder)-\d{8}-\d{6}) (?:What is sold out\?|Reorder\.)$`).FindAllStringSubmatch(string(raw), -1) {
 		ids = append(ids, call[1])
 	}
 	if len(ids) != want || strings.Count(string(raw), "\n") != want {
@@ -201,4 +201,67 @@ func TestWatchRefusesBadInput(t *testing.T) {
 		}
 	}
 	woken(t, dir, 0)
+}
+
+func TestWatchAtSetTimes(t *testing.T) {
+	dir, store := buying(t, "2000")
+	put(t, dir, "../mode", "")
+	if err := os.MkdirAll(filepath.Join(dir, "triggers"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	put(t, dir, "triggers/reorder.json", `{"job": "reorder", "request": "Reorder.", "at": {"time": "07:30", "time_zone": "America/Denver", "days": ["monday", "thursday"]}}`)
+	dipper(t, dir, "validate").succeeds(t, "triggers/reorder.json is valid")
+	run := func() result {
+		return dipper(t, dir, "watch", "reorder", "--state", "../state.json", "--once", "--", "sh", "-c", fakeAgent, "agent")
+	}
+	// Starting to watch doesn't run for a time that has passed.
+	if got := run(); got.code != 0 || got.stdout != "" {
+		t.Fatalf("want nothing to happen, got %+v", got)
+	}
+
+	// As if the computer was off for two weeks.
+	put(t, dir, "../state.json", `{"seen": null, "times": "07:30 America/Denver monday thursday", "last": "`+time.Now().AddDate(0, 0, -14).UTC().Format(time.RFC3339)+`"}`)
+	// The store being down doesn't use up a try.
+	store.BreakAt("Orders 1")
+	for range 4 {
+		if got := run(); got.code != 1 || strings.Contains(got.stderr, "try") {
+			t.Errorf("want no agent while the store is down, got %+v", got)
+		}
+	}
+	store.BreakAt("")
+	put(t, dir, "../mode", "fail")
+	if got := run(); got.code != 1 || !strings.Contains(got.stderr, "try 1 of 3") {
+		t.Errorf("want the failed run reported, got %+v", got)
+	}
+	put(t, dir, "../mode", "")
+	run().succeeds(t, "")
+	ids := woken(t, dir, 2)
+	if ids[0] != ids[1] || !regexp.MustCompile(`^reorder-[0-9]{8}-1[34]3000$`).MatchString(ids[0]) {
+		t.Errorf("want one run, named after 07:30 in Denver, got %v", ids)
+	}
+	run().succeeds(t, "")
+	woken(t, dir, 2)
+
+	// New times start afresh, and don't make up for the past either.
+	put(t, dir, "triggers/reorder.json", `{"job": "reorder", "request": "Reorder.", "at": {"time": "00:00", "time_zone": "America/Denver", "days": ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"]}}`)
+	run().succeeds(t, "")
+	woken(t, dir, 2)
+}
+
+func TestBadSchedules(t *testing.T) {
+	dir := workspace(t)
+	if err := os.MkdirAll(filepath.Join(dir, "triggers"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	for at, want := range map[string]string{
+		`{"time": "7am", "time_zone": "America/Denver", "days": ["monday"]}`:   "a time of day such as 07:30",
+		`{"time": "07:30", "time_zone": "Denver", "days": ["monday"]}`:         "a name such as America/Denver",
+		`{"time": "07:30", "time_zone": "America/Denver", "days": ["mon"]}`:    `must list days such as "monday"`,
+		`{"time": "07:30", "time_zone": "America/Denver", "days": []}`:         "at least one day",
+		`{"time": "07:30", "time_zone": "America/Denver", "day": ["monday"]}`:  `unknown field "at.day"`,
+		`{"time": "07:30", "time_zone": "America/Denver", "days": "everyday"}`: "must be a list of texts",
+	} {
+		put(t, dir, "triggers/hide.json", `{"job": "hide", "request": "x", "at": `+at+`}`)
+		dipper(t, dir, "validate").fails(t, 1, want)
+	}
 }

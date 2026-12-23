@@ -1,14 +1,19 @@
 #!/bin/sh
 # Connect Dipper to a Shopify development store from a Mac.
-# The app's login stays in the keychain. Only its 24-hour token reaches Dipper.
+# The app's login is kept in the keychain. Only Dipper is given it, to get a new
+# token from Shopify each day.
 set -eu
 usage() {
     cat >&2 <<'HELP'
 usage: scripts/shopify.sh login STORE
        scripts/shopify.sh serve STORE COLLECTION_NUMBER
        scripts/shopify.sh ask STORE COLLECTION_NUMBER RUN REQUEST
-       scripts/shopify.sh watch STORE COLLECTION_NUMBER
-       scripts/shopify.sh owner STORE show|approve|reject|apply ID
+       scripts/shopify.sh watch STORE COLLECTION_NUMBER [TRIGGER]
+       scripts/shopify.sh start STORE COLLECTION_NUMBER TRIGGER
+       scripts/shopify.sh logs STORE
+       scripts/shopify.sh owner STORE list
+       scripts/shopify.sh owner STORE show|approve|apply ID
+       scripts/shopify.sh owner STORE reject ID [REASON]
        scripts/shopify.sh stop STORE
 HELP
     exit 2
@@ -20,7 +25,7 @@ command=$1
 store=${2%.myshopify.com}
 case $store in '' | -* | *[!a-z0-9-]*) echo "STORE must be the name before .myshopify.com, such as my-test-store." >&2; exit 2 ;; esac
 
-# Ask Shopify for a token. Secrets go in on stdin, because other programs can
+# Check a login by asking Shopify for a token. Secrets go in on stdin, because other programs can
 # see a command's arguments.
 exchange() {
     if ! answer=$(printf 'grant_type=client_credentials&client_id=%s&client_secret=%s' "$1" "$2" |
@@ -28,7 +33,7 @@ exchange() {
         echo "Could not reach Shopify." >&2
         return 1
     fi
-    token=$(printf '%s' "$answer" | jq -er '.access_token | strings' 2>/dev/null) || {
+    printf '%s' "$answer" | jq -e '.access_token | strings' >/dev/null 2>&1 || {
         # The reason is a code in a web page, or in JSON.
         problem=$(printf '%s' "$answer" | grep -Eo 'Oauth error [a-z_]+|"error": *"[a-z_]+"' | head -1 | grep -Eo '[a-z_]+"?$' | tr -d '"') || problem=
         echo "Shopify refused the login${problem:+: $problem}" >&2
@@ -37,7 +42,10 @@ exchange() {
     }
 }
 
-# Get a token, and a workspace whose job names this collection.
+# The most one order may cost, in the store's currency.
+budget=${DIPPER_ORDER_BUDGET:-2000}
+
+# Check the login, and make a workspace whose jobs name this collection.
 prepare() {
     case $1 in '' | *[!0-9]*) echo "COLLECTION_NUMBER is the number at the end of the collection's admin address." >&2; exit 2 ;; esac
     collection=gid://shopify/Collection/$1
@@ -48,9 +56,14 @@ prepare() {
     exchange "${login%%:*}" "${login#*:}" || exit 1
     home=$root/playground/$store
     mkdir -p "$home/workspace/jobs" "$home/workspace/triggers"
-    # Keep any edits from last time.
-    [ -e "$home/workspace/jobs/hide.json" ] ||
-        sed "s|gid://shopify/Collection/[0-9]*|$collection|" "$root/examples/hide-sold-out/jobs/hide.json" >"$home/workspace/jobs/hide.json"
+    # Keep any edits from last time, except that a job is for this collection.
+    for job in hide-sold-out/jobs/hide reorder/jobs/reorder; do
+        file=$home/workspace/jobs/${job##*/}.json
+        [ -e "$file" ] || cp "$root/examples/$job.json" "$file"
+        sed "s|gid://shopify/Collection/[0-9]*|$collection|" "$file" >"$file.new"
+        mv "$file.new" "$file"
+    done
+    [ -e "$home/workspace/triggers/reorder.json" ] || cp "$root/examples/reorder/triggers/reorder.json" "$home/workspace/triggers/"
     # A development store is for trying things, so check every minute.
     [ -e "$home/workspace/triggers/hide.json" ] ||
         sed 's|"check_every_minutes": [0-9]*|"check_every_minutes": 1|' "$root/examples/hide-sold-out/triggers/hide.json" >"$home/workspace/triggers/hide.json"
@@ -58,12 +71,16 @@ prepare() {
 
 # Dipper for this store, in a container with its own records.
 compose() { docker compose -p "dipper-$store" -f "$root/agent/compose.yaml" -f "$root/agent/compose.shopify.yaml" "$@"; }
+trigger() {
+    case $1 in *[!a-z0-9_-]*) usage ;; esac
+    [ -e "$home/workspace/triggers/$1.json" ] || { echo "No trigger at $home/workspace/triggers/$1.json" >&2; exit 1; }
+}
 
 start_container() {
     prepare "$1"
-    DIPPER_SHOP=https://$store.myshopify.com DIPPER_COLLECTION=$collection DIPPER_STORE_TOKEN=$token DIPPER_WORKSPACE=$home/workspace
-    export DIPPER_SHOP DIPPER_COLLECTION DIPPER_STORE_TOKEN DIPPER_WORKSPACE
-    # Start again each time, because the token lasts a day. The records are kept.
+    DIPPER_SHOP=https://$store.myshopify.com DIPPER_COLLECTION=$collection DIPPER_STORE_LOGIN=$login DIPPER_WORKSPACE=$home/workspace DIPPER_ORDER_BUDGET=$budget
+    export DIPPER_SHOP DIPPER_COLLECTION DIPPER_STORE_LOGIN DIPPER_WORKSPACE DIPPER_ORDER_BUDGET
+    # Start again each time, for any new settings. The records are kept.
     if ! compose up -d --build --quiet-build --force-recreate --wait dipper >/dev/null 2>&1; then
         echo "Dipper did not start:" >&2
         compose logs --no-log-prefix --tail 5 dipper >&2
@@ -106,11 +123,11 @@ serve)
     mkdir -p "$home/records"
     chmod 700 "$home/records"
     cd "$home/workspace"
-    [ -e ../records/agents.json ] || cp "$root/agent/agents.json" ../records/
+    [ -e ../records/agents.json ] || cp "$root/agent/agents.shopify.json" ../records/agents.json
     echo '{"version": 1, "store": {"socket": "../agents/stock-bot/dipper.sock"}}' >dipper.json
     printf 'In another terminal:\n  cd %s\n  dipper run hide --preview\n' "$home/workspace"
-    printf '%s' "$token" | "$root/bin/dipper" serve --shop "https://$store.myshopify.com" \
-        --collection "$collection" --records ../records --agents ../agents --allow-removals
+    printf '%s' "$login" | "$root/bin/dipper" serve --shop "https://$store.myshopify.com" \
+        --collection "$collection" --records ../records --agents ../agents --app-login --allow-removals --order-budget "$budget"
     ;;
 ask)
     [ $# = 5 ] || usage
@@ -118,14 +135,47 @@ ask)
     ask_openai "$4" "$5"
     ;;
 watch)
-    [ $# = 3 ] || usage
+    [ $# = 3 ] || [ $# = 4 ] || usage
     start_container "$3"
-    ask_openai --watch hide
+    trigger "${4:-hide}"
+    ask_openai --watch "${4:-hide}"
+    ;;
+start)
+    # Keep the watch going in the background, also after Docker restarts.
+    [ $# = 4 ] || usage
+    start_container "$3"
+    trigger "$4"
+    DIPPER_TRIGGER=$4 DIPPER_OPENAI_KEY=${DIPPER_OPENAI_KEY:-$(security find-generic-password -s dipper-openai -w 2>/dev/null)} || {
+        echo "No OpenAI key found. Run: just save-openai-key" >&2
+        exit 1
+    }
+    export DIPPER_TRIGGER DIPPER_OPENAI_KEY
+    compose -f "$root/agent/compose.openai.yaml" -f "$root/agent/compose.unattended.yaml" up -d --build --quiet-build --force-recreate --wait >/dev/null
+    echo "Started. It waits for triggers/$4.json, and costs money each time it wakes the agent."
+    echo "See what it did: just logs-shopify $store"
+    echo "See what waits for you: just owner-shopify $store list"
+    echo "Stop it: just stop-shopify $store"
+    ;;
+logs)
+    [ $# = 2 ] || usage
+    docker compose -p "dipper-$store" logs --no-log-prefix --tail 100 stock-bot
     ;;
 owner)
-    [ $# = 4 ] || usage
-    case $3 in show | approve | reject | apply) ;; *) usage ;; esac
-    compose exec -T dipper dipper "$3" "$4" --records /records
+    [ $# -ge 3 ] || usage
+    action=$3
+    shift 3
+    case $action:$# in
+    list:0 | show:1 | approve:1 | reject:1 | apply:1) ;;
+    reject:2) set -- "$1" --because "$2" ;;
+    *) usage ;;
+    esac
+    compose exec -T dipper dipper "$action" "$@" --records /records
+    if [ "$action" = apply ]; then
+        # An order's file is in Dipper's container, so copy it to where a person can use it.
+        mkdir -p "$root/playground/$store/orders"
+        compose cp "dipper:/records/$1.order.csv" "$root/playground/$store/orders/" >/dev/null 2>&1 &&
+            echo "A copy is in playground/$store/orders/$1.order.csv" || :
+    fi
     ;;
 stop)
     [ $# = 2 ] || usage

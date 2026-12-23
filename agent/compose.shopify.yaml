@@ -1,15 +1,17 @@
 # Use with compose.yaml to serve a Shopify development store. See scripts/shopify.sh.
-# Only Dipper has the store's token and a way to reach the store.
+# Only Dipper has the app's login and a way to reach the store. It renews its own
+# token, so it can run for months.
 services:
   dipper:
     network_mode: !reset null
     networks: [store]
-    environment: {SHOP: "${DIPPER_SHOP:-}", COLLECTION: "${DIPPER_COLLECTION:-}"}
-    secrets: [store_token]
+    environment: {SHOP: "${DIPPER_SHOP:-}", COLLECTION: "${DIPPER_COLLECTION:-}", BUDGET: "${DIPPER_ORDER_BUDGET:-0}"}
+    restart: unless-stopped
+    secrets: [store_login]
     command:
       - sh
       - -c
-      - umask 007; exec dipper serve --shop "$$SHOP" --collection "$$COLLECTION" --records /records --agents /agents --allow-removals </run/secrets/store_token
+      - umask 007; exec dipper serve --shop "$$SHOP" --collection "$$COLLECTION" --records /records --agents /agents --app-login --allow-removals --order-budget "$$BUDGET" </run/secrets/store_login
     # Each check asks Shopify, so stop asking often once it works.
     healthcheck: {interval: 1h, start_period: 60s, start_interval: 1s, retries: 1}
   stock-bot:
@@ -18,4 +20,4 @@ services:
       - "${DIPPER_WORKSPACE:-../examples/hide-sold-out}/triggers:/workspace/triggers:ro"
 networks: {store: {}}
 secrets:
-  store_token: {environment: DIPPER_STORE_TOKEN}
+  store_login: {environment: DIPPER_STORE_LOGIN}

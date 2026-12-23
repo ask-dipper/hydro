@@ -1,3 +1,4 @@
+#!/bin/sh
 # Serve an invented store. Its token is as made up as its stock.
 set -eu
 umask 007 # Lets an agent's group use its connection.

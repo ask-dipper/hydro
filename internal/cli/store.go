@@ -33,12 +33,13 @@ func serveStore(ctx context.Context, args []string, stdin io.Reader, stdout io.W
 	folder := flags.String("records", "", "")
 	agentsFolder := flags.String("agents", "", "")
 	removals := flags.Bool("allow-removals", false, "")
+	appLogin := flags.Bool("app-login", false, "")
 	budget := flags.Uint("order-budget", 0, "")
 	if err := flags.Parse(args); err != nil {
 		return usageError("serve: " + err.Error())
 	}
 	if flags.NArg() > 0 || *shop == "" || *collection == "" || *folder == "" {
-		return usageError("serve needs --shop, --collection and --records, then optionally --agents, --allow-removals and --order-budget")
+		return usageError("serve needs --shop, --collection and --records, then optionally --agents, --app-login, --allow-removals and --order-budget")
 	}
 	if *budget > maxBudget {
 		return usageError(fmt.Sprintf("--order-budget can be at most %d", maxBudget))
@@ -47,7 +48,11 @@ func serveStore(ctx context.Context, args []string, stdin io.Reader, stdout io.W
 	if err != nil {
 		return err
 	}
-	store, err := shopify.New(*shop, *collection, token, *removals)
+	connect := shopify.New
+	if *appLogin {
+		connect = shopify.NewWithLogin
+	}
+	store, err := connect(*shop, *collection, token, *removals)
 	if err != nil {
 		return usageError(err.Error())
 	}
@@ -505,6 +510,51 @@ func outcome(p broker.Proposal) string {
 }
 
 func who(c broker.Caller) string { return fmt.Sprintf("%s (%s)", c.Name, c.Proof) }
+
+// listWaiting shows what the owner still has to do, oldest first.
+func listWaiting(ctx context.Context, records string, stdout io.Writer) error {
+	all, err := ownerClient(records).Proposals(ctx)
+	if err != nil {
+		return err
+	}
+	slices.SortFunc(all, func(a, b broker.Proposal) int { return a.Proposed.Compare(b.Proposed) })
+	groups := []struct {
+		title string
+		has   func(broker.Proposal) bool
+	}{
+		{"To approve or reject", func(p broker.Proposal) bool { return p.Decision == nil }},
+		{"Approved, and not applied yet", func(p broker.Proposal) bool {
+			return p.Decision != nil && p.Decision.Outcome == broker.Approved && p.Attempt == nil
+		}},
+		{"Tried, with an unknown outcome; apply again to check", func(p broker.Proposal) bool { return p.Attempt != nil && p.Outcome == nil }},
+	}
+	var out strings.Builder
+	for _, group := range groups {
+		var lines strings.Builder
+		count := 0
+		for _, p := range all {
+			if !group.has(p) {
+				continue
+			}
+			count++
+			what := "remove " + describe(p.Product.Item)
+			if p.Order != nil {
+				what = orderSummary(*p.Order)
+			}
+			fmt.Fprintf(&lines, "  %s  %s, %s by %s\n", p.ID, p.Proposed.Format("2006-01-02 15:04"), what, p.Proposer.Name)
+		}
+		if count > 0 {
+			fmt.Fprintf(&out, "%s: %d\n%s\n", group.title, count, lines.String())
+		}
+	}
+	if out.Len() == 0 {
+		out.WriteString("Nothing is waiting for you.\n")
+	} else {
+		out.WriteString("Use 'dipper show ID --records FOLDER' to see why. Times are in UTC.\n")
+	}
+	_, err = io.WriteString(stdout, out.String())
+	return err
+}
 
 // alreadyDecided marks an earlier proposal that still answers for a repeat.
 func alreadyDecided(p broker.Proposal) string {

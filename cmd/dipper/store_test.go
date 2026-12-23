@@ -81,9 +81,14 @@ func serveArgs(url string) []string {
 // serve starts the owner's process and waits until it is ready.
 func serve(t *testing.T, dir, url string, extra ...string) *exec.Cmd {
 	t.Helper()
-	cmd := exec.CommandContext(t.Context(), binary, append(serveArgs(url), extra...)...) //nolint:gosec // Runs the binary built by these tests.
+	return serveWith(t, dir, practice.Token, append(serveArgs(url), extra...)...)
+}
+
+func serveWith(t *testing.T, dir, secret string, args ...string) *exec.Cmd {
+	t.Helper()
+	cmd := exec.CommandContext(t.Context(), binary, args...) //nolint:gosec // Runs the binary built by these tests.
 	var stderr bytes.Buffer
-	cmd.Dir, cmd.Stdin, cmd.Stderr = dir, strings.NewReader(practice.Token+"\n"), &stderr
+	cmd.Dir, cmd.Stdin, cmd.Stderr = dir, strings.NewReader(secret+"\n"), &stderr
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -383,4 +388,34 @@ func TestValidateStore(t *testing.T) {
 			t.Errorf("stderr repeats a value: %q", got.stderr)
 		}
 	}
+}
+
+func TestAppLoginIsRenewed(t *testing.T) {
+	dir := workspace(t)
+	store := practice.New()
+	store.AllowWrites()
+	url := open(t, store)
+	args := append(serveArgs(url), "--app-login", "--allow-removals")
+	serveOnce(t, dir, "practice-app:wrong", args...).fails(t, 1, "refused the app's login")
+	serveOnce(t, dir, "no-colon", args...).fails(t, 2, "CLIENT_ID:CLIENT_SECRET")
+
+	serveWith(t, dir, practice.Login, args...)
+	for range 3 {
+		dipper(t, dir, "read", "stock").succeeds(t, "Coral Tee")
+	}
+	if n := store.Logins(); n != 1 {
+		t.Errorf("want one token for every read, got %d", n)
+	}
+	// The token stops working in the middle, and everything carries on.
+	store.ExpireToken()
+	id := propose(t, dir)
+	store.ExpireToken()
+	dipper(t, dir, "approve", id, "--records", ownerFolder).succeeds(t, "approved")
+	dipper(t, dir, "apply", id, "--records", ownerFolder).succeeds(t, `Removed "Coral Tee"`)
+	if n := store.Logins(); n != 5 {
+		t.Errorf("want two renewals after two expiries, got %d", n)
+	}
+	// The app was uninstalled.
+	store.Revoke()
+	dipper(t, dir, "read", "stock").fails(t, 1, "refused the app's login")
 }

@@ -91,6 +91,9 @@ func Serve(ctx context.Context, owner net.Listener, agents []Connection, source 
 
 	anything := func(string) error { return nil }
 	owners := routes(source, records, records.owner, anything)
+	owners.HandleFunc("GET /proposals", answer(func(*http.Request) ([]Proposal, error) {
+		return records.proposals()
+	}))
 	owners.HandleFunc("POST /proposals/{id}/decision", answer(func(r *http.Request) (Proposal, error) {
 		var req decisionRequest
 		if err := readBody(r, &req); err != nil {
@@ -288,6 +291,13 @@ func (c *Client) Decide(ctx context.Context, id, outcome, because string) (Propo
 func (c *Client) Proposal(ctx context.Context, id string) (Proposal, error) {
 	var got Proposal
 	return got, c.do(ctx, http.MethodGet, "/proposals/"+url.PathEscape(id), nil, &got)
+}
+
+// Proposals returns every saved proposal. It only works through the owner's
+// connection.
+func (c *Client) Proposals(ctx context.Context) ([]Proposal, error) {
+	var got []Proposal
+	return got, c.do(ctx, http.MethodGet, "/proposals", nil, &got)
 }
 
 var errNoAnswer = errors.New("the store connection stopped or its answer was cut short")
