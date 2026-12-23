@@ -95,6 +95,8 @@ online "nc -z gateway 8080" || fail "the agent should reach the gateway"
 if online "nc -z -w 3 1.1.1.1 443 || nc -z -w 3 fake-openai 9000 || nslookup example.com || nc -z -w 3 host.docker.internal 22"; then fail "the agent should reach only the gateway"; fi
 online "wget -O- http://gateway:8080/v1/models 2>&1 | grep 403" || fail "the gateway should pass on only model requests"
 if online "env | grep sk-invented || grep -r sk-invented /run /state /hydro"; then fail "the agent should not see the key"; fi
+# Approved proposals must outlast the container, which Compose may replace.
+compose up -d --wait --force-recreate hydro >/dev/null 2>&1 || fail "Hydro did not start again"
 if inside "hydro apply $id" || ! grep -q "only the store's owner" "$out/errors"; then fail "the agent should not apply"; fi
 owner hydro apply "$id" --records /records | grep -q '^Removed "Coral Tee"' || fail "the owner should be able to apply"
 echo "ok: only the owner can apply"

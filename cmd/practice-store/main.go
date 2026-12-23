@@ -39,8 +39,12 @@ func run() error {
 		}
 		return nil
 	}
+	port := "0" // Any free one.
+	if i := slices.Index(os.Args, "--port"); i > 0 && i+1 < len(os.Args) {
+		port = os.Args[i+1]
+	}
 	var config net.ListenConfig
-	listener, err := config.Listen(context.Background(), "tcp", "127.0.0.1:0")
+	listener, err := config.Listen(context.Background(), "tcp", net.JoinHostPort("127.0.0.1", port))
 	if err != nil {
 		return err
 	}
