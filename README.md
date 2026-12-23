@@ -2,7 +2,7 @@
 
 Dipper is a planned CLI for running repeatable business jobs. The owner defines a job in plain files. A person or an agent can propose a change, but code enforces the owner's limits and records the outcome.
 
-**Current state:** the CLI can preview which sold-out products to remove from one collection, and explain why every other product stays. It can save each removal as a proposal for someone to review. The store's owner can approve or reject one, then apply it. Dipper removes the product once and checks the result. An agent in its own container can do the job when asked, with a real OpenAI model or a scripted one. The automated tests use an invented store. Dipper has also made one approved removal in a Shopify development store. It refuses to change a shop with real customers.
+**Current state:** the CLI can preview which sold-out products to remove from one collection, and explain why every other product stays. It can save each removal as a proposal for someone to review. The store's owner can approve or reject one, then apply it. Dipper removes the product once and checks the result. An agent in its own container can do the job when asked, with a real OpenAI model or a scripted one. The automated tests use an invented store. The whole job, from the agent's proposal to the approved removal, has also worked in a Shopify development store. It refuses to change a shop with real customers.
 
 ## Try it
 
@@ -114,6 +114,18 @@ just ask-openai tuesday
 ```
 
 On other systems, set `DIPPER_OPENAI_KEY`. This costs money, up to `max_run_usd` in `agent/agents.json` for each run. It sends the request, the agent's instructions and what its commands print to OpenAI. For now that is the invented store's data. The key stays in a small gateway container, which adds it to model requests and passes on nothing else. The agent never has the key and can reach only the gateway. Set `OPENAI_MODEL` to change the model from `gpt-6.2-sol`. A run that fails is final, so use a new name to try again.
+
+To have that agent work in a Shopify development store, save the store's login first, as in [Connect a store](#connect-a-store). Then:
+
+```sh
+just ask-shopify NAME COLLECTION_NUMBER friday
+just owner-shopify NAME show ID
+just owner-shopify NAME approve ID
+just owner-shopify NAME apply ID
+just stop-shopify NAME
+```
+
+Dipper runs in its own container with the store's token, and the agent can't reach either the token or the store. What the agent reads about the products goes to OpenAI. These records are separate from those of `just serve-shopify`.
 
 **Limit:** Dipper can only tell the owner from an agent if they use different accounts. A program running under the owner's account can approve proposals and may get at the token by other means, such as the keychain. Before letting an agent use a real store, run `serve` under a separate account and give each agent's account access only to its own connection. [scripts/test-accounts.sh](scripts/test-accounts.sh) shows that setup on Linux and tests it. It has not been set up on a Mac yet. Always review with `--records`: without it, `dipper show` trusts whatever connection the workspace names.
 

@@ -14,6 +14,7 @@ RUN adduser -D -u 1000 owner && mkdir -p /records /agents/stock-bot /owner \
     && chown 1000:1000 /agents && chown 1000:2000 /agents/stock-bot && chmod 2750 /agents/stock-bot
 COPY --chown=1000:1000 agent/agents.json /records/
 COPY --from=build /out/ /usr/local/bin/
+COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
 COPY agent/practice.sh /
 USER 1000:1000
 CMD ["sh", "/practice.sh"]

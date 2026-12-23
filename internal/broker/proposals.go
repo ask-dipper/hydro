@@ -62,7 +62,7 @@ type Proposal struct {
 	Outcome *Outcome `json:"outcome,omitempty"`
 	// Repeated is set only when answering an apply that was already finished, so
 	// it did nothing. It is never saved.
-	Repeated bool `json:"repeated,omitempty"`
+	Repeated bool `json:"repeated,omitzero"`
 }
 
 // Caller is who asked for something, and how the owner's process knows.

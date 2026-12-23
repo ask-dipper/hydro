@@ -40,6 +40,18 @@ save-shopify-login STORE:
 serve-shopify STORE COLLECTION:
     @scripts/shopify.sh serve {{quote(STORE)}} {{quote(COLLECTION)}}
 
+# Ask an agent with a real OpenAI model, in a development store. This costs money. Needs Docker and both logins.
+ask-shopify STORE COLLECTION RUN REQUEST="What is sold out? Propose removing it.":
+    @scripts/shopify.sh ask {{quote(STORE)}} {{quote(COLLECTION)}} {{quote(RUN)}} {{quote(REQUEST)}}
+
+# Decide on what that agent proposed: show, approve, reject or apply a proposal.
+owner-shopify STORE ACTION ID:
+    @scripts/shopify.sh owner {{quote(STORE)}} {{quote(ACTION)}} {{quote(ID)}}
+
+# Stop Dipper's container for a development store. Its records are kept.
+stop-shopify STORE:
+    @scripts/shopify.sh stop {{quote(STORE)}}
+
 fmt:
     {{golangci}} fmt
 

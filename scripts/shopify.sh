@@ -2,7 +2,16 @@
 # Connect Dipper to a Shopify development store from a Mac.
 # The app's login stays in the keychain. Only its 24-hour token reaches Dipper.
 set -eu
-usage() { echo "usage: scripts/shopify.sh login STORE | serve STORE COLLECTION_NUMBER" >&2; exit 2; }
+usage() {
+    cat >&2 <<'HELP'
+usage: scripts/shopify.sh login STORE
+       scripts/shopify.sh serve STORE COLLECTION_NUMBER
+       scripts/shopify.sh ask STORE COLLECTION_NUMBER RUN REQUEST
+       scripts/shopify.sh owner STORE show|approve|reject|apply ID
+       scripts/shopify.sh stop STORE
+HELP
+    exit 2
+}
 root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 item=${DIPPER_KEYCHAIN_ITEM:-dipper-shopify} # Tests use another item.
 [ $# -ge 2 ] || usage
@@ -26,6 +35,25 @@ exchange() {
         return 1
     }
 }
+
+# Get a token, and a workspace whose job names this collection.
+prepare() {
+    case $1 in '' | *[!0-9]*) echo "COLLECTION_NUMBER is the number at the end of the collection's admin address." >&2; exit 2 ;; esac
+    collection=gid://shopify/Collection/$1
+    login=$(security find-generic-password -a "$store" -s "$item" -w 2>/dev/null) || {
+        echo "No login saved for $store. Run: just save-shopify-login $store" >&2
+        exit 1
+    }
+    exchange "${login%%:*}" "${login#*:}" || exit 1
+    home=$root/playground/$store
+    mkdir -p "$home/workspace/jobs"
+    # Keep any edits from last time.
+    [ -e "$home/workspace/jobs/hide.json" ] ||
+        sed "s|gid://shopify/Collection/[0-9]*|$collection|" "$root/examples/hide-sold-out/jobs/hide.json" >"$home/workspace/jobs/hide.json"
+}
+
+# Dipper for this store, in a container with its own records.
+compose() { docker compose -p "dipper-$store" -f "$root/agent/compose.yaml" -f "$root/agent/compose.shopify.yaml" "$@"; }
 
 case $command in
 login)
@@ -53,25 +81,39 @@ login)
     ;;
 serve)
     [ $# = 3 ] || usage
-    collection=$3
-    case $collection in '' | *[!0-9]*) echo "COLLECTION_NUMBER is the number at the end of the collection's admin address." >&2; exit 2 ;; esac
-    login=$(security find-generic-password -a "$store" -s "$item" -w 2>/dev/null) || {
-        echo "No login saved for $store. Run: just save-shopify-login $store" >&2
-        exit 1
-    }
-    exchange "${login%%:*}" "${login#*:}" || exit 1
+    prepare "$3"
     go build -C "$root" -o bin/ ./cmd/dipper
-    home=$root/playground/$store
-    mkdir -p "$home/workspace/jobs" "$home/records"
+    mkdir -p "$home/records"
     chmod 700 "$home/records"
     cd "$home/workspace"
-    # Keep any edits from last time.
-    [ -e jobs/hide.json ] || sed "s|gid://shopify/Collection/[0-9]*|gid://shopify/Collection/$collection|" "$root/examples/hide-sold-out/jobs/hide.json" >jobs/hide.json
     [ -e ../records/agents.json ] || cp "$root/agent/agents.json" ../records/
     echo '{"version": 1, "store": {"socket": "../agents/stock-bot/dipper.sock"}}' >dipper.json
     printf 'In another terminal:\n  cd %s\n  dipper run hide --preview\n' "$home/workspace"
     printf '%s' "$token" | "$root/bin/dipper" serve --shop "https://$store.myshopify.com" \
-        --collection "gid://shopify/Collection/$collection" --records ../records --agents ../agents --allow-removals
+        --collection "$collection" --records ../records --agents ../agents --allow-removals
+    ;;
+ask)
+    [ $# = 5 ] || usage
+    prepare "$3"
+    DIPPER_SHOP=https://$store.myshopify.com DIPPER_COLLECTION=$collection DIPPER_STORE_TOKEN=$token DIPPER_JOBS=$home/workspace/jobs
+    export DIPPER_SHOP DIPPER_COLLECTION DIPPER_STORE_TOKEN DIPPER_JOBS
+    # Start again each time, because the token lasts a day. The records are kept.
+    if ! compose up -d --build --quiet-build --force-recreate --wait dipper >/dev/null 2>&1; then
+        echo "Dipper did not start:" >&2
+        compose logs --no-log-prefix --tail 5 dipper >&2
+        docker compose -p "dipper-$store" down --remove-orphans >/dev/null 2>&1
+        exit 1
+    fi
+    DIPPER_AGENT_PROJECT=dipper-$store DIPPER_AGENT_COMPOSE=$root/agent/compose.shopify.yaml "$root/scripts/ask-openai.sh" "$4" "$5"
+    ;;
+owner)
+    [ $# = 4 ] || usage
+    case $3 in show | approve | reject | apply) ;; *) usage ;; esac
+    compose exec -T dipper dipper "$3" "$4" --records /records
+    ;;
+stop)
+    [ $# = 2 ] || usage
+    docker compose -p "dipper-$store" down --remove-orphans # Keeps the records.
     ;;
 *) usage ;;
 esac

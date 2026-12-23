@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -66,6 +67,9 @@ func TestApplyRemovesOnce(t *testing.T) {
 	first.succeeds(t, "the store accepted the change, and the product is no longer in the collection")
 	s.restart(t, "--allow-removals")
 	again := s.apply(t, id)
+	if saved, err := fs.ReadFile(os.DirFS(filepath.Join(s.dir, ownerFolder)), id+".json"); err != nil || strings.Contains(string(saved), "repeated") {
+		t.Errorf("whether an answer is a repeat should not be saved: %s %v", saved, err)
+	}
 	again.succeeds(t, `Already removed "Coral Tee"`)
 	again.succeeds(t, "nothing was sent and the store was not checked again")
 	s.asked(t, 1)
