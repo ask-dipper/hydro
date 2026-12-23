@@ -97,8 +97,13 @@ func (s *Store) AllowWrites() { s.set(func() { s.scopes = append(s.scopes, "writ
 // OnRemoval sets how the store treats requests to remove a product.
 func (s *Store) OnRemoval(r Removal) { s.set(func() { s.removal = r }) }
 
-// Restock gives the first product some stock.
-func (s *Store) Restock() { s.set(func() { *s.products[0].variants[0].levels[0].available = 5 }) }
+// Restock sets how many of the first product the first location has.
+func (s *Store) Restock(available int) {
+	s.set(func() { *s.products[0].variants[0].levels[0].available = available })
+}
+
+// SellOut sells the last of the fourth product.
+func (s *Store) SellOut() { s.set(func() { *s.products[3].variants[1].levels[1].available = 0 }) }
 
 // ShareSource makes the collection's list of products one that others also use.
 func (s *Store) ShareSource() { s.set(func() { s.source["shareable"] = true }) }

@@ -230,16 +230,9 @@ func openJob(name string) (job, *broker.Client, error) {
 }
 
 func previewJob(ctx context.Context, name string, stdout io.Writer) error {
-	j, client, err := openJob(name)
+	j, snapshot, _, err := judgeJob(ctx, name)
 	if err != nil {
 		return err
-	}
-	snapshot, err := client.Stock(ctx)
-	if err != nil {
-		return err
-	}
-	if snapshot.Collection.ID != j.collection {
-		return fmt.Errorf("%s: field \"remove_from_collection\" is not the collection its owner allowed, %s", j.file, snapshot.Collection.ID)
 	}
 
 	var remove, keep strings.Builder

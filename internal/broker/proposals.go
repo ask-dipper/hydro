@@ -13,6 +13,7 @@ import (
 	"os/user"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -97,6 +98,8 @@ type Records struct {
 	owner Caller
 	// applying lets one change through at a time.
 	applying sync.Mutex
+	// proposing stops two runs at once from proposing the same change twice.
+	proposing sync.Mutex
 }
 
 // OpenRecords creates the folder if needed. It refuses one that other accounts
@@ -134,6 +137,8 @@ func (r *Records) propose(ctx context.Context, source Source, caller Caller, req
 	if len(req.ID) > maxRequestID {
 		return nil, fmt.Errorf("a request ID can have at most %d characters", maxRequestID)
 	}
+	r.proposing.Lock()
+	defer r.proposing.Unlock()
 	if req.ID == "" {
 		proposals, err := r.judge(ctx, source, caller, req)
 		if err != nil {
@@ -176,7 +181,31 @@ func (r *Records) saveAll(proposals []Proposal) error {
 	return nil
 }
 
-// judge reads the store and applies the rule. It saves nothing.
+// waiting returns every proposal that nobody has decided on.
+func (r *Records) waiting() ([]Proposal, error) {
+	files, err := fs.Glob(r.root.FS(), "*.json")
+	if err != nil {
+		return nil, err
+	}
+	var all []Proposal
+	for _, file := range files {
+		id := strings.TrimSuffix(file, ".json")
+		if !proposalID.MatchString(id) {
+			continue // Another kind of record.
+		}
+		p, err := r.load(id)
+		if err != nil {
+			return nil, err
+		}
+		if p.Decision == nil {
+			all = append(all, p)
+		}
+	}
+	return all, nil
+}
+
+// judge reads the store and applies the rule. It saves nothing. A change that is
+// already waiting for the owner keeps its proposal.
 func (r *Records) judge(ctx context.Context, source Source, caller Caller, req Request) ([]Proposal, error) {
 	snapshot, err := source.Stock(ctx)
 	if err != nil {
@@ -185,10 +214,20 @@ func (r *Records) judge(ctx context.Context, source Source, caller Caller, req R
 	if snapshot.Collection.ID != req.Collection {
 		return nil, fmt.Errorf("the job's collection is not the one its owner allowed, %s", snapshot.Collection.ID)
 	}
+	waiting, err := r.waiting()
+	if err != nil {
+		return nil, err
+	}
 	proposals := []Proposal{}
 	for _, product := range snapshot.Products {
 		soldOut, reasons := req.Rule.Judge(product)
 		if !soldOut {
+			continue
+		}
+		if i := slices.IndexFunc(waiting, func(p Proposal) bool {
+			return p.Product.ID == product.ID && p.Source == snapshot.Source && p.RemoveFrom.ID == snapshot.Collection.ID && p.Rule == req.Rule
+		}); i >= 0 {
+			proposals = append(proposals, waiting[i])
 			continue
 		}
 		proposals = append(proposals, Proposal{

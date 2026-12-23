@@ -44,6 +44,10 @@ serve-shopify STORE COLLECTION:
 ask-shopify STORE COLLECTION RUN REQUEST="What is sold out? Propose removing it.":
     @scripts/shopify.sh ask {{quote(STORE)}} {{quote(COLLECTION)}} {{quote(RUN)}} {{quote(REQUEST)}}
 
+# Wake that agent whenever something new sells out, as triggers/hide.json says. Each wake costs money. Ctrl-C stops it.
+watch-shopify STORE COLLECTION:
+    @scripts/shopify.sh watch {{quote(STORE)}} {{quote(COLLECTION)}}
+
 # Decide on what that agent proposed: show, approve, reject or apply a proposal.
 owner-shopify STORE ACTION ID:
     @scripts/shopify.sh owner {{quote(STORE)}} {{quote(ACTION)}} {{quote(ID)}}

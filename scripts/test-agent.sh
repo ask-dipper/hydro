@@ -43,12 +43,24 @@ esac
 exec /usr/local/bin/dipper "$@"
 KILL
 chmod 755 "$out" "$out/dipper"
+# The first proposal must be decided, or later runs would share it.
+id=$(sed -n 's/.*dipper approve \([a-z2-7]*\) .*/\1/p' "$out/before")
+owner dipper reject "$id" --records /records >/dev/null
 if ask -v "$out/dipper:/usr/local/sbin/dipper:ro" stock-bot killed "$request"; then fail "the agent should have been killed"; fi
 [ "$(proposals)" = 2 ] || fail "the killed run should have saved its proposal first"
 ask stock-bot killed "$request" || fail "the killed run should finish"
 [ "$(proposals)" = 2 ] || fail "the restarted run should not propose again"
 id=$(sed -n 's/.*dipper approve \([a-z2-7]*\) .*/\1/p' "$out/answer")
 echo "ok: a killed run finishes without a second proposal"
+
+watch() { ask --entrypoint dipper stock-bot watch hide --state /state/watch.json --once -- node /agent/main.mjs; }
+watch || fail "the watch should wake the agent"
+grep -q 'Waking the agent, run hide-.*"Coral Tee"' "$out/answer" && grep -q "dipper approve $id " "$out/answer" || fail "the woken agent should find the proposal that is waiting"
+watch || fail "the second check should finish"
+[ ! -s "$out/answer" ] && ! grep -q "spent" "$out/errors" || fail "nothing new should wake nobody and spend nothing"
+[ "$(proposals)" = 2 ] || fail "a wake should not repeat a proposal that is waiting"
+if inside "echo x >triggers/hide.json"; then fail "the agent should not change when it is woken"; fi
+echo "ok: a new sold-out product wakes the agent once, and quiet checks cost nothing"
 
 if inside "dipper approve $id"; then fail "the agent should not approve"; fi
 grep -q "only the store's owner" "$out/errors" || fail "wrong reason for refusing approval"
@@ -62,6 +74,8 @@ echo "ok: only the owner can approve, and the agent can't reach the token, recor
 
 allow '{"stock-bot": {"tools": ["run"], "max_run_usd": 0.1}}'
 ask stock-bot frugal "$request" || fail "the agent should only be charged for what it used"
+frugal=$(sed -n 's/.*dipper approve \([a-z2-7]*\) .*/\1/p' "$out/answer")
+owner dipper reject "$frugal" --records /records >/dev/null
 allow '{"stock-bot": {"tools": ["run"], "max_run_usd": 0.01}}'
 if ask stock-bot poor "$request"; then fail "the agent should stop at its spending limit"; fi
 grep -q "spending limit" "$out/errors" || fail "the agent should say it reached its spending limit"
@@ -83,7 +97,8 @@ online "wget -O- http://gateway:8080/v1/models 2>&1 | grep 403" || fail "the gat
 if online "env | grep sk-invented || grep -r sk-invented /run /state /dipper"; then fail "the agent should not see the key"; fi
 if inside "dipper apply $id" || ! grep -q "only the store's owner" "$out/errors"; then fail "the agent should not apply"; fi
 owner dipper apply "$id" --records /records | grep -q '^Removed "Coral Tee"' || fail "the owner should be able to apply"
+echo "ok: only the owner can apply"
 ask stock-bot after "$request" || fail "the agent should finish when nothing is sold out"
 [ "$(proposals)" = 4 ] || fail "nothing is left to propose"
-echo "ok: only the owner can apply, and the removed product is not proposed again"
+echo "ok: the removed product is not proposed again"
 echo "ok: with OpenAI's API, the agent reaches only the gateway and never has the key"

@@ -1,0 +1,5 @@
+{
+  "job": "hide",
+  "check_every_minutes": 15,
+  "request": "What is sold out? Propose removing it."
+}

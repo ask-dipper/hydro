@@ -25,7 +25,7 @@ Usage:
 
 In a workspace folder:
   init                 Create ` + configFile + `, keeping any existing one
-  validate             Check ` + configFile + ` and every file in ` + jobsDir + `/
+  validate             Check ` + configFile + ` and every file in ` + jobsDir + `/ and ` + triggersDir + `/
   inspect jobs         List the jobs you can run, and what each one does
   inspect store        Show what the store connection allows
   inspect agent        Show which tools this agent may use, and its spending limit
@@ -34,6 +34,10 @@ In a workspace folder:
   run JOB              Save each change it suggests as a proposal, without making it
   run JOB --request ID  Do the same, but answer a repeat of this request with the first answer
   show ID              Show a saved proposal and its evidence
+  watch TRIGGER --state FILE [--once] -- COMMAND
+                       Check a job as often as ` + triggersDir + `/TRIGGER.json says. When it
+                       would change something new, run COMMAND with a run ID and the
+                       trigger's request. FILE remembers what it has woken for
 
 For the store's owner:
   serve --shop URL --collection ID --records FOLDER [--agents FOLDER] [--allow-removals]
@@ -62,7 +66,7 @@ func (e usageError) Error() string { return string(e) }
 // Run executes one command in the current directory and returns its exit code.
 // Results go to stdout. Errors and usage hints go to stderr.
 func Run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	err := dispatch(ctx, args, stdin, stdout)
+	err := dispatch(ctx, args, stdin, stdout, stderr)
 	if err == nil {
 		return exitOK
 	}
@@ -74,13 +78,13 @@ func Run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	return exitFailed
 }
 
-func dispatch(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
+func dispatch(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	if len(args) == 0 {
 		return usageError("no command given")
 	}
 	name, rest := args[0], args[1:]
 	switch name {
-	case "help", "--help", "-h", "init", "validate", "inspect", "read", "run", "show", "approve", "reject", "apply", "serve":
+	case "help", "--help", "-h", "init", "validate", "inspect", "read", "run", "show", "approve", "reject", "apply", "serve", "watch":
 	default:
 		return usageError(fmt.Sprintf("unknown command %q", name))
 	}
@@ -90,6 +94,8 @@ func dispatch(ctx context.Context, args []string, stdin io.Reader, stdout io.Wri
 	switch name {
 	case "serve":
 		return serveStore(ctx, rest, stdin, stdout)
+	case "watch":
+		return watch(ctx, rest, stdout, stderr)
 	case "inspect":
 		switch {
 		case slices.Equal(rest, []string{"jobs"}):

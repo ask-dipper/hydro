@@ -7,6 +7,7 @@ usage() {
 usage: scripts/shopify.sh login STORE
        scripts/shopify.sh serve STORE COLLECTION_NUMBER
        scripts/shopify.sh ask STORE COLLECTION_NUMBER RUN REQUEST
+       scripts/shopify.sh watch STORE COLLECTION_NUMBER
        scripts/shopify.sh owner STORE show|approve|reject|apply ID
        scripts/shopify.sh stop STORE
 HELP
@@ -46,14 +47,33 @@ prepare() {
     }
     exchange "${login%%:*}" "${login#*:}" || exit 1
     home=$root/playground/$store
-    mkdir -p "$home/workspace/jobs"
+    mkdir -p "$home/workspace/jobs" "$home/workspace/triggers"
     # Keep any edits from last time.
     [ -e "$home/workspace/jobs/hide.json" ] ||
         sed "s|gid://shopify/Collection/[0-9]*|$collection|" "$root/examples/hide-sold-out/jobs/hide.json" >"$home/workspace/jobs/hide.json"
+    # A development store is for trying things, so check every minute.
+    [ -e "$home/workspace/triggers/hide.json" ] ||
+        sed 's|"check_every_minutes": [0-9]*|"check_every_minutes": 1|' "$root/examples/hide-sold-out/triggers/hide.json" >"$home/workspace/triggers/hide.json"
 }
 
 # Dipper for this store, in a container with its own records.
 compose() { docker compose -p "dipper-$store" -f "$root/agent/compose.yaml" -f "$root/agent/compose.shopify.yaml" "$@"; }
+
+start_container() {
+    prepare "$1"
+    DIPPER_SHOP=https://$store.myshopify.com DIPPER_COLLECTION=$collection DIPPER_STORE_TOKEN=$token DIPPER_WORKSPACE=$home/workspace
+    export DIPPER_SHOP DIPPER_COLLECTION DIPPER_STORE_TOKEN DIPPER_WORKSPACE
+    # Start again each time, because the token lasts a day. The records are kept.
+    if ! compose up -d --build --quiet-build --force-recreate --wait dipper >/dev/null 2>&1; then
+        echo "Dipper did not start:" >&2
+        compose logs --no-log-prefix --tail 5 dipper >&2
+        docker compose -p "dipper-$store" down --remove-orphans >/dev/null 2>&1
+        exit 1
+    fi
+}
+ask_openai() {
+    DIPPER_AGENT_PROJECT=dipper-$store DIPPER_AGENT_COMPOSE=$root/agent/compose.shopify.yaml "$root/scripts/ask-openai.sh" "$@"
+}
 
 case $command in
 login)
@@ -94,17 +114,13 @@ serve)
     ;;
 ask)
     [ $# = 5 ] || usage
-    prepare "$3"
-    DIPPER_SHOP=https://$store.myshopify.com DIPPER_COLLECTION=$collection DIPPER_STORE_TOKEN=$token DIPPER_JOBS=$home/workspace/jobs
-    export DIPPER_SHOP DIPPER_COLLECTION DIPPER_STORE_TOKEN DIPPER_JOBS
-    # Start again each time, because the token lasts a day. The records are kept.
-    if ! compose up -d --build --quiet-build --force-recreate --wait dipper >/dev/null 2>&1; then
-        echo "Dipper did not start:" >&2
-        compose logs --no-log-prefix --tail 5 dipper >&2
-        docker compose -p "dipper-$store" down --remove-orphans >/dev/null 2>&1
-        exit 1
-    fi
-    DIPPER_AGENT_PROJECT=dipper-$store DIPPER_AGENT_COMPOSE=$root/agent/compose.shopify.yaml "$root/scripts/ask-openai.sh" "$4" "$5"
+    start_container "$3"
+    ask_openai "$4" "$5"
+    ;;
+watch)
+    [ $# = 3 ] || usage
+    start_container "$3"
+    ask_openai --watch hide
     ;;
 owner)
     [ $# = 4 ] || usage

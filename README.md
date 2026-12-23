@@ -125,6 +125,14 @@ just owner-shopify NAME apply ID
 just stop-shopify NAME
 ```
 
+To have the agent woken when something new sells out, instead of asking it:
+
+```sh
+just watch-shopify NAME COLLECTION_NUMBER
+```
+
+`playground/NAME/workspace/triggers/hide.json` says which job to check, how often, and what to ask the agent. Restart the command after editing it. `dipper watch` does the checking inside the agent's container, so a wake gives the agent no more access than it has. A check uses no model and costs nothing. Each product wakes the agent once, until it is back in stock and sells out again. An interrupted run is continued, and a run that fails three times is dropped with an error. The store's token lasts 24 hours, so restart the command each day for now.
+
 Dipper runs in its own container with the store's token, and the agent can't reach either the token or the store. What the agent reads about the products goes to OpenAI. These records are separate from those of `just serve-shopify`.
 
 **Limit:** Dipper can only tell the owner from an agent if they use different accounts. A program running under the owner's account can approve proposals and may get at the token by other means, such as the keychain. Before letting an agent use a real store, run `serve` under a separate account and give each agent's account access only to its own connection. [scripts/test-accounts.sh](scripts/test-accounts.sh) shows that setup on Linux and tests it. It has not been set up on a Mac yet. Always review with `--records`: without it, `dipper show` trusts whatever connection the workspace names.

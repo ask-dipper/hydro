@@ -117,7 +117,7 @@ func TestApplyRechecksFirst(t *testing.T) {
 		change func(t *testing.T, s *shop)
 		want   string
 	}{
-		"restocked":         {func(_ *testing.T, s *shop) { s.Restock() }, `no longer sold out: variant "Small" has 5 available`},
+		"restocked":         {func(_ *testing.T, s *shop) { s.Restock(5) }, `no longer sold out: variant "Small" has 5 available`},
 		"token revoked":     {func(_ *testing.T, s *shop) { s.Revoke() }, "refused the token"},
 		"permission gone":   {func(_ *testing.T, s *shop) { s.Grant("read_products") }, "needs write_products"},
 		"removals disabled": {func(t *testing.T, s *shop) { s.Grant("read_products"); s.restart(t) }, "--allow-removals"},

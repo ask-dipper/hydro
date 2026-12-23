@@ -58,6 +58,13 @@ func validateWorkspace(stdout io.Writer) error {
 		problems = append(problems, err)
 		valid = append(valid, path)
 	}
+	triggers, err := filepath.Glob(filepath.Join(triggersDir, "*.json"))
+	problems = append(problems, err)
+	for _, path := range triggers {
+		_, err := loadTrigger(path)
+		problems = append(problems, err)
+		valid = append(valid, path)
+	}
 	if err := errors.Join(problems...); err != nil {
 		return err
 	}

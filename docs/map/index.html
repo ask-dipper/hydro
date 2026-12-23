@@ -198,7 +198,7 @@
 <main id="build" class="guide" role="tabpanel" aria-labelledby="tab-build" hidden>
   <article class="job">
     <h2>From a Go template to one safe change</h2>
-    <p>Job 1: <a href="#job-hide">Hide a sold-out product</a>. Build one small change at a time. Each step ends with a test you can run from a fresh checkout. All 13 steps are built and tested against an invented store. Run <code>just demo</code> to try them. The approved removal has also worked in a Shopify development store. The sections marked Later are proposals.</p>
+    <p>Job 1: <a href="#job-hide">Hide a sold-out product</a>. Build one small change at a time. Each step ends with a test you can run from a fresh checkout. All 14 steps are built and tested against an invented store. Run <code>just demo</code> to try them. The approved removal has also worked in a Shopify development store. The sections marked Later are proposals.</p>
     <p>Use invented data. Keep business rules in workspace files, store-specific calls in a connector and limits in trusted code. Start without a scheduler, warehouse or AI runtime.</p>
 
     <p><b>One trusted server, and everything else is a client.</b> <code>dipper serve</code> holds the store’s token, the permissions and the records. People and agents use the same CLI, and the server decides what each caller may do. Keep it where agents can’t reach its files: another account, a container they can’t control or another machine. Only the proof of who is calling should change between platforms. Today that is a connection only the owner’s account can open. Passkeys and a key for each agent can replace it when Dipper runs on a shared server.</p>
@@ -251,8 +251,13 @@
       <li><strong>Recover without guessing.</strong> Drop a reply after the fixture acts. Also crash after recording intent but before sending. Treat unresolved attempts as unknown. Reconcile using reliable store evidence or ask the owner; never resend on restart.</li>
     </ol>
     <p><b>Demo:</b> <code>dipper show ID</code> shows the evidence, decision, attempt and verified or unknown outcome in both cases. Repeat the approved flow against an external test store with invented products. If the connector cannot enforce a required limit, leave the write disabled.</p>
-    <h3>Later — wake agents without being asked</h3>
-    <p>Describe each trigger in a workspace file: a schedule, or a condition such as stock running out. Dipper’s commands check the condition, so no model runs until there is work. Triggers start the same kind of run as the wake command. An agent can use that command to start another agent, but can’t give it more access than it has.</p>
+    <h3>5 · Awake — act without being asked</h3>
+    <ol start="14">
+      <li><strong>Wake the agent when there is work.</strong> Put the schedule, the job to check and the request in a workspace file. Check with Dipper’s own commands, so no model runs until the job would change something new. Run the check with the agent’s own connection, so a wake gives it no more access.
+        <p><b>Check:</b> A product wakes the agent once, until it is restocked and sells out again. Stop the watch partway through a run and restart it: it continues the same run. A failed read wakes nobody.</p></li>
+    </ol>
+    <p><b>Demo:</b> Run <code>just watch-shopify NAME COLLECTION_NUMBER</code>, then sell out a product in the development store.</p>
+    <p><b>Not built:</b> waking at a set time of day, and one agent starting another. A started agent must never get more access than the one that started it.</p>
     <h3>Later — let agents say yes, within limits</h3>
     <p>Wait until one approved change is safe to make. Then let a person grant a permission as narrow as one product or as broad as one kind of change, with limits for each change and in total, and an end date. A person can always decide directly and can cancel a permission at any time. An agent without one is told what to ask for. Record which permission was used and who granted it, and check it again before acting. Only a person can create or widen one.</p>
     <p class="foot">Use the <a href="#progress/job-hide">Job 1 acceptance checks</a> to decide when to move on. Plan the engineering steps for the next job around what this one actually proved.</p>

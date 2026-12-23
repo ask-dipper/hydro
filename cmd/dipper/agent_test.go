@@ -29,6 +29,10 @@ func TestEachAgentGetsItsOwnTools(t *testing.T) {
 	// The person can do everything an agent can.
 	writeConfig(t, dir, `{"version": 1, "store": {"socket": "`+ownerFolder+`/owner.sock"}}`)
 	dipper(t, dir, "read", "stock").succeeds(t, "complete")
+	if again := propose(t, dir); again != id {
+		t.Errorf("want the proposal that is still waiting, %s, got %s", id, again)
+	}
+	dipper(t, dir, "reject", id, "--records", ownerFolder).succeeds(t, "rejected")
 	mine := propose(t, dir)
 	dipper(t, dir, "show", mine).succeeds(t, "only this account can open")
 }

@@ -13,7 +13,9 @@ services:
     # Each check asks Shopify, so stop asking often once it works.
     healthcheck: {interval: 1h, start_period: 60s, start_interval: 1s, retries: 1}
   stock-bot:
-    volumes: ["${DIPPER_JOBS:-../examples/hide-sold-out/jobs}:/workspace/jobs:ro"]
+    volumes:
+      - "${DIPPER_WORKSPACE:-../examples/hide-sold-out}/jobs:/workspace/jobs:ro"
+      - "${DIPPER_WORKSPACE:-../examples/hide-sold-out}/triggers:/workspace/triggers:ro"
 networks: {store: {}}
 secrets:
   store_token: {environment: DIPPER_STORE_TOKEN}

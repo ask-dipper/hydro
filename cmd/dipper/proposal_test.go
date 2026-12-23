@@ -227,18 +227,41 @@ func TestRepeatedRequestGetsTheFirstAnswer(t *testing.T) {
 		t.Errorf("want only %v, got %v", saved, again)
 	}
 
-	// Another request, or the same words from someone else, is a new one.
-	dipper(t, dir, "run", "hide", "--request", "tuesday").succeeds(t, "Saved proposals: 1")
+	// Another request gets the proposal that is still waiting, or a new one after that.
+	dipper(t, dir, "run", "hide", "--request", "tuesday").succeeds(t, id)
+	dipper(t, dir, "reject", id, "--records", ownerFolder).succeeds(t, "rejected")
+	dipper(t, dir, "run", "hide", "--request", "wednesday").succeeds(t, "Saved proposals: 1")
+	dipper(t, dir, "run", "hide", "--request", "monday").succeeds(t, first.stdout)
+
+	// The same words from someone else are another request.
 	writeConfig(t, dir, `{"version": 1, "store": {"socket": "`+ownerFolder+`/owner.sock"}}`)
 	dipper(t, dir, "run", "hide", "--request", "monday").succeeds(t, "Saved proposals: 1")
-	if all := records(t, dir); len(all) != 3 {
-		t.Errorf("want three proposals, got %v", all)
+	if all := records(t, dir); len(all) != 2 {
+		t.Errorf("want two proposals, got %v", all)
 	}
 
 	writeJob(t, dir, `{"remove_from_collection": "gid://shopify/Collection/1001", "when_sold_out": {"max_available": 5, "keep_preorders": true}}`)
 	dipper(t, dir, "run", "hide", "--request", "monday").fails(t, 1, "has changed since request")
 	dipper(t, dir, "run", "hide", "--request", strings.Repeat("x", 201)).fails(t, 1, "at most 200")
 	dipper(t, dir, "run", "hide", "--request").fails(t, 2, "--request ID")
+}
+
+func TestRunsAtOnceShareAProposal(t *testing.T) {
+	dir, store := connected(t)
+	var group sync.WaitGroup
+	for range 8 {
+		group.Go(func() { propose(t, dir) })
+	}
+	group.Wait()
+	if saved := records(t, dir); len(saved) != 1 {
+		t.Errorf("want one proposal, got %v", saved)
+	}
+	// Something else selling out adds one proposal and keeps the first.
+	store.SellOut()
+	dipper(t, dir, "run", "hide").succeeds(t, "Saved proposals: 2")
+	if saved := records(t, dir); len(saved) != 2 {
+		t.Errorf("want two proposals, got %v", saved)
+	}
 }
 
 func TestSameRequestAtOnce(t *testing.T) {
