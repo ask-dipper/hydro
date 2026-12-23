@@ -8,6 +8,10 @@ setup:
     git config core.hooksPath .githooks
     if command -v direnv >/dev/null; then direnv allow; fi
 
+# Preview the first job against an invented store.
+demo:
+    scripts/demo.sh
+
 fmt:
     {{golangci}} fmt
 

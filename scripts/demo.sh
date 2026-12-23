@@ -1,0 +1,59 @@
+#!/bin/sh
+# Preview the hide job against an invented store. Uses no real shop or token.
+set -eu
+root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
+workspace=$root/playground/demo
+logs=$(mktemp -d)
+store='' owner=''
+cleanup() {
+    status=$?
+    trap - EXIT
+    [ -z "$owner" ] || kill "$owner" 2>/dev/null || :
+    [ -z "$store" ] || kill "$store" 2>/dev/null || :
+    wait
+    rm -rf "$logs"
+    exit "$status"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+# Wait for a background program's first line, or show why it stopped.
+first_line() {
+    while ! [ -s "$logs/$1" ]; do
+        if ! kill -0 "$2" 2>/dev/null; then cat "$logs/$1.err" >&2; exit 1; fi
+        sleep 0.1
+    done
+}
+show() {
+    printf '\n$ dipper %s\n' "$*"
+    "$root/bin/dipper" "$@"
+}
+
+go build -C "$root" -o bin/ ./cmd/dipper ./cmd/practice-store
+mkdir -p "$workspace/jobs"
+cd "$workspace"
+# Keep any edits from an earlier demo.
+[ -e dipper.json ] || cp "$root/examples/hide-sold-out/dipper.json" .
+[ -e jobs/hide.json ] || cp "$root/examples/hide-sold-out/jobs/hide.json" jobs/
+
+"$root/bin/practice-store" >"$logs/store" 2>"$logs/store.err" &
+store=$!
+first_line store "$store"
+printf 'practice-token' >"$logs/token"
+"$root/bin/dipper" serve --shop "$(cat "$logs/store")" --collection gid://shopify/Collection/1001 \
+    --socket store.sock <"$logs/token" >"$logs/owner" 2>"$logs/owner.err" &
+owner=$!
+first_line owner "$owner"
+
+show validate
+show inspect store
+show read stock
+show run hide --preview
+
+if [ -t 0 ]; then
+    printf '\nThe practice store is still running. In another terminal:\n'
+    printf '  cd %s\n  (edit jobs/hide.json, then) dipper run hide --preview\n' "$workspace"
+    printf 'Press Enter here to stop it. '
+    read -r _ || :
+fi

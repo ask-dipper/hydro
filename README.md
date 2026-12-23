@@ -2,7 +2,7 @@
 
 Dipper is a planned CLI for running repeatable business jobs. The owner defines a job in plain files. A person or an agent can propose a change, but code enforces the owner's limits and records the outcome.
 
-**Current state:** the CLI can create and check a workspace. It cannot connect to a store or run a job yet. The first goal is a read-only preview that explains which sold-out product to hide and why.
+**Current state:** the CLI can preview which sold-out products to remove from one collection, and explain why every other product stays. It only reads. It has been tested against an invented store, not a live one. Next: save a proposal so that someone else can approve it.
 
 ## Try it
 
@@ -15,15 +15,40 @@ dipper --help
 
 `dipper` works anywhere inside the repository and rebuilds itself when the code changes. Without direnv, run `scripts/bin/dipper` instead.
 
-Create a workspace in a directory of its own:
+### First demo
 
 ```sh
-mkdir -p playground/shop && cd playground/shop
-dipper init       # write dipper.json, or leave an existing one unchanged
-dipper validate   # name any invalid field
+just demo
 ```
 
-`dipper.json` holds only a format version for now. Never put credentials in it. Commands exit 0 on success, 1 on failure and 2 for a mistake in the command line.
+This starts an invented store with four products, then previews the job in `playground/demo`. One product is sold out. The others stay: one accepts preorders, one has a missing count and one is in stock at a second location. While the demo waits, edit `playground/demo/jobs/hide.json` in another terminal and run `dipper run hide --preview` there again. The demo keeps your edits. Delete `playground/demo` to start over.
+
+### Define a job
+
+`dipper init` creates a workspace, `dipper validate` names any invalid field, and [examples/hide-sold-out](examples/hide-sold-out) is a complete one. Its rule is in `jobs/hide.json`:
+
+| Field | Meaning |
+| --- | --- |
+| `remove_from_collection` | The collection's Shopify ID. |
+| `when_sold_out.max_available` | The highest count, for any variant at any location, that still means sold out. |
+| `when_sold_out.keep_preorders` | Whether to keep a product that accepts orders when none is available. |
+
+A missing count always keeps the product, whatever the rule says.
+
+### Connect a store
+
+The store's owner runs `dipper serve` and pipes in a Shopify access token. For example, with a token saved in the macOS keychain:
+
+```sh
+security find-generic-password -s dipper-store -w |
+  dipper serve --shop https://NAME.myshopify.com --collection gid://shopify/Collection/ID --socket /path/to/store.sock
+```
+
+Give the token only `read_products`, `read_inventory` and `read_locations`. `serve` refuses a token that can write, and sends it only to that shop. Put the socket's path in the workspace's `dipper.json`, under `store.socket`. Workspace commands can then ask for that one collection, but never receive the token.
+
+**Limit:** a program running under the owner's own account may be able to get at the token by other means, such as the keychain. Before letting an agent use a real store, run `serve` under a separate account and give the agent's account access only to the socket.
+
+Never put credentials in a workspace. Commands exit 0 on success, 1 on failure and 2 for a mistake in the command line.
 
 ## Roadmap
 
@@ -45,6 +70,6 @@ just setup   # once per clone: enable the secret check and the dipper command
 just check   # lint, run tests and scan for secrets
 ```
 
-The tests run the built CLI in temporary directories and validate the roadmap. See [AGENTS.md](AGENTS.md) for working rules.
+The tests run the built CLI against an invented store and validate the roadmap. See [AGENTS.md](AGENTS.md) for working rules.
 
 [Apache 2.0](LICENSE)

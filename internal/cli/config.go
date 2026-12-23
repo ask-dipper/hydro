@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"maps"
 	"os"
+	"path/filepath"
 	"slices"
 )
 
@@ -42,49 +43,138 @@ func initWorkspace(stdout io.Writer) error {
 	return err
 }
 
-func validateWorkspace(stdout io.Writer) error {
-	raw, err := os.ReadFile(configFile)
-	if errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("no %s in the current directory; run this from your workspace folder, or run 'dipper init' to create a new workspace here", configFile)
-	}
-	if err != nil {
-		return err
-	}
-	if err := checkConfig(raw); err != nil {
-		return err
-	}
-	_, err = fmt.Fprintf(stdout, "%s is valid\n", configFile)
-	return err
+type config struct {
+	socket string // Empty until the owner names a store connection.
 }
 
-// checkConfig reports every invalid field by name. It never repeats a field's
-// text, in case someone pasted a credential there.
-func checkConfig(raw []byte) error {
-	var fields map[string]jsontext.Value
-	if err := json.Unmarshal(raw, &fields); err != nil {
+func validateWorkspace(stdout io.Writer) error {
+	_, err := loadConfig()
+	problems := []error{err}
+	valid := []string{configFile}
+	jobs, err := filepath.Glob(filepath.Join(jobsDir, "*.json"))
+	problems = append(problems, err)
+	for _, path := range jobs {
+		_, err := loadJob(path)
+		problems = append(problems, err)
+		valid = append(valid, path)
+	}
+	if err := errors.Join(problems...); err != nil {
+		return err
+	}
+	for _, path := range valid {
+		if _, err := fmt.Fprintf(stdout, "%s is valid\n", path); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func loadConfig() (config, error) {
+	raw, err := os.ReadFile(configFile)
+	if errors.Is(err, fs.ErrNotExist) {
+		return config{}, fmt.Errorf("no %s in the current directory; run this from your workspace folder, or run 'dipper init' to create a new workspace here", configFile)
+	}
+	if err != nil {
+		return config{}, err
+	}
+	top, err := parseFields(configFile, raw)
+	if err != nil {
+		return config{}, err
+	}
+	var c config
+	if version, ok := top.take("version"); ok && string(version) != fmt.Sprint(configVersion) {
+		top.problem("field \"version\" must be the number %d, the only version this dipper supports", configVersion)
+	}
+	if _, ok := top.values["store"]; ok {
+		store := top.object("store")
+		c.socket = store.text("socket")
+		store.finish()
+	}
+	top.finish()
+	return c, errors.Join(*top.problems...)
+}
+
+// fields reads one JSON object and collects every problem by field name. It
+// never repeats a field's text, in case someone pasted a credential there.
+type fields struct {
+	file, prefix string
+	values       map[string]jsontext.Value
+	problems     *[]error
+}
+
+func parseFields(file string, raw []byte) (fields, error) {
+	f := fields{file: file, problems: new([]error)}
+	if err := json.Unmarshal(raw, &f.values); err != nil {
 		if syntax, ok := errors.AsType[*jsontext.SyntacticError](err); ok {
 			line := 1 + bytes.Count(raw[:min(int(syntax.ByteOffset), len(raw))], []byte("\n"))
 			if errors.Is(err, jsontext.ErrDuplicateName) {
-				return fmt.Errorf("%s:%d: field %q appears more than once", configFile, line, syntax.JSONPointer.LastToken())
+				return f, fmt.Errorf("%s:%d: field %q appears more than once", file, line, syntax.JSONPointer.LastToken())
 			}
-			return fmt.Errorf("%s:%d: not valid JSON", configFile, line)
+			return f, fmt.Errorf("%s:%d: not valid JSON", file, line)
 		}
-		return fmt.Errorf("%s: must contain a JSON object", configFile)
+		return f, fmt.Errorf("%s: must contain a JSON object", file)
 	}
-	if fields == nil { // JSON null
-		return fmt.Errorf("%s: must contain a JSON object", configFile)
+	if f.values == nil { // JSON null
+		return f, fmt.Errorf("%s: must contain a JSON object", file)
 	}
+	return f, nil
+}
 
-	var problems []error
-	if version, ok := fields["version"]; !ok {
-		problems = append(problems, fmt.Errorf("%s: missing field \"version\"", configFile))
-	} else if string(version) != fmt.Sprint(configVersion) {
-		problems = append(problems, fmt.Errorf("%s: field \"version\" must be the number %d, the only version this dipper supports", configFile, configVersion))
+func (f fields) problem(format string, args ...any) {
+	*f.problems = append(*f.problems, fmt.Errorf("%s: %s", f.file, fmt.Sprintf(format, args...)))
+}
+
+// take removes a required field, so finish can report whatever is left.
+func (f fields) take(name string) (jsontext.Value, bool) {
+	value, ok := f.values[name]
+	if !ok {
+		f.problem("missing field %q", f.prefix+name)
 	}
-	for _, name := range slices.Sorted(maps.Keys(fields)) {
-		if name != "version" {
-			problems = append(problems, fmt.Errorf("%s: unknown field %q", configFile, name))
-		}
+	delete(f.values, name)
+	return value, ok
+}
+
+func (f fields) object(name string) fields {
+	inner := fields{file: f.file, prefix: f.prefix + name + ".", problems: f.problems}
+	value, ok := f.take(name)
+	if ok && (value.Kind() != '{' || json.Unmarshal(value, &inner.values) != nil) {
+		f.problem("field %q must be a JSON object", f.prefix+name)
+		ok = false
 	}
-	return errors.Join(problems...)
+	if !ok {
+		// Its own fields can't be checked, so don't report them as missing.
+		inner.problems = new([]error)
+	}
+	return inner
+}
+
+func (f fields) text(name string) string {
+	var s string
+	if value, ok := f.take(name); ok && (json.Unmarshal(value, &s) != nil || s == "") {
+		f.problem("field %q must be text", f.prefix+name)
+	}
+	return s
+}
+
+func (f fields) count(name string) int {
+	var n int
+	value, ok := f.take(name)
+	if ok && (value.Kind() != '0' || json.Unmarshal(value, &n) != nil || n < 0) {
+		f.problem("field %q must be a whole number, 0 or more", f.prefix+name)
+	}
+	return n
+}
+
+func (f fields) flag(name string) bool {
+	value, ok := f.take(name)
+	if ok && value.Kind() != 't' && value.Kind() != 'f' {
+		f.problem("field %q must be true or false", f.prefix+name)
+	}
+	return value.Kind() == 't'
+}
+
+func (f fields) finish() {
+	for _, name := range slices.Sorted(maps.Keys(f.values)) {
+		f.problem("unknown field %q", f.prefix+name)
+	}
 }

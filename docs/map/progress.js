@@ -95,14 +95,28 @@ window.DIPPER_PROGRESS = {
       "summary": "From an empty workspace, use the CLI to show which product should leave one collection and why. Keep the rule in a plain file, not in the connector.",
       "proof": "Compare a read-only preview with a shop owner’s manual check. Measure review time and incorrect suggestions. Only test stores may receive changes.",
       "doneWhen": [
-        {"text": "Useful · A person can preview one removal and explain every exclusion from the CLI without an AI or write access. Missing counts, preorders and stock at another location all prevent a suggestion.", "status": "doing",
-          "missing": "Only the CLI and workspace setup exist (2026-12-22). The practice store, read-only connection, stock read, sold-out rule and preview are not built.",
-          "files": ["cmd/dipper/main.go", "internal/cli/cli.go", "internal/cli/config.go"], "tests": ["cmd/dipper/main_test.go"]},
+        {"text": "Useful · A person can preview one removal and explain every exclusion from the CLI without an AI or write access. Missing counts, preorders and stock at another location all prevent a suggestion.", "status": "done",
+          "files": ["internal/cli/store.go", "internal/stock/rule.go", "examples/hide-sold-out/jobs/hide.json"], "tests": ["cmd/dipper/store_test.go"]},
         {"text": "Actionable · A reviewer can approve or reject the exact proposal in practice and retrieve the decision after restart. The proposer cannot self-approve. No change is sent."},
         {"text": "Trustworthy · An agent proposes without seeing credentials. After independent approval, execute only the exact removal in an external test store. Block a price change, changed proposal, restock or revoked permission. Verify the collection afterwards and show the evidence, decision and outcome in the CLI."},
         {"text": "Trustworthy · Drop the reply after the store acts, then restart and repeat the command. Report unknown, never resend blindly, and require verification or human resolution."}
       ],
-      "pieces": {}
+      "pieces": {
+        "access.connect": {"status": "doing", "note": "The owner's process holds the token, refuses one that can write and answers only fixed reads.",
+          "missing": "Before using a real store: renew expiring tokens, accept only the three listed read permissions, and show that an agent in a separate account can reach the socket but not the token. So far tested under one account (2026-12-22).",
+          "files": ["internal/broker/broker.go", "internal/cli/store.go"], "tests": ["cmd/dipper/store_test.go"]},
+        "connect.service": {"status": "doing", "note": "Tested against an invented store. The queries match Shopify's 2026-10 schema.",
+          "missing": "No live shop has been read (2026-12-22).",
+          "files": ["internal/shopify/shopify.go", "internal/practice/practice.go"], "tests": ["cmd/dipper/store_test.go", "internal/shopify/shopify_test.go"]},
+        "read.live": {"status": "done", "note": "Every command reads the store again. An interrupted read, or one that returns the same product twice, is discarded.",
+          "files": ["internal/shopify/shopify.go"], "tests": ["cmd/dipper/store_test.go", "internal/shopify/shopify_test.go"]},
+        "record.read": {"status": "done", "note": "Output shows the source, the time of the read and whether it was complete. Nothing is saved yet.",
+          "files": ["internal/stock/stock.go", "internal/cli/store.go"], "tests": ["cmd/dipper/store_test.go"]},
+        "skip": {"status": "done", "files": ["internal/cli/store.go"], "tests": ["cmd/dipper/store_test.go"]},
+        "transform.shape": {"status": "done", "files": ["internal/stock/stock.go", "internal/stock/rule.go"], "tests": ["cmd/dipper/store_test.go"]},
+        "define.transform": {"status": "done", "note": "The owner sets the rule in the job file. Code always keeps a product with a missing count.",
+          "files": ["examples/hide-sold-out/jobs/hide.json", "internal/cli/job.go", "internal/stock/rule.go"], "tests": ["cmd/dipper/store_test.go"]}
+      }
     },
     "reorder": {
       "summary": "Show how many days of stock remain and suggest a quantity. Keep the purchasing destination in a sandbox.",

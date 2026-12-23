@@ -1,0 +1,7 @@
+{
+  "remove_from_collection": "gid://shopify/Collection/1001",
+  "when_sold_out": {
+    "max_available": 0,
+    "keep_preorders": true
+  }
+}

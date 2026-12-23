@@ -198,7 +198,7 @@
 <main id="build" class="guide" role="tabpanel" aria-labelledby="tab-build" hidden>
   <article class="job">
     <h2>From a Go template to one safe change</h2>
-    <p>Job 1: <a href="#job-hide">Hide a sold-out product</a>. Build one small change at a time. Each step ends with a test you can run from a fresh checkout. Steps 1 and 2 are built: <code>dipper --help</code>, <code>dipper init</code> and <code>dipper validate</code> work today. Later commands are proposed interfaces.</p>
+    <p>Job 1: <a href="#job-hide">Hide a sold-out product</a>. Build one small change at a time. Each step ends with a test you can run from a fresh checkout. Steps 1 to 6 are built and tested against an invented store. Run <code>just demo</code> to try them. Step 7 is next. Its commands and later ones are proposed interfaces.</p>
     <p>Use invented data. Keep business rules in workspace files, store-specific calls in a connector and limits in trusted code. Start without a scheduler, warehouse or AI runtime.</p>
 
     <p>Demo each milestone before starting the next. The first two need no write access to an external system.</p>
@@ -222,7 +222,7 @@
 
     <h3>2 · Actionable — review and approve in practice</h3>
     <ol start="7">
-      <li><strong>Save a proposal, not a command to replay.</strong> Have <code>dipper run hide</code> return an ID. Store the exact target, change, evidence, rule version and proposer in a durable record outside the editable workspace. Start history here, before enabling writes.
+      <li><strong>Save a proposal, not a command to replay.</strong> Have <code>dipper run hide</code> return an ID. Let the owner’s process read the stock and apply the rule, so a workspace cannot supply its own evidence. Store the exact target, change, evidence, rule version and proposer in a durable record outside the editable workspace. Start history here, before enabling writes.
         <p><b>Check:</b> After restarting, <code>dipper show ID</code> reproduces what the reviewer will see. Editing workspace files cannot change a saved proposal.</p></li>
       <li><strong>Separate approval from suggestion.</strong> Require an independently authenticated owner to approve the exact proposal. Enforce the allowed action and collection outside the agent’s control. A different CLI flag is not a different identity.
         <p><b>Check:</b> <code>dipper approve ID</code> fails for the proposer. The owner can approve one removal, not a price change or a different target. Approval alone sends nothing.</p></li>
@@ -466,7 +466,8 @@
     }));
     const about = progress.jobs[job.id] ?? {}, plan = planOf(job);
     const stepOf = (id) => data.steps.find((s) => s.id === job.stops.find((p) => id in p.on).step).name;
-    const first = required(job).find((id) => entryOf(job, id).status !== "done");
+    const firstWith = (status) => required(job).find((id) => entryOf(job, id).status === status);
+    const first = firstWith("todo") ?? firstWith("doing");
     let n = 0;
     $("job").replaceChildren(
       el("h2", {}, `${place(job)}. ${job.name}`),
