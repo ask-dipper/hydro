@@ -39,4 +39,31 @@ const (
     }
   }
 }`
+
+	sourcesQuery = `query Sources($collection: ID!) {
+  collection(id: $collection) {
+    sources {
+      __typename
+      id
+      ... on CollectionConditionsSource {
+        shareable
+        targetType
+        inclusion { conditions { __typename } }
+      }
+    }
+  }
+}`
+
+	memberQuery = `query Member($collection: ID!, $product: ID!) {
+  collection(id: $collection) { hasProduct(id: $product) }
+}`
+
+	// The only change this package can make. Shopify's older mutation for this,
+	// collectionRemoveProducts, is deprecated.
+	removeMutation = `mutation Remove($collection: ID!, $source: ID!, $product: ID!) {
+  collectionUpdate(collection: {id: $collection, sourcesToUpdate: [{condition: {id: $source, inclusion: {selectionsToRemove: [{productId: $product}]}}}]}) {
+    job { id }
+    userErrors { message }
+  }
+}`
 )

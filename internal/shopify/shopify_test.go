@@ -23,7 +23,7 @@ func answers(t *testing.T, variants string) *Store {
 		_, _ = w.Write([]byte(reply))
 	}))
 	t.Cleanup(server.Close)
-	store, err := New(server.URL, "gid://shopify/Collection/1", "invented")
+	store, err := New(server.URL, "gid://shopify/Collection/1", "invented", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,7 +83,7 @@ func TestReorderedCollectionIsNotUsed(t *testing.T) {
 			"nodes": [{"id": "p", "title": "P"}, {"id": "p", "title": "P"}], "pageInfo": {"hasNextPage": false}}}}}`))
 	}))
 	defer server.Close()
-	store, err := New(server.URL, "gid://shopify/Collection/1", "invented")
+	store, err := New(server.URL, "gid://shopify/Collection/1", "invented", false)
 	if err != nil {
 		t.Fatal(err)
 	}

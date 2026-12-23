@@ -1,4 +1,5 @@
-// Package shopify reads one collection from a Shopify store. It cannot write.
+// Package shopify reads one collection from a Shopify store. If its owner allows
+// it, it can also remove a product from that collection, and change nothing else.
 package shopify
 
 import (
@@ -25,14 +26,17 @@ const (
 	maxThrottling = 20 * time.Second
 )
 
-// Store reads one collection with one access token.
+const writeScope = "write_products"
+
+// Store reaches one collection with one access token.
 type Store struct {
 	source, token, collection string
+	removals                  bool
 	client                    *http.Client
 }
 
 // New checks the address before the token can be sent to it.
-func New(shop, collection, token string) (*Store, error) {
+func New(shop, collection, token string, removals bool) (*Store, error) {
 	u, err := url.Parse(shop)
 	if err != nil || u.Host == "" || u.User != nil || strings.Trim(u.Path, "/") != "" || u.RawQuery != "" || u.Fragment != "" {
 		return nil, errors.New("--shop must be an address such as https://example.myshopify.com")
@@ -43,11 +47,14 @@ func New(shop, collection, token string) (*Store, error) {
 	if !practice && !live {
 		return nil, errors.New("--shop must be https://NAME.myshopify.com, or http://127.0.0.1:PORT for a practice store")
 	}
+	if removals && live {
+		return nil, errors.New("--allow-removals works only with a practice store until it has been tested with Shopify")
+	}
 	if !strings.HasPrefix(collection, "gid://shopify/Collection/") {
 		return nil, errors.New("--collection must be an ID such as gid://shopify/Collection/1001")
 	}
 	return &Store{
-		source: u.Scheme + "://" + u.Host, token: token, collection: collection,
+		source: u.Scheme + "://" + u.Host, token: token, collection: collection, removals: removals,
 		client: &http.Client{
 			Timeout: 30 * time.Second,
 			// Following a redirect would send the token to another address.
@@ -56,8 +63,9 @@ func New(shop, collection, token string) (*Store, error) {
 	}, nil
 }
 
-// Connection asks the store what the token allows. It refuses a token that can
-// do more than read, so a leak or a bug cannot change the store.
+// Connection asks the store what the token allows. It refuses a token that can do
+// more than the owner allowed here. Shopify has no permission as narrow as one
+// collection, so with removals the token could also change other products.
 func (s *Store) Connection(ctx context.Context) (stock.Connection, error) {
 	var data struct {
 		CurrentAppInstallation struct {
@@ -73,18 +81,25 @@ func (s *Store) Connection(ctx context.Context) (stock.Connection, error) {
 	var access, extra []string
 	for _, scope := range data.CurrentAppInstallation.AccessScopes {
 		access = append(access, scope.Handle)
-		if !strings.HasPrefix(scope.Handle, "read_") {
+		if !strings.HasPrefix(scope.Handle, "read_") && (!s.removals || scope.Handle != writeScope) {
 			extra = append(extra, scope.Handle)
 		}
 	}
 	slices.Sort(access)
 	if len(extra) > 0 {
-		return stock.Connection{}, fmt.Errorf("this token can do more than read the store (%s); use one with only read_products, read_inventory and read_locations", strings.Join(extra, ", "))
+		needs := "only read_products, read_inventory and read_locations"
+		if s.removals {
+			needs += ", and " + writeScope
+		}
+		return stock.Connection{}, fmt.Errorf("this token can do more than you allowed (%s); use one with %s", strings.Join(extra, ", "), needs)
+	}
+	if s.removals && !slices.Contains(access, writeScope) {
+		return stock.Connection{}, fmt.Errorf("to remove products, the token needs %s", writeScope)
 	}
 	if data.Collection == nil {
 		return stock.Connection{}, fmt.Errorf("the store has no collection %s that this token can see", s.collection)
 	}
-	return stock.Connection{Source: s.source, Collection: *data.Collection, Access: access}, nil
+	return stock.Connection{Source: s.source, Collection: *data.Collection, Access: access, CanRemove: s.removals}, nil
 }
 
 type page struct {
@@ -275,6 +290,80 @@ func (s *Store) query(ctx context.Context, operation, text string, vars map[stri
 	return errors.New("the store stayed too busy to answer; try again later")
 }
 
+// Has reports whether the product is in the collection now.
+func (s *Store) Has(ctx context.Context, product string) (bool, error) {
+	var data struct {
+		Collection *struct {
+			HasProduct *bool `json:"hasProduct"`
+		} `json:"collection"`
+	}
+	if err := s.query(ctx, "Member", memberQuery, map[string]any{"collection": s.collection, "product": product}, &data); err != nil {
+		return false, err
+	}
+	if data.Collection == nil || data.Collection.HasProduct == nil {
+		return false, errors.New("the store did not say whether the product is in the collection")
+	}
+	return *data.Collection.HasProduct, nil
+}
+
+// Removal checks that the product can be removed without touching anything else,
+// and returns the one request that does it. Its error is stock.NotDone only if
+// the store certainly refused.
+func (s *Store) Removal(ctx context.Context, product string) (func(context.Context) error, error) {
+	if !s.removals {
+		return nil, errors.New("this connection can only read the store; its owner can restart 'dipper serve' with --allow-removals")
+	}
+	var data struct {
+		Collection *struct {
+			Sources []struct {
+				Type       string `json:"__typename"`
+				ID         string `json:"id"`
+				Shareable  bool   `json:"shareable"`
+				TargetType string `json:"targetType"`
+				Inclusion  struct {
+					Conditions []struct{} `json:"conditions"`
+				} `json:"inclusion"`
+			} `json:"sources"`
+		} `json:"collection"`
+	}
+	if err := s.query(ctx, "Sources", sourcesQuery, map[string]any{"collection": s.collection}, &data); err != nil {
+		return nil, err
+	}
+	// Other kinds are filled by rules or shared, so removing a product by hand
+	// could do nothing or change another collection.
+	if data.Collection == nil || len(data.Collection.Sources) != 1 {
+		return nil, errNotByHand
+	}
+	source := data.Collection.Sources[0]
+	if source.Type != "CollectionConditionsSource" || source.Shareable || source.TargetType != "PRODUCTS" || len(source.Inclusion.Conditions) > 0 {
+		return nil, errNotByHand
+	}
+	return func(ctx context.Context) error { return s.remove(ctx, source.ID, product) }, nil
+}
+
+var errNotByHand = errors.New("dipper can only remove products from a collection whose products were all picked by hand")
+
+// remove sends one request and never repeats it.
+func (s *Store) remove(ctx context.Context, source, product string) error {
+	var data struct {
+		Update *struct {
+			Errors []struct{} `json:"userErrors"`
+		} `json:"collectionUpdate"`
+	}
+	throttled, err := s.send(ctx, "Remove", removeMutation, map[string]any{"collection": s.collection, "source": source, "product": product}, &data)
+	switch {
+	case throttled > 0:
+		return stock.NotDone("the store was too busy")
+	case err != nil:
+		return err
+	case data.Update == nil:
+		return errors.New("the store did not say whether it accepted the change")
+	case len(data.Update.Errors) > 0:
+		return stock.NotDone("the store refused the change")
+	}
+	return nil
+}
+
 // send never includes the store's own error text, which is outside our control.
 func (s *Store) send(ctx context.Context, operation, text string, vars map[string]any, data any) (throttled time.Duration, err error) {
 	body, err := json.Marshal(map[string]any{"operationName": operation, "query": text, "variables": vars})
@@ -295,7 +384,7 @@ func (s *Store) send(ctx context.Context, operation, text string, vars map[strin
 	switch resp.StatusCode {
 	case http.StatusOK:
 	case http.StatusUnauthorized, http.StatusForbidden:
-		return 0, errors.New("the store refused the token; it may have expired or been revoked, so ask the owner")
+		return 0, stock.NotDone("the store refused the token; it may have expired or been revoked, so ask the owner")
 	default:
 		return 0, fmt.Errorf("%s answered with HTTP status %d", s.source, resp.StatusCode)
 	}
@@ -321,7 +410,7 @@ func (s *Store) send(ctx context.Context, operation, text string, vars map[strin
 	case "THROTTLED":
 		return answer.Extensions.Cost.wait(), nil
 	case "ACCESS_DENIED":
-		return 0, errors.New("the token is missing a permission; it needs read_products, read_inventory and read_locations")
+		return 0, stock.NotDone("the token is missing a permission")
 	default:
 		return 0, errors.New("the store rejected the request")
 	}

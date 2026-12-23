@@ -15,7 +15,15 @@ type Connection struct {
 	Source     string   `json:"source"`
 	Collection Item     `json:"collection"`
 	Access     []string `json:"access"`
+	// CanRemove means the owner lets Dipper remove products from the collection.
+	CanRemove bool `json:"can_remove"`
 }
+
+// NotDone means a change certainly didn't happen. After any other error, it
+// might have.
+type NotDone string
+
+func (e NotDone) Error() string { return string(e) }
 
 // Snapshot is one read of a collection. Unless Complete is true, it must not
 // be used: a missing product or count could change the answer.

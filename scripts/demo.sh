@@ -40,12 +40,12 @@ cd "$workspace"
 mkdir -p ../demo-records
 chmod 700 ../demo-records
 [ -e ../demo-records/agents.json ] || cp "$root/agent/agents.json" ../demo-records/
-"$root/bin/practice-store" >"$logs/store" 2>"$logs/store.err" &
+"$root/bin/practice-store" --writable >"$logs/store" 2>"$logs/store.err" &
 store=$!
 first_line store "$store"
 printf 'practice-token' >"$logs/token"
 "$root/bin/dipper" serve --shop "$(cat "$logs/store")" --collection gid://shopify/Collection/1001 \
-    --records ../demo-records --agents ../demo-agents <"$logs/token" >"$logs/owner" 2>"$logs/owner.err" &
+    --records ../demo-records --agents ../demo-agents --allow-removals <"$logs/token" >"$logs/owner" 2>"$logs/owner.err" &
 owner=$!
 first_line owner "$owner"
 echo '{"version": 1, "store": {"socket": "../demo-agents/stock-bot/dipper.sock"}}' >dipper.json
@@ -66,7 +66,7 @@ fi
 if [ -t 0 ]; then
     printf '\nThe practice store is still running. In another terminal:\n'
     printf '  cd %s\n' "$workspace"
-    [ -z "$id" ] || printf '  dipper approve %s --records ../demo-records\n' "$id"
+    [ -z "$id" ] || printf '  dipper approve %s --records ../demo-records\n  dipper apply %s --records ../demo-records\n' "$id" "$id"
     printf '  (edit jobs/hide.json, then) dipper run hide --preview\n'
     printf 'Press Enter here to stop it. '
     read -r _ || :

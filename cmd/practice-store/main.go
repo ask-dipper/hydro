@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"slices"
 	"time"
 
 	"github.com/ask-dipper/dipper/internal/practice"
@@ -26,6 +27,11 @@ func run() error {
 		return err
 	}
 	fmt.Printf("http://%s\n", listener.Addr())
-	server := &http.Server{Handler: practice.New(), ReadHeaderTimeout: 5 * time.Second}
+	store := practice.New()
+	// The invented token can change the store only if asked to, like a real one.
+	if slices.Contains(os.Args[1:], "--writable") {
+		store.AllowWrites()
+	}
+	server := &http.Server{Handler: store, ReadHeaderTimeout: 5 * time.Second}
 	return server.Serve(listener)
 }

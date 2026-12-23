@@ -36,16 +36,20 @@ In a workspace folder:
   show ID              Show a saved proposal and its evidence
 
 For the store's owner:
-  serve --shop URL --collection ID --records FOLDER [--agents FOLDER]
+  serve --shop URL --collection ID --records FOLDER [--agents FOLDER] [--allow-removals]
                        Read an access token from stdin, then read the store and
                        save proposals until stopped. Agents and their tools are
                        listed in ` + broker.AgentsFile + ` in the records folder. Each gets
-                       a connection at NAME/dipper.sock in the agents folder
+                       a connection at NAME/dipper.sock in the agents folder.
+                       Without --allow-removals, nothing can change the store
   show ID --records FOLDER
   approve ID --records FOLDER
   reject ID --records FOLDER
                        Review a proposal. The answer is final. Only the account
                        running serve can do this
+  apply ID --records FOLDER
+                       Make an approved change, if the stock still justifies it.
+                       It is sent once, so repeating this only checks the outcome
 
   help                 Show this help
 `
@@ -76,7 +80,7 @@ func dispatch(ctx context.Context, args []string, stdin io.Reader, stdout io.Wri
 	}
 	name, rest := args[0], args[1:]
 	switch name {
-	case "help", "--help", "-h", "init", "validate", "inspect", "read", "run", "show", "approve", "reject", "serve":
+	case "help", "--help", "-h", "init", "validate", "inspect", "read", "run", "show", "approve", "reject", "apply", "serve":
 	default:
 		return usageError(fmt.Sprintf("unknown command %q", name))
 	}
@@ -111,7 +115,7 @@ func dispatch(ctx context.Context, args []string, stdin io.Reader, stdout io.Wri
 			return previewJob(ctx, rest[0], stdout)
 		}
 		return usageError("run needs a job name, then optionally --preview or --request ID")
-	case "show", "approve", "reject":
+	case "show", "approve", "reject", "apply":
 		withFolder := len(rest) == 3 && rest[1] == "--records" && rest[2] != ""
 		if (len(rest) != 1 && !withFolder) || rest[0] == "" {
 			return usageError(name + " needs one proposal ID, then optionally --records FOLDER")
@@ -125,6 +129,8 @@ func dispatch(ctx context.Context, args []string, stdin io.Reader, stdout io.Wri
 			return decideProposal(ctx, name, broker.Approved, rest[0], records, stdout)
 		case "reject":
 			return decideProposal(ctx, name, broker.Rejected, rest[0], records, stdout)
+		case "apply":
+			return applyProposal(ctx, rest[0], records, stdout)
 		}
 		return showProposal(ctx, rest[0], records, stdout)
 	}

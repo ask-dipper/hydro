@@ -2,7 +2,7 @@
 
 Dipper is a planned CLI for running repeatable business jobs. The owner defines a job in plain files. A person or an agent can propose a change, but code enforces the owner's limits and records the outcome.
 
-**Current state:** the CLI can preview which sold-out products to remove from one collection, and explain why every other product stays. It can save each removal as a proposal for someone to review. The store's owner can approve or reject one. Dipper cannot change a store yet. An agent in its own container can do the job when asked, with a real OpenAI model or a scripted one. Everything has been tested against an invented store, not a live one.
+**Current state:** the CLI can preview which sold-out products to remove from one collection, and explain why every other product stays. It can save each removal as a proposal for someone to review. The store's owner can approve or reject one, then apply it. Dipper removes the product once and checks the result. An agent in its own container can do the job when asked, with a real OpenAI model or a scripted one. Everything has been tested against an invented store. Dipper refuses to change a live one.
 
 ## Try it
 
@@ -51,7 +51,17 @@ dipper show ID --records /path/to/records
 dipper approve ID --records /path/to/records    # or reject
 ```
 
-Only the account running `dipper serve` can do this, using the same folder. The first answer is final. Dipper records it with the account's name. An agent that tries `dipper approve ID` is refused and shown the command for the owner to run. Approving doesn't change the store yet.
+Only the account running `dipper serve` can do this, using the same folder. The first answer is final. Dipper records it with the account's name. An agent that tries `dipper approve ID` is refused and shown the command for the owner to run. Approving doesn't change the store.
+
+### Apply it
+
+```sh
+dipper apply ID --records /path/to/records
+```
+
+Only the owner can do this, and only if `serve` was started with `--allow-removals`. Dipper reads the stock again and stops if the product is no longer sold out. It saves the attempt, asks the store once, then checks whether the product has gone. Repeating the command never sends the change again; it says the product was already removed.
+
+If Dipper can't tell what happened, it says the outcome is unknown and exits with 1. Run the command again later to check. To try again, run the job for a new proposal and approve that. `dipper show ID` includes the outcome.
 
 ### Connect a store
 
@@ -62,7 +72,7 @@ security find-generic-password -s dipper-store -w |
   dipper serve --shop https://NAME.myshopify.com --collection gid://shopify/Collection/ID --records /path/to/records --agents /path/to/agents
 ```
 
-Give the token only `read_products`, `read_inventory` and `read_locations`. `serve` refuses a token that can write, and sends it only to that shop. Keep the records folder outside every workspace. `serve` refuses a folder that other accounts can open.
+Give the token only `read_products`, `read_inventory` and `read_locations`. `serve` refuses a token that can write, and sends it only to that shop. With `--allow-removals`, the token also needs `write_products`. Shopify can't limit that to one collection, so the token itself could change other products. Dipper's only change is to remove one product from the collection you named. For now the flag works only with the invented store. Keep the records folder outside every workspace. `serve` refuses a folder that other accounts can open.
 
 ### Let an agent connect
 
@@ -83,6 +93,7 @@ List each agent in `agents.json`, inside the records folder:
 ```sh
 just ask-agent monday
 docker compose -f agent/compose.yaml exec dipper dipper approve ID --records /records
+docker compose -f agent/compose.yaml exec dipper dipper apply ID --records /records
 docker compose -f agent/compose.yaml --profile agent down -v    # remove everything
 ```
 

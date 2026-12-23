@@ -30,17 +30,18 @@ func serveStore(ctx context.Context, args []string, stdin io.Reader, stdout io.W
 	collection := flags.String("collection", "", "")
 	folder := flags.String("records", "", "")
 	agentsFolder := flags.String("agents", "", "")
+	removals := flags.Bool("allow-removals", false, "")
 	if err := flags.Parse(args); err != nil {
 		return usageError("serve: " + err.Error())
 	}
 	if flags.NArg() > 0 || *shop == "" || *collection == "" || *folder == "" {
-		return usageError("serve needs --shop, --collection and --records, then optionally --agents")
+		return usageError("serve needs --shop, --collection and --records, then optionally --agents and --allow-removals")
 	}
 	token, err := readToken(stdin)
 	if err != nil {
 		return err
 	}
-	store, err := shopify.New(*shop, *collection, token)
+	store, err := shopify.New(*shop, *collection, token, *removals)
 	if err != nil {
 		return usageError(err.Error())
 	}
@@ -96,7 +97,11 @@ func serveStore(ctx context.Context, args []string, stdin io.Reader, stdout io.W
 			names += ", " + a.Name
 		}
 	}
-	if _, err := fmt.Fprintf(stdout, "Serving read-only stock for %q to its owner and %s. Press Ctrl-C to stop.\n", connection.Collection.Title, names); err != nil {
+	ability := "read-only stock"
+	if *removals {
+		ability = "stock and approved removals"
+	}
+	if _, err := fmt.Fprintf(stdout, "Serving %s for %q to its owner and %s. Press Ctrl-C to stop.\n", ability, connection.Collection.Title, names); err != nil {
 		return err
 	}
 	return broker.Serve(ctx, owner, agents, store, records)
@@ -158,12 +163,16 @@ func inspectStore(ctx context.Context, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
+	change := "nothing"
+	if connection.CanRemove {
+		change = "remove a product from this collection, once its owner approves and applies it"
+	}
 	_, err = fmt.Fprintf(stdout, `Store:       %s
 Collection:  %s
 Can read:    products in this collection, and their stock by variant and location
-Can change:  nothing
+Can change:  %s
 Token scope: %s
-`, connection.Source, describe(connection.Collection), strings.Join(connection.Access, ", "))
+`, connection.Source, describe(connection.Collection), change, strings.Join(connection.Access, ", "))
 	return err
 }
 
@@ -299,9 +308,40 @@ func decideProposal(ctx context.Context, verb, outcome, id, records string, stdo
 	if err != nil {
 		return err
 	}
-	_, err = fmt.Fprintf(stdout, "Proposal %s is %s: remove %s from %s.\nThe store was not changed. Dipper can't make changes yet.\n",
-		p.ID, outcome, describe(p.Product.Item), describe(p.RemoveFrom))
+	next := ""
+	if outcome == broker.Approved {
+		next = fmt.Sprintf(" Use 'dipper apply %s --records FOLDER' to make the change.", p.ID)
+	}
+	_, err = fmt.Fprintf(stdout, "Proposal %s is %s: remove %s from %s.\nThe store was not changed.%s\n",
+		p.ID, outcome, describe(p.Product.Item), describe(p.RemoveFrom), next)
 	return err
+}
+
+// applyProposal succeeds only if the change was certainly made.
+func applyProposal(ctx context.Context, id, records string, stdout io.Writer) error {
+	if records == "" {
+		return errors.New("only the store's owner can apply a proposal, with --records and the folder they gave to 'dipper serve'")
+	}
+	p, err := ownerClient(records).Apply(ctx, id)
+	if err != nil {
+		return err
+	}
+	switch o := p.Outcome; {
+	case o == nil:
+		return fmt.Errorf(`the outcome is unknown: Dipper tried to remove %s at %s, but it is still in the collection or could not be checked
+Dipper will not send this again. Run the same command later to check again. If the product still needs removing, run the job again for a new proposal`,
+			describe(p.Product.Item), p.Attempt.Started.Format(time.RFC3339))
+	case o.Result == broker.Refused:
+		return fmt.Errorf("the store was not changed: %s\nThis proposal is finished. To try again, run the job again for a new one", o.Evidence)
+	case p.Repeated:
+		_, err = fmt.Fprintf(stdout, "Already removed %s from %s.\nConfirmed %s. This time, nothing was sent and the store was not checked again.\n",
+			describe(p.Product.Item), describe(p.RemoveFrom), o.Checked.Format(time.RFC3339))
+		return err
+	default:
+		_, err = fmt.Fprintf(stdout, "Removed %s from %s.\nChecked %s: %s.\n",
+			describe(p.Product.Item), describe(p.RemoveFrom), o.Checked.Format(time.RFC3339), o.Evidence)
+		return err
+	}
 }
 
 func showProposal(ctx context.Context, id, records string, stdout io.Writer) error {
@@ -327,12 +367,13 @@ From:       %s
 Store:      %s
 Proposed:   %s by %s
 Decision:   %s
+Outcome:    %s
 Read:       %s to %s, complete
 Rule:       job %q with max_available %d, keep_preorders %t
 
 Why:
 `, p.ID, describe(p.Product.Item), describe(p.RemoveFrom), p.Source,
-		p.Proposed.Format(time.RFC3339), who(p.Proposer), decision,
+		p.Proposed.Format(time.RFC3339), who(p.Proposer), decision, outcome(p),
 		p.Started.Format(time.RFC3339), p.Finished.Format(time.RFC3339),
 		p.Job, p.Rule.MaxAvailable, p.Rule.KeepPreorders)
 	for _, reason := range p.Reasons {
@@ -343,9 +384,20 @@ Why:
 	}
 	out.WriteString("\nStock when read:\n")
 	writeCounts(&out, p.Product.Variants)
-	out.WriteString("\nThe store was not changed, and was not read again to show this.\n")
+	out.WriteString("\nThe store was not read again to show this.\n")
 	_, err = io.WriteString(stdout, out.String())
 	return err
+}
+
+func outcome(p broker.Proposal) string {
+	switch {
+	case p.Attempt == nil:
+		return "nothing has been sent to the store"
+	case p.Outcome == nil:
+		return "unknown, tried " + p.Attempt.Started.Format(time.RFC3339) + "; run 'dipper apply' again to check"
+	}
+	return fmt.Sprintf("%s, tried %s, checked %s: %s", p.Outcome.Result,
+		p.Attempt.Started.Format(time.RFC3339), p.Outcome.Checked.Format(time.RFC3339), p.Outcome.Evidence)
 }
 
 func who(c broker.Caller) string { return fmt.Sprintf("%s (%s)", c.Name, c.Proof) }

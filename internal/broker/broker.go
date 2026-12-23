@@ -1,7 +1,6 @@
 // Package broker keeps a store's credentials in the owner's process. Other
 // commands reach it through local sockets, one for each agent and one for the
-// owner. Only the owner's can decide on a proposal. Nothing here can change the
-// store.
+// owner. Only the owner's can decide on a proposal or carry one out.
 package broker
 
 import (
@@ -21,10 +20,16 @@ import (
 	"github.com/ask-dipper/dipper/internal/stock"
 )
 
-// Source is a store connection that can only read.
+// Source is a store connection.
 type Source interface {
 	Connection(ctx context.Context) (stock.Connection, error)
 	Stock(ctx context.Context) (stock.Snapshot, error)
+	// Has reports whether the product is in the collection now.
+	Has(ctx context.Context, product string) (bool, error)
+	// Removal checks that the product can be removed, and returns the one request
+	// that does it. That request's error is stock.NotDone only if the change
+	// certainly didn't happen.
+	Removal(ctx context.Context, product string) (func(context.Context) error, error)
 }
 
 const maxRequest = 1 << 16
@@ -86,6 +91,10 @@ func Serve(ctx context.Context, owner net.Listener, agents []Connection, source 
 			return Proposal{}, err
 		}
 		return records.decide(r.PathValue("id"), req.Outcome)
+	}))
+	owners.HandleFunc("POST /proposals/{id}/apply", answer(func(r *http.Request) (Proposal, error) {
+		// Finish even if the owner's command stops waiting.
+		return records.apply(context.WithoutCancel(r.Context()), source, r.PathValue("id"))
 	}))
 	start(owner, owners)
 
@@ -253,6 +262,17 @@ func (c *Client) Proposal(ctx context.Context, id string) (Proposal, error) {
 }
 
 var errNoAnswer = errors.New("the store connection stopped or its answer was cut short")
+
+// Apply carries out an approved proposal once. If the answer has no outcome, it
+// is unknown.
+func (c *Client) Apply(ctx context.Context, id string) (Proposal, error) {
+	var got Proposal
+	err := c.do(ctx, http.MethodPost, "/proposals/"+url.PathEscape(id)+"/apply", nil, &got)
+	if errors.Is(err, errNoAnswer) {
+		return Proposal{}, fmt.Errorf("%w, so the change may or may not have been made; run the same command again to check, which never sends it twice", err)
+	}
+	return got, err
+}
 
 func (c *Client) do(ctx context.Context, method, path string, body []byte, into any) error {
 	req, err := http.NewRequestWithContext(ctx, method, "http://store"+path, bytes.NewReader(body))

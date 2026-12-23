@@ -250,7 +250,7 @@
         <p><b>Check:</b> Concurrent <code>dipper apply ID</code> calls produce one removal in the fixture. Restocking or revoking access before execution prevents it.</p></li>
       <li><strong>Recover without guessing.</strong> Drop a reply after the fixture acts. Also crash after recording intent but before sending. Treat unresolved attempts as unknown. Reconcile using reliable store evidence or ask the owner; never resend on restart.</li>
     </ol>
-    <p><b>Demo:</b> <code>dipper history ID</code> shows the evidence, decision, attempt and verified or unknown outcome in both cases. Repeat the approved flow against an external test store with invented products. If the connector cannot enforce a required limit, leave the write disabled.</p>
+    <p><b>Demo:</b> <code>dipper show ID</code> shows the evidence, decision, attempt and verified or unknown outcome in both cases. Repeat the approved flow against an external test store with invented products. If the connector cannot enforce a required limit, leave the write disabled.</p>
     <h3>Later — wake agents without being asked</h3>
     <p>Describe each trigger in a workspace file: a schedule, or a condition such as stock running out. Dipper’s commands check the condition, so no model runs until there is work. Triggers start the same kind of run as the wake command. An agent can use that command to start another agent, but can’t give it more access than it has.</p>
     <h3>Later — let agents say yes, within limits</h3>

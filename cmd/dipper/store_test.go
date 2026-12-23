@@ -73,9 +73,9 @@ func serveArgs(url string) []string {
 }
 
 // serve starts the owner's process and waits until it is ready.
-func serve(t *testing.T, dir, url string) *exec.Cmd {
+func serve(t *testing.T, dir, url string, extra ...string) *exec.Cmd {
 	t.Helper()
-	cmd := exec.CommandContext(t.Context(), binary, serveArgs(url)...) //nolint:gosec // Runs the binary built by these tests.
+	cmd := exec.CommandContext(t.Context(), binary, append(serveArgs(url), extra...)...) //nolint:gosec // Runs the binary built by these tests.
 	var stderr bytes.Buffer
 	cmd.Dir, cmd.Stdin, cmd.Stderr = dir, strings.NewReader(practice.Token+"\n"), &stderr
 	stdout, err := cmd.StdoutPipe()
@@ -86,7 +86,7 @@ func serve(t *testing.T, dir, url string) *exec.Cmd {
 		t.Fatal(err)
 	}
 	line, err := bufio.NewReader(stdout).ReadString('\n')
-	if err != nil || !strings.Contains(line, `Serving read-only stock for "Summer Shop"`) {
+	if err != nil || !strings.Contains(line, ` for "Summer Shop" to its owner`) {
 		_ = cmd.Wait()
 		t.Fatalf("serve did not start: %q, %v, %s", line, err, stderr.String())
 	}
@@ -218,7 +218,7 @@ func TestLosingAccessBlocksReads(t *testing.T) {
 
 	store.Grant("read_products", "write_products")
 	for _, args := range commands {
-		dipper(t, dir, args...).fails(t, 1, "more than read the store (write_products)")
+		dipper(t, dir, args...).fails(t, 1, "more than you allowed (write_products)")
 	}
 	store.Revoke()
 	for _, args := range commands {

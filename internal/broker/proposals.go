@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/ask-dipper/dipper/internal/stock"
@@ -55,6 +56,13 @@ type Proposal struct {
 	Reasons  []string      `json:"reasons"`
 	// Decision is saved apart from the proposal. Nil means nobody has decided.
 	Decision *Decision `json:"decision,omitempty"`
+	// Attempt is saved before the store is asked to make the change, and Outcome
+	// once it is certain. An attempt without an outcome is unknown.
+	Attempt *Attempt `json:"attempt,omitempty"`
+	Outcome *Outcome `json:"outcome,omitempty"`
+	// Repeated is set only when answering an apply that was already finished, so
+	// it did nothing. It is never saved.
+	Repeated bool `json:"repeated,omitempty"`
 }
 
 // Caller is who asked for something, and how the owner's process knows.
@@ -87,6 +95,8 @@ var proposalID = regexp.MustCompile(`^[a-z2-7]{10}$`)
 type Records struct {
 	root  *os.Root
 	owner Caller
+	// applying lets one change through at a time.
+	applying sync.Mutex
 }
 
 // OpenRecords creates the folder if needed. It refuses one that other accounts
@@ -111,7 +121,7 @@ func OpenRecords(dir string) (*Records, error) {
 	if err != nil {
 		return nil, errors.Join(err, root.Close())
 	}
-	return &Records{root, Caller{account.Username, "used the connection that only this account can open"}}, nil
+	return &Records{root: root, owner: Caller{account.Username, "used the connection that only this account can open"}}, nil
 }
 
 // Close releases the folder.
@@ -238,7 +248,15 @@ func (r *Records) create(name string, value any) error {
 	}
 	// A leftover draft is harmless: nothing reads it.
 	_ = r.root.Remove(draft)
-	return err
+	if err != nil {
+		return err
+	}
+	// Without this, losing power could lose the new name.
+	folder, err := r.root.Open(".")
+	if err != nil {
+		return err
+	}
+	return errors.Join(folder.Sync(), folder.Close())
 }
 
 func (r *Records) load(id string) (Proposal, error) {
@@ -252,7 +270,7 @@ func (r *Records) load(id string) (Proposal, error) {
 		return Proposal{}, missing
 	case err != nil:
 		return Proposal{}, err
-	case p.ID != id || p.Decision != nil:
+	case p.ID != id || p.Decision != nil || p.Attempt != nil || p.Outcome != nil:
 		return Proposal{}, fmt.Errorf("the record %s.json is damaged", id)
 	}
 	var d Decision
@@ -265,7 +283,7 @@ func (r *Records) load(id string) (Proposal, error) {
 		return Proposal{}, fmt.Errorf("the record %s is damaged", decisionFile(id))
 	}
 	p.Decision = &d
-	return p, nil
+	return p, r.loadAttempt(&p)
 }
 
 func (r *Records) read(name string, into any) error {

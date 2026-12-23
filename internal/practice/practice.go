@@ -35,6 +35,7 @@ type variant struct {
 type product struct {
 	title    string
 	variants []variant
+	removed  bool
 }
 
 // Store is safe for concurrent use. Create one with New.
@@ -46,7 +47,22 @@ type Store struct {
 	throttled bool
 	breakAt   string
 	writes    []string
+	removal   Removal
+	removals  []string
+	source    object
 }
+
+// Removal is how the store treats requests to remove a product.
+type Removal int
+
+// Work normally, or fail in one of these ways.
+const (
+	Works        Removal = iota
+	LosesReply           // Removes the product, then drops the connection.
+	LosesRequest         // Drops the connection and does nothing.
+	Refuses              // Says no.
+	Stalls               // Accepts the request but never acts on it.
+)
 
 // New returns a store with the same four products every time.
 func New() *Store {
@@ -57,11 +73,12 @@ func New() *Store {
 	}
 	return &Store{
 		scopes: []string{"read_products", "read_inventory", "read_locations"},
+		source: object{"__typename": "CollectionConditionsSource", "id": sourceID, "shareable": false, "targetType": "PRODUCTS", "inclusion": object{"conditions": []object{}}},
 		products: []product{
-			{"Coral Tee", []variant{v("Small", "DENY", n(0), n(0)), v("Medium", "DENY", n(0), n(-1)), v("Large", "DENY", n(0), n(0))}},
-			{"Drift Hoodie", []variant{v("One size", "CONTINUE", n(0), n(0))}},
-			{"Kelp Cap", []variant{v("One size", "DENY", n(0), nil)}},
-			{"Tide Shorts", []variant{v("Small", "DENY", n(0), n(0)), v("Medium", "DENY", n(0), n(3))}},
+			{title: "Coral Tee", variants: []variant{v("Small", "DENY", n(0), n(0)), v("Medium", "DENY", n(0), n(-1)), v("Large", "DENY", n(0), n(0))}},
+			{title: "Drift Hoodie", variants: []variant{v("One size", "CONTINUE", n(0), n(0))}},
+			{title: "Kelp Cap", variants: []variant{v("One size", "DENY", n(0), nil)}},
+			{title: "Tide Shorts", variants: []variant{v("Small", "DENY", n(0), n(0)), v("Medium", "DENY", n(0), n(3))}},
 		},
 	}
 }
@@ -72,6 +89,25 @@ func (s *Store) Revoke() { s.set(func() { s.revoked = true }) }
 // Grant replaces the token's permissions.
 func (s *Store) Grant(scopes ...string) { s.set(func() { s.scopes = scopes }) }
 
+// AllowWrites gives the token permission to change products.
+func (s *Store) AllowWrites() { s.set(func() { s.scopes = append(s.scopes, "write_products") }) }
+
+// OnRemoval sets how the store treats requests to remove a product.
+func (s *Store) OnRemoval(r Removal) { s.set(func() { s.removal = r }) }
+
+// Restock gives the first product some stock.
+func (s *Store) Restock() { s.set(func() { *s.products[0].variants[0].levels[0].available = 5 }) }
+
+// ShareSource makes the collection's list of products one that others also use.
+func (s *Store) ShareSource() { s.set(func() { s.source["shareable"] = true }) }
+
+// Removals returns each product the store was asked to remove, in order.
+func (s *Store) Removals() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.removals)
+}
+
 // Throttle refuses the next request as too busy.
 func (s *Store) Throttle() { s.set(func() { s.throttled = true }) }
 
@@ -79,7 +115,8 @@ func (s *Store) Throttle() { s.set(func() { s.throttled = true }) }
 // "Products" or "Variants", for example "Products 2".
 func (s *Store) BreakAt(page string) { s.set(func() { s.breakAt = page }) }
 
-// Writes returns every attempt to change the store. None succeeds.
+// Writes returns every attempt to change the store other than an allowed removal.
+// None succeeds.
 func (s *Store) Writes() []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -104,10 +141,17 @@ func (s *Store) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			Collection string `json:"collection"`
 			Product    string `json:"product"`
 			After      string `json:"after"`
+			Source     string `json:"source"`
 		} `json:"variables"`
 	}
 	badBody := json.UnmarshalRead(http.MaxBytesReader(w, r.Body, 1<<20), &body) != nil
-	// Anything that is not plainly a query is an attempted write.
+	if body.Operation == "Remove" && body.Query == removeMutation && slices.Contains(s.scopes, "write_products") &&
+		!s.revoked && r.Header.Get("X-Shopify-Access-Token") == Token &&
+		body.Variables.Collection == Collection && body.Variables.Source == sourceID {
+		s.remove(w, body.Variables.Product)
+		return
+	}
+	// Anything else that is not plainly a query is an attempted write.
 	if r.Method != http.MethodGet && !strings.HasPrefix(strings.TrimSpace(body.Query), "query ") {
 		s.writes = append(s.writes, r.Method+" "+r.URL.Path)
 		http.Error(w, "this practice store is read-only", http.StatusForbidden)
@@ -147,6 +191,9 @@ func (s *Store) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "Products":
 		var nodes []object
 		for i, p := range s.products {
+			if p.removed {
+				continue
+			}
 			nodes = append(nodes, object{"id": productID(i), "title": p.title})
 		}
 		reply(w, object{"data": object{"collection": object{"products": paged(nodes, after)}}})
@@ -158,9 +205,50 @@ func (s *Store) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		reply(w, object{"data": object{"product": nil}})
+	case "Sources":
+		reply(w, object{"data": object{"collection": object{"sources": []object{s.source}}}})
+	case "Member":
+		present := false
+		for i, p := range s.products {
+			present = present || productID(i) == body.Variables.Product && !p.removed
+		}
+		reply(w, object{"data": object{"collection": object{"hasProduct": present}}})
 	default:
 		reply(w, object{"errors": []object{{"message": "unknown operation"}}})
 	}
+}
+
+const (
+	sourceID = "gid://shopify/CollectionConditionsSource/5001"
+	// removeMutation is the one change this store understands, word for word.
+	removeMutation = `mutation Remove($collection: ID!, $source: ID!, $product: ID!) {
+  collectionUpdate(collection: {id: $collection, sourcesToUpdate: [{condition: {id: $source, inclusion: {selectionsToRemove: [{productId: $product}]}}}]}) {
+    job { id }
+    userErrors { message }
+  }
+}`
+)
+
+func (s *Store) remove(w http.ResponseWriter, id string) {
+	s.removals = append(s.removals, id)
+	problems := []object{}
+	switch s.removal {
+	case LosesRequest:
+		panic(http.ErrAbortHandler)
+	case Refuses:
+		problems = append(problems, object{"message": "invented refusal"})
+	case Works, LosesReply:
+		for i := range s.products {
+			if productID(i) == id {
+				s.products[i].removed = true
+			}
+		}
+	case Stalls:
+	}
+	if s.removal == LosesReply {
+		panic(http.ErrAbortHandler)
+	}
+	reply(w, object{"data": object{"collectionUpdate": object{"job": object{"id": "gid://shopify/Job/6001"}, "userErrors": problems}}})
 }
 
 func productID(i int) string { return fmt.Sprintf("gid://shopify/Product/%d", 2001+i) }

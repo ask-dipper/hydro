@@ -81,4 +81,9 @@ online "nc -z gateway 8080" || fail "the agent should reach the gateway"
 if online "nc -z -w 3 1.1.1.1 443 || nc -z -w 3 fake-openai 9000 || nslookup example.com || nc -z -w 3 host.docker.internal 22"; then fail "the agent should reach only the gateway"; fi
 online "wget -O- http://gateway:8080/v1/models 2>&1 | grep 403" || fail "the gateway should pass on only model requests"
 if online "env | grep sk-invented || grep -r sk-invented /run /state /dipper"; then fail "the agent should not see the key"; fi
+if inside "dipper apply $id" || ! grep -q "only the store's owner" "$out/errors"; then fail "the agent should not apply"; fi
+owner dipper apply "$id" --records /records | grep -q '^Removed "Coral Tee"' || fail "the owner should be able to apply"
+ask stock-bot after "$request" || fail "the agent should finish when nothing is sold out"
+[ "$(proposals)" = 4 ] || fail "nothing is left to propose"
+echo "ok: only the owner can apply, and the removed product is not proposed again"
 echo "ok: with OpenAI's API, the agent reaches only the gateway and never has the key"
