@@ -2,6 +2,8 @@
 
 Read [README.md](README.md) and the Principles tab of [the roadmap](docs/map/index.html) first. The roadmap is the single plan. Use Progress to choose the job and the Build guide for its next demonstrable step. Proposed commands are not implemented features.
 
+Refer to roadmap work by job, then stage and item number as shown on the Progress tab. For example, "Hide a sold-out product, 4.8" is stage 4, item 8: "Who may say yes?". Item numbers run on across a job's stages. Build guide steps are numbered separately, so call them "Build guide step 7".
+
 ## Design rules
 
 - Make every operation available to people and agents through an understandable CLI. Put results on stdout, errors and usage on stderr, and exit non-zero on failure.
