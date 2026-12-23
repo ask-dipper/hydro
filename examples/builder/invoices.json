@@ -1,8 +1,0 @@
-{
-  "invoices": [
-    { "name": "INV-101", "supplier": "Hill Timber", "job": "Kitchen, 4 Elm St", "quoted": 500, "amount": 500, "status": "approved" },
-    { "name": "INV-104", "supplier": "Hill Timber", "job": "Loft, 9 Oak Rd", "quoted": 850, "amount": 840, "status": "waiting" },
-    { "name": "INV-105", "supplier": "Dale Roofing", "job": "Loft, 9 Oak Rd", "quoted": 2400, "amount": 2400, "status": "waiting" },
-    { "name": "INV-106", "supplier": "Bright Electrics", "job": "Kitchen, 4 Elm St", "quoted": 250, "amount": 310, "status": "waiting" }
-  ]
-}

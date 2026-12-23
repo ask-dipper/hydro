@@ -1,4 +1,0 @@
-reads: invoices
-collection: invoices
-key: [name]
-destination: local

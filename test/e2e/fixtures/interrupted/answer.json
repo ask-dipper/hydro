@@ -1,4 +1,0 @@
-{"proposals":[
-  {"name":"One","set":{"size":3},"reason":"r","expected":"e"},
-  {"name":"Two","set":{"size":4},"reason":"r","expected":"e"}
-]}

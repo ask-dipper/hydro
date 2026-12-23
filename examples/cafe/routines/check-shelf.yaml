@@ -1,4 +1,0 @@
-description: Ask for a count of anything with less than two whole days left
-model: days-left
-proposes: checks.request-count
-run: python3 check-shelf.py

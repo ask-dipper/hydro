@@ -1,9 +1,0 @@
-type: json-file
-file: reviews.json
-actions:
-  open-review:
-    add: reviews
-    sets: [scope, orders, task]
-    limits:
-      scope: { only: [internal] }
-    approval: required

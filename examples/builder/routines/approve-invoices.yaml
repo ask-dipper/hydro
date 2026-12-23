@@ -1,5 +1,0 @@
-description: Suggest approving invoices that match their quote
-reads: invoices
-proposes: invoices.approve-invoice
-notes: invoices.md
-run: python3 approve-invoices.py

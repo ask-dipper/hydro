@@ -1,6 +1,0 @@
-query: reorder-inputs
-last_complete_days: 30
-collection: sales
-date_field: date
-key: [date, variantId]
-destination: local

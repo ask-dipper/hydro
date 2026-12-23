@@ -1,8 +1,0 @@
-type: json-file
-file: things.json
-actions:
-  resize:
-    update: things
-    sets: [size]
-    limits:
-      size: {max_total: {amount: 10, days: 7}}

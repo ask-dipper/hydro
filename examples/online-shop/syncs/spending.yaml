@@ -1,4 +1,0 @@
-reads: ads
-collection: campaigns
-key: [name]
-destination: local

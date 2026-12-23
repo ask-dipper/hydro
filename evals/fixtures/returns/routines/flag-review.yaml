@@ -1,6 +1,0 @@
-description: Request an internal check of repeated unexplained returns or refunds
-sync: orders
-version: latest
-max_age: 24h
-proposes: reviews.open-review
-run: python3 flag-review.py

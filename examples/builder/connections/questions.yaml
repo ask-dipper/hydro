@@ -1,7 +1,0 @@
-type: json-file
-file: questions.json
-actions:
-  raise-query:
-    add: questions
-    sets: [question]
-    approval: required

@@ -1,0 +1,553 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dipper map</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: light-dark(#edf1f2, #10191c);
+    --panel: light-dark(#ffffff, #18252a);
+    --ink: light-dark(#14252b, #e6eef0);
+    --soft: light-dark(#51656c, #9fb2b8);
+    --line: light-dark(#cdd7da, #2c3d43);
+    --stream: light-dark(#17697a, #63b7c8);
+    --trail: light-dark(#a8431a, #f0905f);
+    --trail-bg: light-dark(#fbeee7, #35221a);
+    --label: 148px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  button { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-align: left; cursor: pointer; }
+  button:focus-visible { outline: 2px solid var(--trail); outline-offset: 2px; }
+  h1, h2, h3, p { margin: 0; }
+
+  header { display: grid; grid-template-columns: minmax(300px, 1fr) auto; gap: 12px 32px; align-items: center; padding: 24px 28px 16px; }
+  h1 { font-size: 24px; line-height: 1.2; letter-spacing: -.01em; }
+  header p { color: var(--soft); }
+  .jobs { display: grid; gap: 6px; min-width: 0; }
+  .jobs div { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .jobs div > span { color: var(--soft); width: 78px; }
+  .jobs button { padding: 4px 11px; font-size: 13px; border: 1px solid var(--line); border-radius: 99px; background: var(--panel); }
+  .jobs button:hover { border-color: var(--trail); }
+  .jobs button[aria-pressed=true] { background: var(--trail); border-color: var(--trail); color: var(--panel); }
+
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; padding: 0 28px 28px; align-items: start; }
+  .scroll { overflow-x: auto; }
+  .map { position: relative; min-width: 900px; }
+  .row { display: grid; grid-template-columns: var(--label) repeat(5, minmax(0, 1fr)); }
+  svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+  svg path { fill: none; stroke: var(--stream); stroke-width: 2; }
+  svg .spine { stroke-width: 8; stroke-linecap: round; }
+  svg .link { stroke-dasharray: 5 4; }
+  svg text { pointer-events: auto; cursor: pointer; fill: var(--soft); font-size: 12px; text-anchor: middle; paint-order: stroke; stroke: var(--bg); stroke-width: 6px; }
+  svg .head { fill: var(--stream); stroke: none; }
+  svg .on path { stroke: var(--trail); stroke-width: 3; stroke-dasharray: none; }
+  svg .on .head { fill: var(--trail); }
+  svg .on text { fill: var(--trail); font-weight: 600; }
+
+  .steps { padding-top: 156px; position: relative; z-index: 1; pointer-events: none; } /* lets clicks reach the path labels behind */
+  .step { pointer-events: auto; display: block; align-self: start; width: 100%; text-align: center; padding: 0 8px 12px; }
+  .knot { display: block; width: 30px; height: 30px; margin: 0 auto 8px; border-radius: 50%; background: var(--panel); border: 5px solid var(--stream); }
+  .step b { display: block; font-size: 18px; line-height: 1.2; }
+  .step small { display: block; font-size: 12.5px; color: var(--soft); }
+  .step:hover b { color: var(--stream); }
+  .step.on .knot { border-color: var(--trail); }
+
+  .branches { display: grid; gap: 4px; align-content: start; padding: 0 5px 18px; }
+  .kind { color: var(--soft); font-size: 12px; }
+  .kind:not(:first-child) { margin-top: 4px; }
+  .branch, .cell { display: flex; gap: 8px; align-items: flex-start; width: 100%; border-radius: 6px; border: 1px solid transparent; }
+  .branch { padding: 6px 9px; background: var(--panel); border-color: var(--line); font-weight: 550; }
+  .cell { padding: 8px 9px; font-size: 12.5px; line-height: 1.35; height: 100%; }
+  .branch:hover, .cell:hover { border-color: var(--stream); }
+  .layer { border-top: 1px solid var(--line); }
+  .group { display: flex; gap: 10px; align-items: baseline; width: 100%; margin-top: 16px; padding: 7px 10px; border-radius: 6px; background: light-dark(#dce6e8, #20333a); }
+  .group b { font-size: 16px; }
+  .group span { color: var(--soft); }
+  .group:hover b { color: var(--stream); }
+  .group + .layer { border-top: 0; }
+  .base { display: flex; gap: 12px; align-items: baseline; width: 100%; margin-top: 18px; padding: 14px 12px; border-radius: 6px; background: var(--stream); color: var(--panel); }
+  .base b { font-size: 16px; white-space: nowrap; }
+  .layer > div { padding: 3px 5px; }
+  .name { padding: 10px 10px 10px 0; align-self: start; width: 100%; }
+  .name b { display: block; font-size: 14px; }
+  .name:hover b { color: var(--stream); }
+  .side { color: var(--soft); font-size: 12.5px; padding: 6px 12px 0 0; }
+
+  .tracing .branch:not(.on), .tracing .cell:not(.on), .tracing .step:not(.on) > :not(.knot) { opacity: .38; }
+  .branch.on, .cell.on { background: var(--trail-bg); border-color: var(--trail); }
+  .picked { box-shadow: 0 0 0 2px var(--ink); }
+  .step.picked { box-shadow: none; }
+  .step.picked .knot { background: var(--ink); }
+
+  aside { position: sticky; top: 20px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px; min-height: 380px; }
+  aside h2 { font-size: 19px; line-height: 1.25; margin-bottom: 4px; }
+  aside h3 { font-size: 13px; margin: 16px 0 2px; }
+  aside .where { color: var(--soft); font-size: 12.5px; margin-bottom: 4px; }
+  aside dl { margin: 0; }
+  aside dt { font-weight: 600; margin-top: 8px; }
+  aside dd { margin: 0; }
+  aside ol { margin: 12px 0 0; padding-left: 20px; }
+  aside li { margin-bottom: 10px; }
+  aside li b { display: block; }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+  .chips button { text-align: left; padding: 1px 8px; font-size: 12px; border: 1px solid var(--trail); border-radius: 99px; background: var(--trail-bg); }
+  .back { color: var(--trail); font-size: 12.5px; margin-bottom: 8px; padding: 0; }
+  .why { margin: 10px 0 14px; padding: 10px 12px; border-radius: 6px; background: var(--trail-bg); }
+  .why h3 { margin-top: 0; }
+
+  [hidden] { display: none !important; }
+  .tabs { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 12px; }
+  .tabs button { padding: 4px 0; font-weight: 600; color: var(--soft); border-bottom: 3px solid transparent; }
+  .tabs button:hover { color: var(--ink); }
+  .tabs button[aria-selected=true] { color: var(--ink); border-color: var(--stream); }
+
+  .guide { display: block; max-width: 860px; margin: 0 auto; }
+  .guide ol { padding-left: 24px; }
+  .guide li { margin: 14px 0; padding-left: 5px; }
+  .guide li::marker { color: var(--stream); font-weight: 600; }
+  .guide li p { margin-top: 5px; color: var(--soft); }
+  .guide code { overflow-wrap: anywhere; color: var(--ink); }
+  .local-access:not(:empty) { margin-top: 16px; padding: 12px 16px; background: var(--bg); border-left: 3px solid var(--stream); overflow-wrap: anywhere; }
+  .local-access p { margin-top: 4px; }
+  .job a { color: var(--stream); }
+  #progress { grid-template-columns: 300px minmax(0, 1fr); }
+  .list h3 { font-size: 14px; margin: 18px 0 4px; }
+  .list > p { font-size: 13px; color: var(--soft); margin-bottom: 4px; }
+  .list button { display: block; width: 100%; padding: 9px 11px; border: 1px solid transparent; border-radius: 6px; }
+  .list button:hover { border-color: var(--stream); }
+  .list button[aria-pressed=true] { background: var(--panel); border-color: var(--line); }
+  .list b { font-weight: 550; }
+  .list small { display: block; font-size: 12.5px; color: var(--soft); }
+  .bar { display: flex; gap: 2px; margin: 6px 0 4px; }
+  .bar i { flex: 1; height: 6px; border-radius: 2px; background: var(--line); }
+  .bar .done { background: var(--stream); }
+  .bar .doing { background: repeating-linear-gradient(135deg, var(--stream) 0 2px, transparent 2px 4px); box-shadow: inset 0 0 0 1px var(--stream); }
+  .job { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 24px 28px; }
+  .job > h2 { font-size: 22px; line-height: 1.25; }
+  .job > p { max-width: 70ch; margin-top: 4px; }
+  .job h3 { font-size: 15px; margin: 26px 0 4px; }
+  .job h3 span { color: var(--soft); font-weight: 400; }
+  .piece { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 4px 16px; padding: 11px 0; border-top: 1px solid var(--line); }
+  .piece > div { max-width: 70ch; }
+  .piece b { font-weight: 600; }
+  .piece b .n, .jobs .n { color: var(--soft); font-weight: 400; }
+  .jobs [aria-pressed=true] .n { color: inherit; }
+  .start { margin-left: 8px; padding: 1px 7px; border-radius: 4px; background: var(--trail-bg); color: var(--trail); font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .piece button:hover { color: var(--stream); text-decoration: underline; }
+  .status { display: flex; gap: 7px; align-items: center; align-self: start; font-size: 12.5px; color: var(--soft); }
+  .status i { flex: none; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--soft); }
+  .status.done, .status.doing { color: var(--stream); }
+  .status.done i { background: var(--stream); border-color: var(--stream); }
+  .status.doing i { border-color: var(--stream); background: linear-gradient(90deg, var(--stream) 50%, transparent 50%); }
+  .need { color: var(--soft); }
+  .files { margin-top: 5px; font-size: 12.5px; color: var(--soft); }
+  .files a { font-family: ui-monospace, Menlo, monospace; font-size: 12px; color: var(--stream); overflow-wrap: anywhere; }
+  .foot { margin-top: 24px; font-size: 12.5px; color: var(--soft); }
+
+  @media (max-width: 860px) { main#progress { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 1180px) { main { grid-template-columns: minmax(0, 1fr); } aside { position: static; min-height: 0; grid-row: 1; } header { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 600px) { header, main { padding-left: 16px; padding-right: 16px; } .job { padding: 18px 16px; } .piece { grid-template-columns: minmax(0, 1fr); } }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>From data to done</h1>
+    <p>Data moves through five steps. Dipper keeps the state, context and coordination around it.</p>
+    <div class="tabs" role="tablist">
+      <button type="button" role="tab" id="tab-map" aria-controls="map-view">Map</button>
+      <button type="button" role="tab" id="tab-progress" aria-controls="progress">Progress</button>
+      <button type="button" role="tab" id="tab-build" aria-controls="build">Build guide</button>
+      <button type="button" role="tab" id="tab-principles" aria-controls="principles">Principles</button>
+    </div>
+  </div>
+  <div class="jobs" id="jobs"></div>
+</header>
+<main id="map-view" role="tabpanel" aria-labelledby="tab-map">
+  <div class="scroll"><div class="map" id="map"><svg id="lines" aria-hidden="true"></svg></div></div>
+  <aside id="detail" aria-live="polite"></aside>
+</main>
+<main id="progress" role="tabpanel" aria-labelledby="tab-progress" hidden>
+  <nav class="list" id="list" aria-label="Jobs"></nav>
+  <article class="job" id="job"></article>
+</main>
+
+<main id="principles" class="guide" role="tabpanel" aria-labelledby="tab-principles" hidden>
+  <article class="job">
+    <h2>Principles</h2>
+    <p>Use these to decide what belongs in Dipper. If a design breaks one, change the design.</p>
+    <ol>
+      <li><strong>CLI first, for people and agents.</strong> If the CLI can’t do it, it doesn’t exist. A business owner and an agent should be able to run the same job and inspect the same evidence.</li>
+      <li><strong>The business owns its work.</strong> Keep definitions, jobs and limits in plain files the owner can read, version in Git and take elsewhere. Editing a file is not authority to change a live limit.</li>
+      <li><strong>Keep the engine general.</strong> Business rules belong in the workspace. Service details belong in connectors. A different business should be able to use the same binary.</li>
+      <li><strong>AI is optional, replaceable and untrusted.</strong> A person can run a job without an agent. A model can suggest a change, but it never holds credentials or grants itself permission. Keep tools and storage replaceable too.</li>
+      <li><strong>Code enforces authority and limits.</strong> Check who may propose, approve and act. Bind approval to the exact change and recheck permissions and limits before acting.</li>
+      <li><strong>Make consequential actions explainable.</strong> Show the evidence, rule, decision, actor and result. Someone who wasn’t there should be able to reconstruct what happened without the original chat.</li>
+      <li><strong>Never guess an outcome.</strong> A missing reply is not a failure or a success. Say “unknown”, verify what happened or ask a person. Never retry blindly.</li>
+      <li><strong>Build infrastructure when a job needs it.</strong> Start with one command and one connector. The map describes capabilities, not a list of packages or services to build up front.</li>
+      <li><strong>Keep complexity inside Dipper.</strong> Tell the operator what changed, what needs attention and what they can do next. They shouldn’t need to understand the machinery to recover from a problem.</li>
+    </ol>
+    <h3>Working with real systems</h3>
+    <p>Use authorised reads to check assumptions. Read only what the job needs. Keep credentials, customer records and private findings out of Git. Use invented data in tests and examples, and isolate all practice writes in a test system.</p>
+    <div class="local-access"></div>
+  </article>
+</main>
+<main id="build" class="guide" role="tabpanel" aria-labelledby="tab-build" hidden>
+  <article class="job">
+    <h2>From a Go template to one safe change</h2>
+    <p>Job 1: <a href="#job-hide">Hide a sold-out product</a>. Build one small change at a time. Each step ends with a test you can run from a fresh checkout. Commands below are proposed interfaces, not installed features.</p>
+    <p>Use invented data. Keep business rules in workspace files, store-specific calls in a connector and limits in trusted code. Start without a scheduler, warehouse or AI runtime.</p>
+
+    <p>Demo each milestone before starting the next. The first two need no write access to an external system.</p>
+    <h3>1 · Useful — identify what should be hidden</h3>
+    <ol>
+      <li><strong>Make the CLI testable.</strong> Keep <code>cmd/dipper</code> thin. Give the command handler arguments and output streams. Add a Go test that builds and runs the binary in a temporary directory.
+        <p><b>Check:</b> <code>dipper --help</code> succeeds. An unknown command exits non-zero with a helpful error on stderr. Run <code>go test ./...</code> after every step.</p></li>
+      <li><strong>Initialise one workspace.</strong> Have <code>dipper init</code> write a minimal versioned configuration file. Read it back with <code>dipper validate</code>. Add fields only as the job needs them.
+        <p><b>Check:</b> Running init twice preserves edits. Validation names an invalid field. No credentials or execution records go into Git.</p></li>
+      <li><strong>Give tests a store they control.</strong> Use Go’s <code>httptest</code> outside the command handler. Seed one collection with a sold-out product, a preorder, a missing count and a product available only at a second location.
+        <p><b>Check:</b> A fresh test starts with the same inventory. The fixture rejects unauthorised reads and records every attempted write.</p></li>
+      <li><strong>Connect with read access only.</strong> Implement one connector, not a plugin framework. Let the owner configure a named connection. Keep credentials in a trusted process the proposing agent cannot inspect or reconfigure.
+        <p><b>Check:</b> <code>dipper inspect store</code> lists allowed resources. Revocation blocks access. Neither normal output nor errors reveal credentials.</p></li>
+      <li><strong>Read the evidence.</strong> Fetch collection membership and stock across variants and locations. Return stable IDs, source, read time and completeness. Distinguish missing values from zero.
+        <p><b>Check:</b> <code>dipper read stock</code> shows the second location. Interrupt a paginated read and verify the result cannot be mistaken for a complete snapshot.</p></li>
+      <li><strong>Define sold out in the workspace.</strong> Run one deterministic rule over the read result. Require complete counts, no available variant at any location and no preorder. Explain exclusions. Do not give rule code credentials or approval authority.
+        <p><b>Check:</b> <code>dipper run hide --preview</code> identifies exactly one candidate and explains the other three. No write is attempted.</p></li>
+    </ol>
+    <p><b>Demo:</b> Show the preview and explain each exclusion. Stop here for feedback. Compare the result with an authorised live read, without copying live records into the fixture.</p>
+    <div class="local-access"></div>
+
+    <h3>2 · Actionable — review and approve in practice</h3>
+    <ol start="7">
+      <li><strong>Save a proposal, not a command to replay.</strong> Have <code>dipper run hide</code> return an ID. Store the exact target, change, evidence, rule version and proposer in a durable record outside the editable workspace. Start history here, before enabling writes.
+        <p><b>Check:</b> After restarting, <code>dipper show ID</code> reproduces what the reviewer will see. Editing workspace files cannot change a saved proposal.</p></li>
+      <li><strong>Separate approval from suggestion.</strong> Require an independently authenticated owner to approve the exact proposal. Enforce the allowed action and collection outside the agent’s control. A different CLI flag is not a different identity.
+        <p><b>Check:</b> <code>dipper approve ID</code> fails for the proposer. The owner can approve one removal, not a price change or a different target. Approval alone sends nothing.</p></li>
+    </ol>
+
+    <p><b>Demo:</b> Let a reviewer inspect the evidence and approve or reject the exact removal in the practice environment. Show the decision after a restart. No write path is needed yet.</p>
+
+    <h3>3 · Trustworthy — make one safe change and survive failure</h3>
+    <ol start="9">
+      <li><strong>Enable one guarded write.</strong> Before dispatch, recheck permission, approval and current stock. Atomically claim the proposal and persist the attempt before calling the store. Verify membership after the change.
+        <p><b>Check:</b> Concurrent <code>dipper apply ID</code> calls produce one removal in the fixture. Restocking or revoking access before execution prevents it.</p></li>
+      <li><strong>Recover without guessing.</strong> Drop a reply after the fixture acts. Also crash after recording intent but before sending. Treat unresolved attempts as unknown. Reconcile using reliable store evidence or ask the owner; never resend on restart.</li>
+    </ol>
+    <p><b>Demo:</b> <code>dipper history ID</code> shows the evidence, decision, attempt and verified or unknown outcome in both cases. Repeat the approved flow against an external test store with invented products. If the connector cannot enforce a required limit, leave the write disabled.</p>
+    <p class="foot">Use the <a href="#progress/job-hide">Job 1 acceptance checks</a> to decide when to move on. Plan the engineering steps for the next job around what this one actually proved.</p>
+  </article>
+</main>
+
+<script src="map.js"></script>
+<script src="progress.js"></script>
+<script>
+  const data = window.DIPPER_MAP, progress = window.DIPPER_PROGRESS;
+  const $ = (id) => document.getElementById(id);
+  const map = $("map"), detail = $("detail");
+
+  // el("button.cell", {props}, ...children) keeps all text out of innerHTML.
+  function el(spec, props = {}, ...children) {
+    const [tag, ...classes] = spec.split(".");
+    const node = document.createElement(tag);
+    node.className = classes.join(" ");
+    for (const [k, v] of Object.entries(props)) k in node ? (node[k] = v) : node.setAttribute(k, v);
+    node.append(...children.filter((c) => c != null));
+    return node;
+  }
+
+  // Private permissions are local context, not product capabilities or proof of connectivity.
+  if (location.protocol === "file:") {
+    const access = el("script", { src: "access.local.js" });
+    access.onload = () => {
+      const { title, note, reference, guides } = window.DIPPER_ACCESS;
+      for (const panel of document.querySelectorAll(".local-access")) {
+        panel.append(el("strong", {}, title), el("p", {}, note), el("p", {},
+          el("a", { href: reference }, "Stack overview"), " · ", el("a", { href: guides }, "Source guides")));
+      }
+    };
+    document.head.append(access);
+  }
+
+  // Every clickable thing has one id: "read", "read.live", "watch" or "watch.read".
+  const things = new Map();
+  const link = (id, spec, ...children) => el(spec, { type: "button", id: "at-" + id, onclick: () => pick(id) }, ...children);
+
+  const steps = el("div.row.steps", {}, el("div"));
+  const branches = el("div.row", {}, el("p.side", {}, "Ways to do it"));
+  for (const s of data.steps) {
+    things.set(s.id, { type: "step", s });
+    steps.append(link(s.id, "button.step", el("span.knot"), el("b", {}, s.name), el("small", {}, s.line)));
+    const list = el("div.branches");
+    let kind;
+    for (const b of s.branches) {
+      if (b.group !== kind) list.append(el("p.kind", {}, (kind = b.group)));
+      things.set(s.id + "." + b.id, { type: "branch", s, b });
+      list.append(link(s.id + "." + b.id, "button.branch", b.name));
+    }
+    branches.append(list);
+  }
+  map.append(steps, branches);
+  let group;
+  for (const l of data.layers) {
+    if (l.group !== group) {
+      const g = data.groups.find((x) => x.id === (group = l.group));
+      things.set(g.id, { type: "group", g });
+      map.append(link(g.id, "button.group", el("b", {}, g.name), el("span", {}, g.line)));
+    }
+    things.set(l.id, { type: "layer", l });
+    const row = el("div.row.layer", {}, link(l.id, "button.name", el("b", {}, l.name)));
+    for (const s of data.steps) {
+      const c = l.cells[s.id];
+      if (!c) { row.append(el("div")); continue; }
+      things.set(l.id + "." + s.id, { type: "cell", l, s, c });
+      row.append(el("div", {}, link(l.id + "." + s.id, "button.cell", c.ask)));
+    }
+    map.append(row);
+  }
+  things.set(data.base.id, { type: "base" });
+  map.append(link(data.base.id, "button.base", el("b", {}, data.base.name), el("span", {}, data.base.line)));
+  for (const l of data.links) things.set(l.id, { type: "link", l });
+  for (const goal of data.goals) $("jobs").append(el("div", { id: "goal-" + goal }, el("span", {}, goal)));
+  // The build order, which progress.js decides. A job missing from it goes last, and the page says so.
+  const planOf = (job) => progress.plan.find((p) => p.job === job.id);
+  const place = (job) => progress.plan.findIndex((p) => p.job === job.id) + 1 || "?";
+  const ordered = [...data.jobs].sort((a, b) => (planOf(a) ? place(a) : Infinity) - (planOf(b) ? place(b) : Infinity));
+  for (const j of ordered) {
+    things.set("job-" + j.id, { type: "job", j });
+    $("goal-" + j.goal).append(el("button", { type: "button", id: "at-job-" + j.id, "aria-pressed": "false",
+      onclick: () => go(location.hash === "#job-" + j.id ? "" : "job-" + j.id) }, el("span.n", {}, `${place(j)} `), j.name));
+  }
+
+  function draw(on) {
+    const box = map.getBoundingClientRect(), at = {};
+    for (const s of data.steps) {
+      const k = $("at-" + s.id).querySelector(".knot").getBoundingClientRect();
+      at[s.id] = { x: k.left + k.width / 2 - box.left, y: k.top + k.height / 2 - box.top };
+    }
+    const NS = "http://www.w3.org/2000/svg";
+    const make = (tag, attrs, text) => {
+      const n = document.createElementNS(NS, tag);
+      for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+      if (text) n.textContent = text;
+      return n;
+    };
+    const first = at[data.steps[0].id], last = at[data.steps.at(-1).id];
+    const out = [make("path", { class: "spine", d: `M${first.x} ${first.y}H${last.x}` })];
+    data.links.forEach((l, i) => {
+      const back = at[l.to].x < at[l.from].x ? -1 : 1, r = 10;
+      const x1 = at[l.from].x + back * 6, x2 = at[l.to].x + back * 6, y = first.y - 18, top = first.y - 46 - i * 34;
+      const g = make("g", { class: on.has(l.id) ? "on" : "" });
+      g.append(
+        make("path", { class: "link", d: `M${x1} ${y}V${top + r}Q${x1} ${top} ${x1 + back * r} ${top}H${x2 - back * r}Q${x2} ${top} ${x2} ${top + r}V${y - 6}` }),
+        make("path", { class: "head", d: `M${x2 - 5} ${y - 8}h10l-5 8z` }),
+        make("text", { x: x1 + (x2 - x1) * (l.at ?? 0.5), y: top + 4 }, l.label));
+      g.lastChild.addEventListener("click", () => pick(l.id));
+      out.push(g);
+    });
+    $("lines").replaceChildren(...out);
+  }
+
+  // While a job is traced, the hash is "job-tickets/read.events", so the trail stays lit.
+  // The progress tab puts "progress/" in front: "progress/job-tickets".
+  const tabs = ["map", "progress", "build", "principles"];
+  function selection() {
+    const path = location.hash.slice(1).split("/");
+    const tab = tabs.includes(path[0]) ? path.shift() : "map";
+    const [a, b] = path;
+    const job = things.get(a)?.type === "job" ? things.get(a).j : null;
+    return { tab, job, id: job ? b : a };
+  }
+  function pick(id) {
+    const { job } = selection();
+    go(job ? `job-${job.id}/${id}` : id);
+  }
+  const nameOf = (id) => {
+    const t = things.get(id);
+    return !t ? id : t.type === "link" ? t.l.label : t.type === "branch" ? t.b.name : t.type === "cell" ? t.c.ask : t.s.name;
+  };
+
+  // Why a job uses this part. A step, row or group gathers the reasons inside it.
+  function because(job, id) {
+    const t = things.get(id);
+    const inside = (k) => k === id || (t.type === "layer" && k.startsWith(id + ".")) ||
+      (t.type === "group" && things.get(k)?.type === "cell" && things.get(k).l.group === id);
+    const found = job.stops.flatMap((p) => t.type === "step"
+      ? (p.step === id ? [[p.text]] : [])
+      : Object.entries(p.on).filter(([k]) => inside(k)).map(([k, why]) => [why, k]));
+    const back = el("button.back", { type: "button", onclick: () => go("job-" + job.id) }, "← " + job.name);
+    if (t.type === "base") return [back];
+    return [back, el("div.why", {}, el("h3", {}, found.length ? "Why this job uses it" : "Not used in this job"),
+      ...(found.length > 1 || (found[0]?.[1] ?? id) !== id
+        ? [el("dl", {}, ...found.flatMap(([why, k]) => [k ? el("dt", {}, things.get(k).c.ask) : null, el("dd", {}, why)]).filter(Boolean))]
+        : found.map(([why]) => el("p", {}, why))))];
+  }
+
+  const part = (title, ...body) => [el("h3", {}, title), ...body];
+
+  function describe(t) {
+    if (!t) return [
+      el("h2", {}, "How to read this"),
+      el("p", {}, "Follow the line from left to right. A step moves data or changes its form. The rows underneath apply at every step. The server at the bottom runs it all."),
+      ...part("Rules for every job", el("p", {}, "Make every operation available through a CLI a business owner can understand. Keep business rules in plain files in Git, service details in connectors and the engine independent of any one AI, database or tool."),
+        el("p", {}, "Enforce limits in code, keep credentials out of the AI’s reach and verify outcomes rather than guessing. From the first saved copy, track its source, who may read it and how to remove it.")),
+      ...part("Start here", el("p", {}, "Pick a job above to trace its full path. The numbers show build order. Open Progress to see what to build first and what can wait.")),
+    ];
+    if (t.type === "link") return [el("h2", {}, t.l.label[0].toUpperCase() + t.l.label.slice(1)), el("p", {}, t.l.does)];
+    if (t.type === "step") return [
+      el("h2", {}, t.s.name), el("p", {}, t.s.line + "."),
+      ...part("Same step, different data", el("dl", {}, ...Object.entries(t.s.kinds).flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)]))),
+    ];
+    if (t.type === "branch") return [
+      el("p.where", {}, t.s.name), el("h2", {}, t.b.name), el("p", {}, t.b.does),
+      ...part("Dead simple means", el("p", {}, t.b.simple)),
+    ];
+    if (t.type === "base") return [
+      el("h2", {}, data.base.name), el("p", {}, data.base.line),
+      ...Object.entries(data.base.parts).flatMap(([k, v]) => part(k, el("p", {}, v))),
+    ];
+    if (t.type === "group") return [
+      el("h2", {}, t.g.name), el("p", {}, t.g.line),
+      ...part("What it is", el("p", {}, t.g.does)), ...part("For example", el("p", {}, t.g.example)),
+      ...part("Made of", el("dl", {}, ...data.layers.filter((l) => l.group === t.g.id).flatMap((l) => [el("dt", {}, l.name), el("dd", {}, l.line)]))),
+    ];
+    if (t.type === "layer") return [
+      el("h2", {}, t.l.name), el("p", {}, t.l.line + "."),
+      ...part("At each step", el("dl", {}, ...data.steps.filter((s) => t.l.cells[s.id]).flatMap((s) => [el("dt", {}, s.name), el("dd", {}, t.l.cells[s.id].ask)]))),
+    ];
+    if (t.type === "cell") return [
+      el("p.where", {}, `${t.l.name} at ${t.s.name}`), el("h2", {}, t.c.ask), el("p", {}, t.c.does),
+    ];
+    return [
+      el("p.where", {}, "Tracing a job"), el("h2", {}, t.j.name),
+      el("ol", {}, ...t.j.stops.map((p) => el("li", {}, el("b", {}, data.steps.find((s) => s.id === p.step).name), p.text,
+        el("div.chips", {}, ...Object.keys(p.on).map((k) => el("button", { type: "button", onclick: () => pick(k) }, nameOf(k))))))),
+      el("p.where", {}, "Select anything highlighted to see why it's there."),
+    ];
+  }
+
+  const STATUS = { done: "Done", doing: "In progress", todo: "Not started" };
+  const piecesOf = (job) => job.stops.flatMap((p) => Object.keys(p.on));
+  const entryOf = (job, id) => progress.jobs[job.id]?.pieces[id] ?? { status: "todo" };
+  const required = (job) => planOf(job)?.stages.filter((s) => !s.later).flatMap((s) => s.pieces) ?? [];
+  function tally(job) {
+    const n = { done: 0, doing: 0, todo: 0 };
+    for (const id of required(job)) n[entryOf(job, id).status]++;
+    for (const check of progress.jobs[job.id]?.doneWhen ?? []) n[check.status ?? "todo"]++;
+    return n;
+  }
+  const next = ordered.find((j) => tally(j).todo || tally(j).doing);
+  const count = (n) => n.done || n.doing
+    ? [n.done && `${n.done} done`, n.doing && `${n.doing} in progress`, n.todo && `${n.todo} not started`].filter(Boolean).join(", ")
+    : "Not started";
+  const mark = (status) => el("span.status." + status, {}, el("i"), STATUS[status]);
+  const files = (label, paths) => paths?.length
+    ? el("p.files", {}, label + " ", ...paths.flatMap((p, i) => [i ? ", " : "", el("a", { href: "../../" + p }, p)])) : null;
+  const evidence = (e) => [files(e.status === "todo" ? "Start from" : "Files", e.files), files("Tested by", e.tests)];
+
+  // The list is redrawn on every choice, so put the focus back. On a narrow screen the job is below the list.
+  function open(job) {
+    go("progress/job-" + job.id);
+    $("list").querySelector("[aria-pressed=true]").focus({ preventScroll: true });
+    if ($("job").offsetTop > $("list").offsetTop) $("job").scrollIntoView();
+    else scrollTo(0, 0);
+  }
+
+  function showProgress(job) {
+    $("list").replaceChildren(el("p", {}, "Build from scratch. Bars count required steps and CLI checks, not later work."), ...ordered.flatMap((j) => {
+      const n = tally(j);
+      const phase = planOf(j)?.phase;
+      return [...(phase ? [el("h3", {}, phase)] : []), el("button", { type: "button", "aria-pressed": String(j === job), onclick: () => open(j) },
+        el("b", {}, `${place(j)}. ${j.name}`), j === next ? el("span.start", {}, "Next") : null,
+        el("span.bar", { "aria-hidden": "true" }, ...["done", "doing", "todo"].flatMap((s) => Array.from({ length: n[s] }, () => el("i." + s)))),
+        el("small", {}, count(n)))];
+    }));
+    const about = progress.jobs[job.id] ?? {}, plan = planOf(job);
+    const stepOf = (id) => data.steps.find((s) => s.id === job.stops.find((p) => id in p.on).step).name;
+    const first = required(job).find((id) => entryOf(job, id).status !== "done");
+    let n = 0;
+    $("job").replaceChildren(
+      el("h2", {}, `${place(job)}. ${job.name}`),
+      el("p", {}, el("b", {}, "First version: "), about.summary),
+      plan ? el("p", {}, el("b", {}, "Why now: "), plan.why) : null,
+      ...(job.id === "hide" ? [el("p", {}, el("a", { href: "#build/job-hide" }, "Build this from a Go template →"))] : []),
+      el("p", {}, el("b", {}, "How to test business value: "), about.proof),
+      ...(about.doneWhen ? [el("h3", {}, "CLI checks before moving on"), ...about.doneWhen.map((e) => {
+        const status = e.status ?? "todo";
+        return el("div.piece", {}, mark(status), el("div", {}, e.text, ...evidence({ ...e, status }).filter(Boolean)));
+      })] : []),
+      ...(plan?.stages ?? []).flatMap((stage, i) => [
+        el("h3", {}, el("span", {}, stage.later ? "Later: " : `Stage ${i + 1}: `), stage.goal),
+        ...stage.pieces.filter((id) => piecesOf(job).includes(id)).map((id) => {
+          const e = entryOf(job, id), why = job.stops.find((p) => id in p.on).on[id];
+          return el("div.piece", {}, mark(e.status), el("div", {},
+            el("button", { type: "button", title: "See it on the map", onclick: () => { go(`job-${job.id}/${id}`); scrollTo(0, 0); } }, el("b", {}, el("span.n", {}, `${++n}. ${stepOf(id)}: `), nameOf(id)[0].toUpperCase() + nameOf(id).slice(1))),
+            id === first ? el("span.start", {}, "Start here") : null,
+            el("p.need", {}, why),
+            e.note ? el("p", {}, e.note) : null,
+            e.missing ? el("p", {}, el("b", {}, "Still missing: "), e.missing) : null,
+            ...evidence(e)));
+        }),
+      ]),
+      el("p.foot", {}, `Rebuild plan · ${progress.checked}. Use invented data. Done requires a passing test, not a claim of business value.`));
+  }
+
+  for (const tab of tabs) $("tab-" + tab).onclick = () => {
+    const { job } = selection();
+    go([tab !== "map" && tab, job && "job-" + job.id].filter(Boolean).join("/"));
+  };
+
+  let current = new Set();
+  function show() {
+    const { tab, job, id } = selection();
+    $("map-view").hidden = $("jobs").hidden = tab !== "map";
+    $("progress").hidden = tab !== "progress";
+    for (const guide of document.querySelectorAll(".guide")) guide.hidden = guide.id !== tab;
+    for (const t of tabs) $("tab-" + t).setAttribute("aria-selected", String(t === tab));
+    if (tab === "build" || tab === "principles") return;
+    if (tab === "progress") return showProgress(job ?? next ?? ordered[0]);
+    current = new Set(job ? job.stops.flatMap((p) => [p.step, ...Object.keys(p.on)]) : []);
+    map.classList.toggle("tracing", !!job);
+    for (const key of things.keys()) {
+      const n = $("at-" + key);
+      if (!n) continue; // Links are drawn, not built.
+      n.classList.toggle("on", current.has(key));
+      n.classList.toggle("picked", key === id);
+      if (key.startsWith("job-")) n.setAttribute("aria-pressed", String(key === "job-" + job?.id));
+    }
+    const t = things.get(id);
+    detail.replaceChildren(...(job && t ? because(job, id) : []), ...describe(t ?? (job && { type: "job", j: job })));
+    draw(current);
+  }
+  function go(id) {
+    history.replaceState(null, "", id ? "#" + id : location.pathname + location.search);
+    show();
+  }
+  addEventListener("hashchange", () => { show(); scrollTo(0, 0); });
+  new ResizeObserver(() => draw(current)).observe(map);
+
+  // A typo in map.js should be obvious, not a silent gap.
+  const known = new Set(things.keys());
+  const bad = data.jobs.flatMap((j) => j.stops.flatMap((p) => [p.step, ...Object.keys(p.on)])).filter((k) => !known.has(k));
+  const stray = Object.entries(progress.jobs).flatMap(([id, about]) => {
+    const job = things.get("job-" + id)?.j;
+    return job ? Object.keys(about.pieces).filter((k) => !piecesOf(job).includes(k)).map((k) => id + " " + k) : [id];
+  });
+  // The plan has to include every job, and every piece of it, exactly once.
+  const twice = (list) => list.filter((x, i) => list.indexOf(x) !== i);
+  const gaps = data.jobs.filter((j) => !planOf(j)).map((j) => j.id).concat(twice(progress.plan.map((p) => p.job)));
+  for (const { job: id, stages } of progress.plan) {
+    const job = things.get("job-" + id)?.j, listed = stages.flatMap((s) => s.pieces);
+    if (!job) { stray.push(id); continue; }
+    stray.push(...listed.filter((k) => !piecesOf(job).includes(k)).map((k) => id + " " + k));
+    gaps.push(...piecesOf(job).filter((k) => !listed.includes(k)).concat(twice(listed)).map((k) => id + " " + k));
+  }
+  show();
+  if (gaps.length) document.body.prepend(el("p", { role: "alert" }, "The plan in progress.js misses or repeats: " + gaps.join(", ")));
+  for (const [file, names] of [["map.js", bad], ["progress.js", stray]])
+    if (names.length) document.body.prepend(el("p", { role: "alert" }, `${file} names unknown parts: ${names.join(", ")}`));
+</script>
+</body>
+</html>

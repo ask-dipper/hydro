@@ -3,7 +3,7 @@
 /playground/
 .DS_Store
 /.pi/pr-reviews/
-/evals/**/__pycache__/
-# Published inputs are private. Keep database files out of example commits.
-**/sources/*.db*
-**/sources/*.sqlite*
+.env
+.env.*
+# Private access notes for the local roadmap only.
+/docs/map/access.local.js

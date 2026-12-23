@@ -1,4 +1,0 @@
-reads: orders
-collection: orders
-key: [name]
-destination: local
