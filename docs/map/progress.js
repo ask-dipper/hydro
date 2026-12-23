@@ -1,7 +1,7 @@
 // Build order for a new implementation. Unlisted statuses default to todo.
 // Later stages stay on the map but do not block the next job. Keep the data after = as JSON.
 window.HYDRO_PROGRESS = {
-  "checked": "2026-12-22",
+  "checked": "2026-12-23",
   "plan": [
     {"job": "hide", "why": "One reversible change tests the whole path from evidence to independent approval. No warehouse or scheduler needed.", "phase": "1 · Do useful work safely", "stages": [
       {"goal": "Read stock and collection membership in a practice store with scoped credentials", "pieces": ["access.connect", "connect.service", "read.live"]},
@@ -106,9 +106,9 @@ window.HYDRO_PROGRESS = {
         {"text": "Trustworthy · Drop the reply after the store acts, then restart and repeat the command. Report unknown, never resend blindly, and require verification or human resolution.", "status": "done", "files": ["internal/broker/apply.go"], "tests": ["cmd/hydro/apply_test.go"]}
       ],
       "pieces": {
-        "access.connect": {"status": "doing", "note": "The owner's process holds the token, refuses one that can do more than the owner allowed and answers only fixed requests.",
-          "missing": "Before using a real store: renew tokens while running, accept only the three listed read permissions, and set up a separate account on the owner's Mac. The separation is tested on Linux only (2026-12-22).",
-          "files": ["internal/broker/broker.go", "internal/cli/store.go"], "tests": ["cmd/hydro/store_test.go", "scripts/test-accounts.sh"]},
+        "access.connect": {"status": "doing", "note": "The owner's process holds the token, refuses one that can do more than the owner allowed and answers only fixed requests. Given a Shopify app's login, it gets a new token before the current one runs out.",
+          "missing": "Before using a real store: accept only the three listed read permissions, and set up a separate account on the owner's Mac. The separation is tested on Linux only (2026-12-22).",
+          "files": ["internal/broker/broker.go", "internal/cli/store.go", "internal/shopify/login.go"], "tests": ["cmd/hydro/store_test.go", "scripts/test-accounts.sh"]},
         "connect.service": {"status": "done", "note": "Hydro read a Shopify development store on 2026-12-22 and judged all three made-up products correctly. The tests use an invented store. No shop with customers has been read.",
           "files": ["internal/shopify/shopify.go", "internal/practice/practice.go"], "tests": ["cmd/hydro/store_test.go", "internal/shopify/shopify_test.go"]},
         "read.live": {"status": "done", "note": "Every command reads the store again. An interrupted read, or one that returns the same product twice, is discarded.",
@@ -125,9 +125,8 @@ window.HYDRO_PROGRESS = {
           "files": ["internal/broker/proposals.go"], "tests": ["cmd/hydro/proposal_test.go"]},
         "decide.read": {"status": "done", "note": "A real model, gpt-6.2-sol, did the job in the invented store on 2026-12-22 for under one cent. Hydro knows each agent by its own connection and checks its list of allowed tools on every request. The first agent gets Hydro commands only: no shell, files or web. The agent's program stops a run before a request could pass its spending limit. A gateway holds the model's key and is the only thing the agent can reach.", "files": ["internal/broker/agents.go", "agent/budget.mjs", "agent/gateway.mjs"], "tests": ["cmd/hydro/agent_test.go", "scripts/test-agent.sh"]},
         "run.read": {"status": "done", "files": ["agent/main.mjs", "internal/broker/proposals.go"], "tests": ["scripts/test-agent.sh", "cmd/hydro/proposal_test.go"], "note": "A killed agent continues the same run, and Hydro answers a repeated request with its first answer. Pi Durable keeps the agent's state, waits and retries. Hydro keeps the rules, approvals and records, so nothing important depends on the agent's memory."},
-        "handoff.read": {"status": "doing", "note": "A file says how often to check a job. Hydro checks without a model, and wakes the agent only when the job would change something new. An interrupted run is continued, not repeated. A change that is already waiting for the owner keeps its proposal.",
-          "missing": "It woke the agent in a Shopify development store within 20 seconds of a product selling out. Waking at a set time of day isn't built, and the store's token lasts only 24 hours (2026-12-22).",
-          "files": ["internal/cli/watch.go", "examples/hide-sold-out/triggers/hide.json"], "tests": ["cmd/hydro/watch_test.go", "scripts/test-agent.sh"]},
+        "handoff.read": {"status": "done", "note": "A file says how often to check a job, or at which times to wake the agent. A check uses no model, and wakes the agent only when the job would change something new. After a gap, only the newest missed time runs. An interrupted run is continued, not repeated. A change that is already waiting for the owner keeps its proposal. On 2026-12-22 a check woke the agent in a Shopify development store within 20 seconds of a product selling out. Set times are tested with an invented store.",
+          "files": ["internal/cli/watch.go", "examples/hide-sold-out/triggers/hide.json", "examples/reorder/triggers/reorder.json"], "tests": ["cmd/hydro/watch_test.go", "scripts/test-agent.sh"]},
         "record.deliver": {"status": "done", "note": "Each proposal keeps the exact change, evidence, rule and agent in the owner's folder. The decision, the attempt and the outcome are saved beside it, and hydro show prints them all.",
           "files": ["internal/broker/proposals.go", "internal/broker/apply.go"], "tests": ["cmd/hydro/proposal_test.go", "cmd/hydro/apply_test.go"]},
         "run.deliver": {"status": "done", "note": "Hydro saves the attempt before asking the store. After that it only checks, even if the reply was lost or it crashed. A product that is still there means unknown, and trying again takes a new approval.",
@@ -140,10 +139,36 @@ window.HYDRO_PROGRESS = {
       "summary": "Show how many days of stock remain and suggest a quantity. Keep the purchasing destination in a sandbox.",
       "proof": "Have a buyer compare suggestions with past decisions and subsequent demand. Count corrections and time spent reviewing.",
       "doneWhen": [
-        {"text": "Given known sales, returns and samples, show the calculation, assumptions and units. Flag incomplete history or zero demand instead of inventing a date."},
-        {"text": "Reject an over-budget order. Send only the approved quantity and price to a sandbox; repeating the command cannot place another order."}
+        {"text": "Given known sales, returns and samples, show the calculation, assumptions and units. Flag incomplete history or zero demand instead of inventing a date.", "status": "doing",
+          "missing": "Free samples count as sales. The preview shows the arithmetic, takes returns off, leaves out test and cancelled orders, and gives a reason instead of a quantity for short history or no sales (2026-12-23).",
+          "files": ["internal/reorder/reorder.go", "internal/cli/reorder.go", "examples/reorder/jobs/reorder.json"], "tests": ["cmd/hydro/reorder_test.go", "internal/reorder/reorder_test.go"]},
+        {"text": "Reject an over-budget order. Send only the approved quantity and price to a sandbox; repeating the command cannot place another order.", "status": "doing",
+          "missing": "An approved order goes to a CSV file in the owner's folder, not to a purchasing sandbox. Hydro refuses an order over budget, writes exactly what was approved and writes it once (2026-12-23).",
+          "files": ["internal/broker/orders.go"], "tests": ["cmd/hydro/order_test.go"]}
       ],
-      "pieces": {}
+      "pieces": {
+        "connect.service": {"status": "done", "note": "Sales come through the same connection as stock, and need the read_orders permission. The tests use an invented store. No shop with customers has been read.",
+          "files": ["internal/shopify/sales.go", "internal/practice/restock.go"], "tests": ["cmd/hydro/reorder_test.go"]},
+        "decide.read": {"status": "done", "note": "The job states how many days of sales to read, up to 60. An agent needs the read sales tool, and sees what sold but nothing about who bought it.",
+          "files": ["internal/broker/agents.go", "internal/reorder/reorder.go"], "tests": ["cmd/hydro/reorder_test.go", "internal/reorder/reorder_test.go"]},
+        "read.live": {"status": "done", "note": "Each run reads stock and sales again. An interrupted read of the sales is discarded.",
+          "files": ["internal/shopify/sales.go"], "tests": ["cmd/hydro/reorder_test.go"]},
+        "skip": {"status": "done", "note": "A preview saves nothing.", "files": ["internal/cli/reorder.go"], "tests": ["cmd/hydro/reorder_test.go"]},
+        "define.transform": {"status": "doing", "note": "Returns are taken off. Test and cancelled orders don't count.",
+          "missing": "Free samples count as sales, and the owner can't change what counts (2026-12-23).",
+          "files": ["internal/shopify/sales.go", "internal/reorder/reorder.go"], "tests": ["cmd/hydro/reorder_test.go"]},
+        "transform.shape": {"status": "done", "note": "Units sold per whole day, in the shop's own time zone.",
+          "files": ["internal/stock/sales.go", "internal/reorder/reorder.go"], "tests": ["cmd/hydro/reorder_test.go", "internal/reorder/reorder_test.go"]},
+        "transform.project": {"status": "done", "note": "Code works out the days left and the quantity, and marks what an average hides, such as one large order. An agent can propose other quantities, each with a reason. scripts/reorder-trial.sh compares those with the arithmetic in invented stores. No buyer has checked a suggestion yet.",
+          "files": ["internal/reorder/reorder.go", "scripts/reorder-trial.sh"], "tests": ["internal/reorder/reorder_test.go", "cmd/hydro/reorder_test.go"]},
+        "decide.deliver": {"status": "done", "note": "The owner sets a budget when starting Hydro, and approves the whole order. Hydro checks the budget, stock and costs again before writing it. For 30 days a rejection answers the same proposal.",
+          "files": ["internal/broker/orders.go", "internal/broker/proposals.go"], "tests": ["cmd/hydro/order_test.go"]},
+        "run.deliver": {"status": "done", "note": "Hydro saves the attempt first. Repeating the command finishes an interrupted file and never writes a second order. It then counts the order as on the way until the delivery is due.",
+          "files": ["internal/broker/orders.go"], "tests": ["cmd/hydro/order_test.go"]},
+        "deliver.system": {"status": "doing", "note": "An approved order becomes a CSV file, which Hydro sends to nobody.",
+          "missing": "Send the order to a purchasing sandbox and check that it arrived (2026-12-23).",
+          "files": ["internal/broker/orders.go"], "tests": ["cmd/hydro/order_test.go"]}
+      }
     },
     "notes": {
       "summary": "Use one invented page of notes. Show proposed tasks beside the words that support them, without needing recordings or a background sync.",

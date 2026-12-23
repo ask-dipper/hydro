@@ -1,166 +1,168 @@
-# Hydro
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/hydro-dark.png">
+    <img src="docs/hydro.png" width="190" alt="Hydro">
+  </picture>
+</h1>
 
-Hydro is a planned CLI for running repeatable business jobs. The owner defines a job in plain files. A person or an agent can propose a change, but code enforces the owner's limits and records the outcome.
+<p align="center"><strong>Run repeatable business jobs from plain files, with every change checked, approved and recorded.</strong></p>
 
-**Current state:** the CLI can preview which sold-out products to remove from one collection, and explain why every other product stays. It can save each removal as a proposal for someone to review. The store's owner can approve or reject one, then apply it. Hydro removes the product once and checks the result. An agent in its own container can do the job when asked, with a real OpenAI model or a scripted one. The automated tests use an invented store. The whole job, from the agent's proposal to the approved removal, has also worked in a Shopify development store. It refuses to change a shop with real customers.
+<p align="center">
+  You write down a job. A person or an AI agent works out what to change.<br>
+  Hydro enforces your limits, waits for your yes, acts once and checks the result.
+</p>
 
-## Try it
+<p align="center">
+  <a href="#quickstart">Quickstart</a> ·
+  <a href="docs/guide.md">Read the guide</a> ·
+  <a href="#roadmap">See the roadmap</a> ·
+  <a href="https://github.com/ask-dipper/dipper">Meet Dipper</a>
+</p>
 
-Install Go, [just](https://just.systems) and [direnv](https://direnv.net), including direnv's shell hook. Then, from the repository root:
+> [!WARNING]
+> **Public preview.** Hydro is early software that changes quickly. Expect bugs, edge cases
+> and frequent breaking changes, and read the [changelog](CHANGELOG.md) before you update.
+> It changes only the invented store in this repository and Shopify development stores, and
+> refuses to change a shop with real customers. When something breaks or looks wrong, please
+> [open an issue](https://github.com/ask-dipper/hydro/issues/new).
 
-```sh
-just setup      # once per clone
-hydro --help
+## What Hydro does
+
+- **Keeps jobs in files you own.** A short JSON file says what the job may touch and which
+  rule to follow. `hydro validate` names any field that's wrong.
+- **Shows its work.** A preview lists every suggested change with the evidence behind it,
+  and explains why everything else stays as it is.
+- **Separates asking from approving.** Anyone you allow can propose a change. Only the
+  account that holds the store's token can approve it.
+- **Acts once.** Before an approved change, Hydro reads the stock again and saves the attempt.
+  Repeating the command never repeats the change. If Hydro can't tell what happened, it says so.
+- **Gives agents tools, not credentials.** An agent gets only the Hydro commands you list for it.
+  It never sees the store's token. AI is optional: every command works without it.
+- **Wakes an agent when there's work.** Start one when something new sells out, or at set
+  times such as Mondays at 07:30.
+
+## Jobs you can run
+
+| Job | What it proposes | What happens after you approve |
+| --- | --- | --- |
+| [Hide sold-out products](docs/guide.md#hide-sold-out-products) | Removing each sold-out product from one collection. Preorders and missing counts stay. | Hydro removes the product from the collection, then checks that it's gone. |
+| [Reorder stock](docs/guide.md#reorder-stock) | One order, with quantities worked out from sales, stock and deliveries, within your budget. | Hydro writes the order to a CSV file. It sends the order to nobody, so placing it is up to you. |
+
+A reorder shows its arithmetic and marks what an average hides with `?`. This is from the
+invented store:
+
+```text
+"Lantern Tote" gid://shopify/Product/2003 SKU "DT-03": 45
+  - sold 77 in 60 days, about 1.3 a day
+  - 12 in stock and 0 on the way, about 9 days' worth; to last 14 days of delivery and 30 after it takes 57, so order 45
+  ? one order on 2026-12-02 was 60 of the 77 sold
+  ? the last 14 days sold 0.3 a day, against 1.6 before that
+  - 45 at 11.00 each is 495.00 USD
 ```
 
-`hydro` works anywhere inside the repository and rebuilds itself when the code changes. Without direnv, run `scripts/bin/hydro` instead.
+A person or an agent can propose a different quantity, with a reason. You see both numbers
+before you decide.
 
-### First demo
+## Quickstart
+
+Install Go (see [go.mod](go.mod) for the version), [just](https://just.systems) and
+[direnv](https://direnv.net), including direnv's shell hook. Then, from a local copy of this repo:
 
 ```sh
+just setup   # once per clone
 just demo
 ```
 
-This starts an invented store with four products, then previews the job in `playground/demo` and saves a proposal in `playground/demo-records`. It connects as an agent called `stock-bot`. One product is sold out. The others stay: one accepts preorders, one has a missing count and one is in stock at a second location. While the demo waits, edit `playground/demo/jobs/hide.json` in another terminal and run `hydro run hide --preview` there again. The demo keeps your edits. Delete `playground/demo*` to start over.
+The demo starts an invented store with four products, one of them sold out. It needs no
+account, token or AI. It connects as an agent called `stock-bot`, previews the hide job,
+saves a proposal, then tries to approve its own proposal and is refused.
 
-### Define a job
+While the demo waits, open another terminal and be the owner. The demo prints these
+commands with the proposal's ID filled in:
 
-`hydro init` creates a workspace, `hydro validate` names any invalid field, `hydro inspect jobs` lists the jobs, and [examples/hide-sold-out](examples/hide-sold-out) is a complete one. Its rule is in `jobs/hide.json`:
+```sh
+cd playground/demo
+hydro approve ID --records ../demo-records
+hydro apply ID --records ../demo-records
+```
 
-| Field | Meaning |
+`hydro` works anywhere inside the repository and rebuilds itself when the code changes.
+Without direnv, run `scripts/bin/hydro` from the repository's root instead.
+
+## Go further
+
+| To do this | Read |
 | --- | --- |
-| `remove_from_collection` | The collection's Shopify ID. |
-| `when_sold_out.max_available` | The highest count, for any variant at any location, that still means sold out. |
-| `when_sold_out.keep_preorders` | Whether to keep a product that accepts orders when none is available. |
+| Write your own hide or reorder job | [Define a job](docs/guide.md#define-a-job) |
+| Review, approve and apply a change | [Decide on a proposal](docs/guide.md#decide-on-a-proposal) |
+| Use a Shopify development store | [Connect a store](docs/guide.md#connect-a-store) |
+| Give an agent its own connection and limits | [Let an agent connect](docs/guide.md#let-an-agent-connect) |
+| Run an agent in a container, with a scripted or OpenAI model | [Ask an agent](docs/guide.md#ask-an-agent) |
+| Wake an agent when stock runs out or at set times | [Run an agent on a schedule](docs/guide.md#run-an-agent-on-a-schedule) |
 
-A missing count always keeps the product, whatever the rule says.
+**Keep the owner and the agent apart.** Hydro can only tell them apart if they use different
+accounts. A program running under your own account can approve proposals. Read
+[the limit](docs/guide.md#keep-the-owner-and-the-agent-apart) before you let an agent use a
+real store.
 
-### Save a proposal
+## Hydro and Dipper
 
-```sh
-hydro run hide        # save one proposal for each suggested removal
-hydro show ID         # show what would change, why, and the stock when it was read
-```
-
-The owner's `hydro serve` reads the store and applies the rule itself, so a workspace can't supply its own evidence. It saves each proposal with the exact rule used. Later edits to the workspace don't change it. Running the job again saves new proposals. To repeat a request safely, for example after a crash, give it a name with `hydro run hide --request ID`. The same agent, job and ID always get the first answer.
-
-### Approve or reject it
-
-```sh
-hydro show ID --records /path/to/records
-hydro approve ID --records /path/to/records    # or reject
-```
-
-Only the account running `hydro serve` can do this, using the same folder. The first answer is final. Hydro records it with the account's name. An agent that tries `hydro approve ID` is refused and shown the command for the owner to run. Approving doesn't change the store.
-
-### Apply it
-
-```sh
-hydro apply ID --records /path/to/records
-```
-
-Only the owner can do this, and only if `serve` was started with `--allow-removals`. Hydro reads the stock again and stops if the product is no longer sold out. It saves the attempt, asks the store once, then checks whether the product has gone. Repeating the command never sends the change again; it says the product was already removed.
-
-If Hydro can't tell what happened, it says the outcome is unknown and exits with 1. Run the command again later to check. To try again, run the job for a new proposal and approve that. `hydro show ID` includes the outcome.
-
-### Connect a store
-
-The store's owner runs `hydro serve` and pipes in a Shopify access token. For example, with a token saved in the macOS keychain:
-
-```sh
-security find-generic-password -s hydro-store -w |
-  hydro serve --shop https://NAME.myshopify.com --collection gid://shopify/Collection/ID --records /path/to/records --agents /path/to/agents
-```
-
-Give the token only `read_products`, `read_inventory` and `read_locations`. `serve` refuses a token that can write, and sends it only to that shop. With `--allow-removals`, the token also needs `write_products`. Shopify can't limit that to one collection, so the token itself could change other products. Hydro's only change is to remove one product from the collection you named. For now the flag works only with the invented store and Shopify development stores, which have no real customers. Keep the records folder outside every workspace. `serve` refuses a folder that other accounts can open.
-
-On a Mac, two commands do this for a development store, using an app from the same Shopify organization. The first asks for the app's client ID and secret without showing the secret, checks them with Shopify and saves them in the keychain. The second gets a token that lasts 24 hours and runs `serve` with `--allow-removals`:
-
-```sh
-just save-shopify-login NAME
-just serve-shopify NAME COLLECTION_NUMBER
-```
-
-### Let an agent connect
-
-List each agent in `agents.json`, inside the records folder:
-
-```json
-{
-  "stock-bot": {"tools": ["inspect store", "read stock", "run", "show"], "max_run_usd": 0.5}
-}
-```
-
-`serve` gives each one a connection at `NAME/hydro.sock` in the `--agents` folder. Put that path in the agent's `hydro.json`, under `store.socket`. Its commands can then ask for that one collection, but never receive the token. Hydro checks the tools on every request, so removing one takes effect at once. Restart `serve` to add an agent. `run --preview` needs `read stock`, because it changes nothing.
-
-`max_run_usd` is what one run may spend on a model. Hydro doesn't call models, so the program running the agent enforces it.
-
-### Ask an agent
-
-```sh
-just ask-agent monday
-docker compose -f agent/compose.yaml exec hydro hydro approve ID --records /records
-docker compose -f agent/compose.yaml exec hydro hydro apply ID --records /records
-docker compose -f agent/compose.yaml --profile agent down -v    # remove everything
-```
-
-This needs Docker. It starts Hydro with the invented store in one container and a [Pi Durable](https://earendil.com/posts/pi-durable/) agent in another. They share only the agent's connection. The agent's tools are the Hydro commands it is allowed. It has no shell, file or web tools. `monday` names the run: repeat it to continue a run that was interrupted, or to see its answer again. The model is a script, so there is no login, cost or network.
-
-To use a real OpenAI model instead, create an API key with a [monthly hard limit](https://help.openai.com/en/articles/9186755-managing-projects-in-the-api-platform) and save it in the macOS keychain. The first command asks for the key without showing it:
-
-```sh
-just save-openai-key
-just ask-openai tuesday
-```
-
-On other systems, set `HYDRO_OPENAI_KEY`. This costs money, up to `max_run_usd` in `agent/agents.json` for each run. It sends the request, the agent's instructions and what its commands print to OpenAI. For now that is the invented store's data. The key stays in a small gateway container, which adds it to model requests and passes on nothing else. The agent never has the key and can reach only the gateway. Set `OPENAI_MODEL` to change the model from `gpt-6.2-sol`. A run that fails is final, so use a new name to try again.
-
-To have that agent work in a Shopify development store, save the store's login first, as in [Connect a store](#connect-a-store). Then:
-
-```sh
-just ask-shopify NAME COLLECTION_NUMBER friday
-just owner-shopify NAME show ID
-just owner-shopify NAME approve ID
-just owner-shopify NAME apply ID
-just stop-shopify NAME
-```
-
-To have the agent woken when something new sells out, instead of asking it:
-
-```sh
-just watch-shopify NAME COLLECTION_NUMBER
-```
-
-`playground/NAME/workspace/triggers/hide.json` says which job to check, how often, and what to ask the agent. Restart the command after editing it. `hydro watch` does the checking inside the agent's container, so a wake gives the agent no more access than it has. A check uses no model and costs nothing. Each product wakes the agent once, until it is back in stock and sells out again. An interrupted run is continued, and a run that fails three times is dropped with an error. The store's token lasts 24 hours, so restart the command each day for now.
-
-Hydro runs in its own container with the store's token, and the agent can't reach either the token or the store. What the agent reads about the products goes to OpenAI. These records are separate from those of `just serve-shopify`.
-
-**Limit:** Hydro can only tell the owner from an agent if they use different accounts. A program running under the owner's account can approve proposals and may get at the token by other means, such as the keychain. Before letting an agent use a real store, run `serve` under a separate account and give each agent's account access only to its own connection. [scripts/test-accounts.sh](scripts/test-accounts.sh) shows that setup on Linux and tests it. It has not been set up on a Mac yet. Always review with `--records`: without it, `hydro show` trusts whatever connection the workspace names.
-
-Never put credentials in a workspace. Commands exit 0 on success, 1 on failure and 2 for a mistake in the command line.
+Hydro works on its own and doesn't need the other two projects.
+[Pipelines](https://github.com/ask-dipper/pipelines) loads a brand's data into its warehouse,
+and [Dipper](https://github.com/ask-dipper/dipper) answers questions about that data. Hydro
+is about acting: making one approved change in a business tool and proving what happened.
+They aren't connected to each other today.
 
 ## Roadmap
 
-Open [docs/map/index.html](docs/map/index.html) locally in a browser. No server is required. On GitHub, clone the repository first.
+Clone the repository and open [docs/map/index.html](docs/map/index.html) in a browser. It
+needs no server.
 
 | Tab | Purpose |
 | --- | --- |
 | Principles | The rules every design must follow. |
 | Map | The capabilities a job may need, not a prescribed architecture. |
-| Progress | The order of jobs and the evidence needed to finish each one. |
-| Build guide | The engineering sequence for Job 1: Useful, Actionable, Trustworthy. |
+| Progress | The order of jobs, what's built and the evidence for it. |
+| Build guide | The engineering steps behind the first job. |
 
-## Develop
+## Repository map
 
-Install Go (see [go.mod](go.mod)) and [just](https://just.systems). From the repository root:
+```text
+cmd/
+  hydro/             # The CLI, and tests that run it from end to end
+  practice-store/    # The invented store
+  reorder-trial/     # Scores an agent's reorder quantities in invented stores
+internal/
+  broker/            # The owner's process: permissions, proposals, approvals and records
+  cli/               # Commands, job files and schedules
+  reorder/           # The reorder arithmetic
+  stock/             # Stock, sales and the sold-out rule
+  shopify/           # The Shopify connector
+  practice/          # The invented store's data and behaviour
+agent/               # The contained agent, its tools and the gateway that holds the model's key
+examples/            # A complete workspace for each job
+scripts/             # Demo, development store and test scripts
+docs/
+  guide.md           # How to use every part of Hydro
+  map/               # The roadmap
+```
+
+## Contributing
+
+Hydro isn't accepting outside pull requests right now, but
+[issues](https://github.com/ask-dipper/hydro/issues) are welcome. The working rules for people
+and coding agents are in [AGENTS.md](AGENTS.md).
 
 ```sh
-just setup   # once per clone: enable the secret check and the hydro command
-just check   # lint, run tests and scan for secrets
-just test-accounts   # check that an agent's account cannot approve (needs Docker)
+just setup           # once per clone: enable the secret check and the hydro command
+just check           # lint, run tests and scan for secrets
+just test-accounts   # check that an agent's account can't approve (needs Docker)
 just test-agent      # check the agent in its container (needs Docker)
 ```
 
-The tests run the built CLI against an invented store and validate the roadmap. See [AGENTS.md](AGENTS.md) for working rules.
+The tests run the built CLI against an invented store and validate the roadmap. See
+[what's changed](CHANGELOG.md).
 
-[Apache 2.0](LICENSE)
+## License
+
+Licensed under the [Apache License, Version 2.0](LICENSE).
