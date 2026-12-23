@@ -117,6 +117,7 @@ func TestApplyRechecksFirst(t *testing.T) {
 		"token revoked":     {func(_ *testing.T, s *shop) { s.Revoke() }, "refused the token"},
 		"permission gone":   {func(_ *testing.T, s *shop) { s.Grant("read_products") }, "needs write_products"},
 		"removals disabled": {func(t *testing.T, s *shop) { s.Grant("read_products"); s.restart(t) }, "--allow-removals"},
+		"store launched":    {func(_ *testing.T, s *shop) { s.Launch() }, "only with a Shopify development store"},
 		"shared list":       {func(_ *testing.T, s *shop) { s.ShareSource() }, "picked by hand"},
 		"read interrupted":  {func(_ *testing.T, s *shop) { s.BreakAt("Products 2") }, "nothing was sent"},
 		"another store": {func(t *testing.T, s *shop) {
@@ -239,8 +240,9 @@ func TestRemovalsNeedTheRightToken(t *testing.T) {
 	serveOnce(t, dir, practice.Token, serveArgs(url)...).fails(t, 1, "more than you allowed (write_products)")
 	store.Grant("read_products", "write_products", "write_orders")
 	serveOnce(t, dir, practice.Token, args...).fails(t, 1, "more than you allowed (write_orders)")
-	live := append(serveArgs("https://example.myshopify.com"), "--allow-removals")
-	serveOnce(t, dir, practice.Token, live...).fails(t, 2, "only with a practice store")
+	store.Grant("read_products", "write_products")
+	store.Launch()
+	serveOnce(t, dir, practice.Token, args...).fails(t, 1, "only with a Shopify development store")
 }
 
 func TestInspectShowsRemovals(t *testing.T) {

@@ -50,6 +50,7 @@ type Store struct {
 	removal   Removal
 	removals  []string
 	source    object
+	plan      string
 }
 
 // Removal is how the store treats requests to remove a product.
@@ -73,6 +74,7 @@ func New() *Store {
 	}
 	return &Store{
 		scopes: []string{"read_products", "read_inventory", "read_locations"},
+		plan:   "Development",
 		source: object{"__typename": "CollectionConditionsSource", "id": sourceID, "shareable": false, "targetType": "PRODUCTS", "inclusion": object{"conditions": []object{}}},
 		products: []product{
 			{title: "Coral Tee", variants: []variant{v("Small", "DENY", n(0), n(0)), v("Medium", "DENY", n(0), n(-1)), v("Large", "DENY", n(0), n(0))}},
@@ -100,6 +102,9 @@ func (s *Store) Restock() { s.set(func() { *s.products[0].variants[0].levels[0].
 
 // ShareSource makes the collection's list of products one that others also use.
 func (s *Store) ShareSource() { s.set(func() { s.source["shareable"] = true }) }
+
+// Launch turns the store into one with a paid plan and real customers.
+func (s *Store) Launch() { s.set(func() { s.plan = "Basic" }) }
 
 // Removals returns each product the store was asked to remove, in order.
 func (s *Store) Removals() []string {
@@ -187,7 +192,7 @@ func (s *Store) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if body.Variables.Collection == Collection {
 			collection = object{"id": Collection, "title": "Summer Shop"}
 		}
-		reply(w, object{"data": object{"currentAppInstallation": object{"accessScopes": scopes}, "collection": collection}})
+		reply(w, object{"data": object{"shop": object{"plan": object{"partnerDevelopment": false, "publicDisplayName": s.plan}}, "currentAppInstallation": object{"accessScopes": scopes}, "collection": collection}})
 	case "Products":
 		var nodes []object
 		for i, p := range s.products {

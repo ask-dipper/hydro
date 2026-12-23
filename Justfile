@@ -32,6 +32,14 @@ save-openai-key:
 ask-openai RUN REQUEST="What is sold out? Propose removing it.":
     scripts/ask-openai.sh {{quote(RUN)}} {{quote(REQUEST)}}
 
+# Save a Shopify app's login for a development store in the macOS keychain, such as `just save-shopify-login my-test-store`.
+save-shopify-login STORE:
+    @scripts/shopify.sh login {{quote(STORE)}}
+
+# Connect Dipper to a development store. COLLECTION is the number at the end of its admin address.
+serve-shopify STORE COLLECTION:
+    @scripts/shopify.sh serve {{quote(STORE)}} {{quote(COLLECTION)}}
+
 fmt:
     {{golangci}} fmt
 

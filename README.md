@@ -2,7 +2,7 @@
 
 Dipper is a planned CLI for running repeatable business jobs. The owner defines a job in plain files. A person or an agent can propose a change, but code enforces the owner's limits and records the outcome.
 
-**Current state:** the CLI can preview which sold-out products to remove from one collection, and explain why every other product stays. It can save each removal as a proposal for someone to review. The store's owner can approve or reject one, then apply it. Dipper removes the product once and checks the result. An agent in its own container can do the job when asked, with a real OpenAI model or a scripted one. Everything has been tested against an invented store. Dipper refuses to change a live one.
+**Current state:** the CLI can preview which sold-out products to remove from one collection, and explain why every other product stays. It can save each removal as a proposal for someone to review. The store's owner can approve or reject one, then apply it. Dipper removes the product once and checks the result. An agent in its own container can do the job when asked, with a real OpenAI model or a scripted one. The automated tests use an invented store. Dipper has also made one approved removal in a Shopify development store. It refuses to change a shop with real customers.
 
 ## Try it
 
@@ -72,7 +72,14 @@ security find-generic-password -s dipper-store -w |
   dipper serve --shop https://NAME.myshopify.com --collection gid://shopify/Collection/ID --records /path/to/records --agents /path/to/agents
 ```
 
-Give the token only `read_products`, `read_inventory` and `read_locations`. `serve` refuses a token that can write, and sends it only to that shop. With `--allow-removals`, the token also needs `write_products`. Shopify can't limit that to one collection, so the token itself could change other products. Dipper's only change is to remove one product from the collection you named. For now the flag works only with the invented store. Keep the records folder outside every workspace. `serve` refuses a folder that other accounts can open.
+Give the token only `read_products`, `read_inventory` and `read_locations`. `serve` refuses a token that can write, and sends it only to that shop. With `--allow-removals`, the token also needs `write_products`. Shopify can't limit that to one collection, so the token itself could change other products. Dipper's only change is to remove one product from the collection you named. For now the flag works only with the invented store and Shopify development stores, which have no real customers. Keep the records folder outside every workspace. `serve` refuses a folder that other accounts can open.
+
+On a Mac, two commands do this for a development store, using an app from the same Shopify organization. The first asks for the app's client ID and secret without showing the secret, checks them with Shopify and saves them in the keychain. The second gets a token that lasts 24 hours and runs `serve` with `--allow-removals`:
+
+```sh
+just save-shopify-login NAME
+just serve-shopify NAME COLLECTION_NUMBER
+```
 
 ### Let an agent connect
 

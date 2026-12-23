@@ -102,15 +102,14 @@ window.DIPPER_PROGRESS = {
         {"text": "Actionable · A reviewer can approve or reject the exact proposal in practice and retrieve the decision after restart. The proposer cannot self-approve. No change is sent.", "status": "done",
           "files": ["internal/broker/broker.go", "internal/broker/proposals.go", "internal/cli/store.go"], "tests": ["cmd/dipper/proposal_test.go", "scripts/test-accounts.sh"]},
         {"text": "With an agent · Ask an agent in its own container to do the job. It uses only the tools it was given, never sees the store's token and reports a refused approval instead of working around it. Stop it halfway and restart it: it finishes without a second proposal.", "status": "done", "files": ["agent/main.mjs", "agent/compose.yaml"], "tests": ["scripts/test-agent.sh"]},
-        {"text": "Trustworthy · An agent proposes without seeing credentials. After independent approval, execute only the exact removal in an external test store. Block a price change, changed proposal, restock or revoked permission. Verify the collection afterwards and show the evidence, decision and outcome in the CLI.", "status": "doing", "missing": "Everything here works in the invented store. Dipper refuses to change a real Shopify store until it has been tried in a test one (2026-12-22).", "files": ["internal/broker/apply.go", "internal/shopify/shopify.go"], "tests": ["cmd/dipper/apply_test.go", "scripts/test-agent.sh"]},
+        {"text": "Trustworthy · An agent proposes without seeing credentials. After independent approval, execute only the exact removal in an external test store. Block a price change, changed proposal, restock or revoked permission. Verify the collection afterwards and show the evidence, decision and outcome in the CLI.", "status": "doing", "missing": "On 2026-12-22 the owner approved one removal in a Shopify development store. Dipper made it, and a separate query to Shopify confirmed it. Still to do there: have the contained agent propose the change. The blocked cases are tested in the invented store.", "files": ["internal/broker/apply.go", "internal/shopify/shopify.go"], "tests": ["cmd/dipper/apply_test.go", "scripts/test-agent.sh"]},
         {"text": "Trustworthy · Drop the reply after the store acts, then restart and repeat the command. Report unknown, never resend blindly, and require verification or human resolution.", "status": "done", "files": ["internal/broker/apply.go"], "tests": ["cmd/dipper/apply_test.go"]}
       ],
       "pieces": {
-        "access.connect": {"status": "doing", "note": "The owner's process holds the token, refuses one that can write and answers only fixed reads.",
-          "missing": "Before using a real store: renew expiring tokens, accept only the three listed read permissions, and set up a separate account on the owner's Mac. The separation is tested on Linux only (2026-12-22).",
+        "access.connect": {"status": "doing", "note": "The owner's process holds the token, refuses one that can do more than the owner allowed and answers only fixed requests.",
+          "missing": "Before using a real store: renew tokens while running, accept only the three listed read permissions, and set up a separate account on the owner's Mac. The separation is tested on Linux only (2026-12-22).",
           "files": ["internal/broker/broker.go", "internal/cli/store.go"], "tests": ["cmd/dipper/store_test.go", "scripts/test-accounts.sh"]},
-        "connect.service": {"status": "doing", "note": "Tested against an invented store. The queries match Shopify's 2026-10 schema.",
-          "missing": "No live shop has been read (2026-12-22).",
+        "connect.service": {"status": "done", "note": "Dipper read a Shopify development store on 2026-12-22 and judged all three made-up products correctly. The tests use an invented store. No shop with customers has been read.",
           "files": ["internal/shopify/shopify.go", "internal/practice/practice.go"], "tests": ["cmd/dipper/store_test.go", "internal/shopify/shopify_test.go"]},
         "read.live": {"status": "done", "note": "Every command reads the store again. An interrupted read, or one that returns the same product twice, is discarded.",
           "files": ["internal/shopify/shopify.go"], "tests": ["cmd/dipper/store_test.go", "internal/shopify/shopify_test.go"]},
@@ -131,8 +130,7 @@ window.DIPPER_PROGRESS = {
           "files": ["internal/broker/proposals.go", "internal/broker/apply.go"], "tests": ["cmd/dipper/proposal_test.go", "cmd/dipper/apply_test.go"]},
         "run.deliver": {"status": "done", "note": "Dipper saves the attempt before asking the store. After that it only checks, even if the reply was lost or it crashed. A product that is still there means unknown, and trying again takes a new approval.",
           "files": ["internal/broker/apply.go"], "tests": ["cmd/dipper/apply_test.go"]},
-        "deliver.system": {"status": "doing", "note": "Dipper removes one product from one collection in the invented store. It refuses collections filled by rules or shared with others.",
-          "missing": "Try it in a real Shopify test store. The request matches Shopify's 2026-10 schema but has never been sent to Shopify, and Dipper refuses to try (2026-12-22).",
+        "deliver.system": {"status": "done", "note": "On 2026-12-22 Dipper removed one approved product from a collection in a Shopify development store, and a separate query confirmed that only that product had gone. It refuses stores with customers, and collections filled by rules or shared with others. The tests use an invented store.",
           "files": ["internal/shopify/shopify.go", "internal/practice/practice.go"], "tests": ["cmd/dipper/apply_test.go"]}
       }
     },

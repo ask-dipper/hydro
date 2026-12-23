@@ -47,9 +47,6 @@ func New(shop, collection, token string, removals bool) (*Store, error) {
 	if !practice && !live {
 		return nil, errors.New("--shop must be https://NAME.myshopify.com, or http://127.0.0.1:PORT for a practice store")
 	}
-	if removals && live {
-		return nil, errors.New("--allow-removals works only with a practice store until it has been tested with Shopify")
-	}
 	if !strings.HasPrefix(collection, "gid://shopify/Collection/") {
 		return nil, errors.New("--collection must be an ID such as gid://shopify/Collection/1001")
 	}
@@ -68,6 +65,12 @@ func New(shop, collection, token string, removals bool) (*Store, error) {
 // collection, so with removals the token could also change other products.
 func (s *Store) Connection(ctx context.Context) (stock.Connection, error) {
 	var data struct {
+		Shop struct {
+			Plan struct {
+				PartnerDevelopment bool   `json:"partnerDevelopment"`
+				PublicDisplayName  string `json:"publicDisplayName"`
+			} `json:"plan"`
+		} `json:"shop"`
 		CurrentAppInstallation struct {
 			AccessScopes []struct {
 				Handle string `json:"handle"`
@@ -95,6 +98,10 @@ func (s *Store) Connection(ctx context.Context) (stock.Connection, error) {
 	}
 	if s.removals && !slices.Contains(access, writeScope) {
 		return stock.Connection{}, fmt.Errorf("to remove products, the token needs %s", writeScope)
+	}
+	// Until removals have been proven on Shopify, a shop with customers is off limits.
+	if plan := data.Shop.Plan; s.removals && !plan.PartnerDevelopment && plan.PublicDisplayName != "Development" {
+		return stock.Connection{}, errors.New("--allow-removals works only with a Shopify development store for now, and this store does not say it is one")
 	}
 	if data.Collection == nil {
 		return stock.Connection{}, fmt.Errorf("the store has no collection %s that this token can see", s.collection)

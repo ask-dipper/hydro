@@ -198,7 +198,7 @@
 <main id="build" class="guide" role="tabpanel" aria-labelledby="tab-build" hidden>
   <article class="job">
     <h2>From a Go template to one safe change</h2>
-    <p>Job 1: <a href="#job-hide">Hide a sold-out product</a>. Build one small change at a time. Each step ends with a test you can run from a fresh checkout. Steps 1 to 8 are built and tested against an invented store. Run <code>just demo</code> to try them. Step 9 is next. Its commands and later ones are proposed interfaces.</p>
+    <p>Job 1: <a href="#job-hide">Hide a sold-out product</a>. Build one small change at a time. Each step ends with a test you can run from a fresh checkout. All 13 steps are built and tested against an invented store. Run <code>just demo</code> to try them. The approved removal has also worked in a Shopify development store. The sections marked Later are proposals.</p>
     <p>Use invented data. Keep business rules in workspace files, store-specific calls in a connector and limits in trusted code. Start without a scheduler, warehouse or AI runtime.</p>
 
     <p><b>One trusted server, and everything else is a client.</b> <code>dipper serve</code> holds the store’s token, the permissions and the records. People and agents use the same CLI, and the server decides what each caller may do. Keep it where agents can’t reach its files: another account, a container they can’t control or another machine. Only the proof of who is calling should change between platforms. Today that is a connection only the owner’s account can open. Passkeys and a key for each agent can replace it when Dipper runs on a shared server.</p>

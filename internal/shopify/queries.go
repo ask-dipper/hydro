@@ -1,8 +1,10 @@
 package shopify
 
-// These are the only requests this connector can send. All of them are reads.
+// These are the only requests this connector can send. All but removeMutation are
+// reads.
 const (
 	accessQuery = `query Access($collection: ID!) {
+  shop { plan { partnerDevelopment publicDisplayName } }
   currentAppInstallation { accessScopes { handle } }
   collection(id: $collection) { id title }
 }`
