@@ -97,7 +97,9 @@ window.DIPPER_PROGRESS = {
       "doneWhen": [
         {"text": "Useful · A person can preview one removal and explain every exclusion from the CLI without an AI or write access. Missing counts, preorders and stock at another location all prevent a suggestion.", "status": "done",
           "files": ["internal/cli/store.go", "internal/stock/rule.go", "examples/hide-sold-out/jobs/hide.json"], "tests": ["cmd/dipper/store_test.go"]},
-        {"text": "Actionable · A reviewer can approve or reject the exact proposal in practice and retrieve the decision after restart. The proposer cannot self-approve. No change is sent."},
+        {"text": "Actionable · A reviewer can approve or reject the exact proposal in practice and retrieve the decision after restart. The proposer cannot self-approve. No change is sent.", "status": "doing",
+          "missing": "Proposals are saved and survive a restart, but nobody can approve or reject one yet (2026-12-22).",
+          "files": ["internal/broker/proposals.go", "internal/cli/store.go"], "tests": ["cmd/dipper/proposal_test.go"]},
         {"text": "Trustworthy · An agent proposes without seeing credentials. After independent approval, execute only the exact removal in an external test store. Block a price change, changed proposal, restock or revoked permission. Verify the collection afterwards and show the evidence, decision and outcome in the CLI."},
         {"text": "Trustworthy · Drop the reply after the store acts, then restart and repeat the command. Report unknown, never resend blindly, and require verification or human resolution."}
       ],
@@ -110,12 +112,15 @@ window.DIPPER_PROGRESS = {
           "files": ["internal/shopify/shopify.go", "internal/practice/practice.go"], "tests": ["cmd/dipper/store_test.go", "internal/shopify/shopify_test.go"]},
         "read.live": {"status": "done", "note": "Every command reads the store again. An interrupted read, or one that returns the same product twice, is discarded.",
           "files": ["internal/shopify/shopify.go"], "tests": ["cmd/dipper/store_test.go", "internal/shopify/shopify_test.go"]},
-        "record.read": {"status": "done", "note": "Output shows the source, the time of the read and whether it was complete. Nothing is saved yet.",
+        "record.read": {"status": "done", "note": "Output shows the source, the time of the read and whether it was complete. A saved proposal keeps all three.",
           "files": ["internal/stock/stock.go", "internal/cli/store.go"], "tests": ["cmd/dipper/store_test.go"]},
         "skip": {"status": "done", "files": ["internal/cli/store.go"], "tests": ["cmd/dipper/store_test.go"]},
         "transform.shape": {"status": "done", "files": ["internal/stock/stock.go", "internal/stock/rule.go"], "tests": ["cmd/dipper/store_test.go"]},
         "define.transform": {"status": "done", "note": "The owner sets the rule in the job file. Code always keeps a product with a missing count.",
-          "files": ["examples/hide-sold-out/jobs/hide.json", "internal/cli/job.go", "internal/stock/rule.go"], "tests": ["cmd/dipper/store_test.go"]}
+          "files": ["examples/hide-sold-out/jobs/hide.json", "internal/cli/job.go", "internal/stock/rule.go"], "tests": ["cmd/dipper/store_test.go"]},
+        "record.deliver": {"status": "doing", "note": "Each proposal keeps the exact change, evidence and rule in the owner's folder.",
+          "missing": "Record who proposed it, who approved it and what the store said. The proposer's identity is not checked yet (2026-12-22).",
+          "files": ["internal/broker/proposals.go"], "tests": ["cmd/dipper/proposal_test.go"]}
       }
     },
     "reorder": {

@@ -42,7 +42,7 @@ store=$!
 first_line store "$store"
 printf 'practice-token' >"$logs/token"
 "$root/bin/dipper" serve --shop "$(cat "$logs/store")" --collection gid://shopify/Collection/1001 \
-    --socket store.sock <"$logs/token" >"$logs/owner" 2>"$logs/owner.err" &
+    --socket store.sock --records ../demo-records <"$logs/token" >"$logs/owner" 2>"$logs/owner.err" &
 owner=$!
 first_line owner "$owner"
 
@@ -50,6 +50,9 @@ show validate
 show inspect store
 show read stock
 show run hide --preview
+show run hide | tee "$logs/run"
+id=$(awk '$2 == "remove" { print $1; exit }' "$logs/run")
+[ -z "$id" ] || show show "$id"
 
 if [ -t 0 ]; then
     printf '\nThe practice store is still running. In another terminal:\n'

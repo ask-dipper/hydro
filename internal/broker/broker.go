@@ -1,8 +1,10 @@
 // Package broker keeps a store's credentials in the owner's process. Other
-// commands reach it through a local socket and can only ask for fixed reads.
+// commands reach it through a local socket. They can ask for fixed reads and save
+// proposals, but nothing here can change the store.
 package broker
 
 import (
+	"bytes"
 	"context"
 	"encoding/json/v2"
 	"errors"
@@ -10,6 +12,7 @@ import (
 	"io/fs"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"syscall"
 	"time"
@@ -22,6 +25,8 @@ type Source interface {
 	Connection(ctx context.Context) (stock.Connection, error)
 	Stock(ctx context.Context) (stock.Snapshot, error)
 }
+
+const maxRequest = 1 << 16
 
 type failure struct {
 	Error string `json:"error"`
@@ -52,11 +57,25 @@ func Listen(ctx context.Context, socket string) (net.Listener, error) {
 	return config.Listen(ctx, "unix", socket)
 }
 
-// Serve answers reads until ctx ends.
-func Serve(ctx context.Context, listener net.Listener, source Source) error {
+// Serve answers requests until ctx ends.
+func Serve(ctx context.Context, listener net.Listener, source Source, records *Records) error {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /connection", answer(source.Connection))
-	mux.HandleFunc("GET /stock", answer(source.Stock))
+	mux.HandleFunc("GET /connection", answer(func(r *http.Request) (stock.Connection, error) {
+		return source.Connection(r.Context())
+	}))
+	mux.HandleFunc("GET /stock", answer(func(r *http.Request) (stock.Snapshot, error) {
+		return source.Stock(r.Context())
+	}))
+	mux.HandleFunc("POST /proposals", answer(func(r *http.Request) ([]Proposal, error) {
+		var req Request
+		if err := json.UnmarshalRead(http.MaxBytesReader(nil, r.Body, maxRequest), &req, json.RejectUnknownMembers(true)); err != nil {
+			return nil, errors.New("the job was not in the expected form")
+		}
+		return records.propose(r.Context(), source, req)
+	}))
+	mux.HandleFunc("GET /proposals/{id}", answer(func(r *http.Request) (Proposal, error) {
+		return records.load(r.PathValue("id"))
+	}))
 	server := &http.Server{
 		Handler: mux, ReadHeaderTimeout: 5 * time.Second,
 		// Stop reads in progress when the owner stops the process.
@@ -70,10 +89,10 @@ func Serve(ctx context.Context, listener net.Listener, source Source) error {
 	return nil
 }
 
-func answer[T any](read func(context.Context) (T, error)) http.HandlerFunc {
+func answer[T any](handle func(*http.Request) (T, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var body any
-		body, err := read(r.Context())
+		body, err := handle(r)
 		w.Header().Set("Content-Type", "application/json")
 		if err != nil {
 			w.WriteHeader(http.StatusBadGateway)
@@ -84,7 +103,7 @@ func answer[T any](read func(context.Context) (T, error)) http.HandlerFunc {
 	}
 }
 
-// Client asks the owner's process for reads.
+// Client asks the owner's process for reads and proposals.
 type Client struct {
 	socket string
 	http   *http.Client
@@ -104,13 +123,13 @@ func NewClient(socket string) *Client {
 // Connection returns what the owner has allowed.
 func (c *Client) Connection(ctx context.Context) (stock.Connection, error) {
 	var got stock.Connection
-	return got, c.get(ctx, "/connection", &got)
+	return got, c.do(ctx, http.MethodGet, "/connection", nil, &got)
 }
 
 // Stock returns a complete snapshot or an error.
 func (c *Client) Stock(ctx context.Context) (stock.Snapshot, error) {
 	var got stock.Snapshot
-	if err := c.get(ctx, "/stock", &got); err != nil {
+	if err := c.do(ctx, http.MethodGet, "/stock", nil, &got); err != nil {
 		return stock.Snapshot{}, err
 	}
 	if !got.Complete {
@@ -119,8 +138,30 @@ func (c *Client) Stock(ctx context.Context) (stock.Snapshot, error) {
 	return got, nil
 }
 
-func (c *Client) get(ctx context.Context, path string, into any) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://store"+path, nil)
+// Propose saves a proposal for every removal the job suggests.
+func (c *Client) Propose(ctx context.Context, job Request) ([]Proposal, error) {
+	body, err := json.Marshal(job)
+	if err != nil {
+		return nil, err
+	}
+	var got []Proposal
+	err = c.do(ctx, http.MethodPost, "/proposals", body, &got)
+	if errors.Is(err, errNoAnswer) {
+		return nil, fmt.Errorf("%w, so proposals may or may not have been saved; the store was not changed", err)
+	}
+	return got, err
+}
+
+// Proposal returns one saved proposal.
+func (c *Client) Proposal(ctx context.Context, id string) (Proposal, error) {
+	var got Proposal
+	return got, c.do(ctx, http.MethodGet, "/proposals/"+url.PathEscape(id), nil, &got)
+}
+
+var errNoAnswer = errors.New("the store connection stopped or its answer was cut short")
+
+func (c *Client) do(ctx context.Context, method, path string, body []byte, into any) error {
+	req, err := http.NewRequestWithContext(ctx, method, "http://store"+path, bytes.NewReader(body))
 	if err != nil {
 		return err
 	}
@@ -129,7 +170,7 @@ func (c *Client) get(ctx context.Context, path string, into any) error {
 		return fmt.Errorf("nothing is serving the store on %s; ask its owner to start 'dipper serve'", c.socket)
 	}
 	if err != nil {
-		return errors.New("the store connection stopped before it answered")
+		return errNoAnswer
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
@@ -140,7 +181,7 @@ func (c *Client) get(ctx context.Context, path string, into any) error {
 		return errors.New(failed.Error)
 	}
 	if err := json.UnmarshalRead(resp.Body, into); err != nil {
-		return errors.New("the store connection's answer was cut short or not in the expected form")
+		return errNoAnswer
 	}
 	return nil
 }

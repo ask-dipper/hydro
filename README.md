@@ -2,7 +2,7 @@
 
 Dipper is a planned CLI for running repeatable business jobs. The owner defines a job in plain files. A person or an agent can propose a change, but code enforces the owner's limits and records the outcome.
 
-**Current state:** the CLI can preview which sold-out products to remove from one collection, and explain why every other product stays. It only reads. It has been tested against an invented store, not a live one. Next: save a proposal so that someone else can approve it.
+**Current state:** the CLI can preview which sold-out products to remove from one collection, and explain why every other product stays. It can save each removal as a proposal for someone to review. It cannot approve a proposal or change a store yet. It has been tested against an invented store, not a live one.
 
 ## Try it
 
@@ -21,7 +21,7 @@ dipper --help
 just demo
 ```
 
-This starts an invented store with four products, then previews the job in `playground/demo`. One product is sold out. The others stay: one accepts preorders, one has a missing count and one is in stock at a second location. While the demo waits, edit `playground/demo/jobs/hide.json` in another terminal and run `dipper run hide --preview` there again. The demo keeps your edits. Delete `playground/demo` to start over.
+This starts an invented store with four products, then previews the job in `playground/demo` and saves a proposal in `playground/demo-records`. One product is sold out. The others stay: one accepts preorders, one has a missing count and one is in stock at a second location. While the demo waits, edit `playground/demo/jobs/hide.json` in another terminal and run `dipper run hide --preview` there again. The demo keeps your edits. Delete both folders to start over.
 
 ### Define a job
 
@@ -35,18 +35,27 @@ This starts an invented store with four products, then previews the job in `play
 
 A missing count always keeps the product, whatever the rule says.
 
+### Save a proposal
+
+```sh
+dipper run hide        # save one proposal for each suggested removal
+dipper show ID         # show what would change, why, and the stock when it was read
+```
+
+The owner's `dipper serve` reads the store and applies the rule itself, so a workspace can't supply its own evidence. It saves each proposal with the exact rule used. Later edits to the workspace don't change it. Running the job again saves new proposals.
+
 ### Connect a store
 
 The store's owner runs `dipper serve` and pipes in a Shopify access token. For example, with a token saved in the macOS keychain:
 
 ```sh
 security find-generic-password -s dipper-store -w |
-  dipper serve --shop https://NAME.myshopify.com --collection gid://shopify/Collection/ID --socket /path/to/store.sock
+  dipper serve --shop https://NAME.myshopify.com --collection gid://shopify/Collection/ID --socket /path/to/store.sock --records /path/to/records
 ```
 
-Give the token only `read_products`, `read_inventory` and `read_locations`. `serve` refuses a token that can write, and sends it only to that shop. Put the socket's path in the workspace's `dipper.json`, under `store.socket`. Workspace commands can then ask for that one collection, but never receive the token.
+Give the token only `read_products`, `read_inventory` and `read_locations`. `serve` refuses a token that can write, and sends it only to that shop. Put the socket's path in the workspace's `dipper.json`, under `store.socket`. Workspace commands can then ask for that one collection, but never receive the token. Keep the records folder outside every workspace, where only the owner can write.
 
-**Limit:** a program running under the owner's own account may be able to get at the token by other means, such as the keychain. Before letting an agent use a real store, run `serve` under a separate account and give the agent's account access only to the socket.
+**Limit:** a program running under the owner's own account may be able to get at the token by other means, such as the keychain, or edit saved proposals. Before letting an agent use a real store, run `serve` under a separate account and give the agent's account access only to the socket. Proposals don't identify who made them. `dipper show` trusts the socket named in the workspace, so review only from a workspace the agent can't edit.
 
 Never put credentials in a workspace. Commands exit 0 on success, 1 on failure and 2 for a mistake in the command line.
 

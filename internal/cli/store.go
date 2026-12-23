@@ -26,11 +26,12 @@ func serveStore(ctx context.Context, args []string, stdin io.Reader, stdout io.W
 	shop := flags.String("shop", "", "")
 	collection := flags.String("collection", "", "")
 	socket := flags.String("socket", "", "")
+	folder := flags.String("records", "", "")
 	if err := flags.Parse(args); err != nil {
 		return usageError("serve: " + err.Error())
 	}
-	if flags.NArg() > 0 || *shop == "" || *collection == "" || *socket == "" {
-		return usageError("serve needs --shop, --collection and --socket, and nothing else")
+	if flags.NArg() > 0 || *shop == "" || *collection == "" || *socket == "" || *folder == "" {
+		return usageError("serve needs --shop, --collection, --socket and --records, and nothing else")
 	}
 	token, err := readToken(stdin)
 	if err != nil {
@@ -47,6 +48,11 @@ func serveStore(ctx context.Context, args []string, stdin io.Reader, stdout io.W
 	if err != nil {
 		return err
 	}
+	records, err := broker.OpenRecords(*folder, *socket)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = records.Close() }()
 	listener, err := broker.Listen(ctx, *socket)
 	if err != nil {
 		return err
@@ -54,7 +60,7 @@ func serveStore(ctx context.Context, args []string, stdin io.Reader, stdout io.W
 	if _, err := fmt.Fprintf(stdout, "Serving read-only stock for %q on %s. Press Ctrl-C to stop.\n", connection.Collection.Title, *socket); err != nil {
 		return errors.Join(err, listener.Close())
 	}
-	return broker.Serve(ctx, listener, store)
+	return broker.Serve(ctx, listener, store, records)
 }
 
 func readToken(stdin io.Reader) (string, error) {
@@ -117,38 +123,48 @@ func readStock(ctx context.Context, stdout io.Writer) error {
 	header(&out, snapshot)
 	for _, p := range snapshot.Products {
 		fmt.Fprintf(&out, "\n%s\n", describe(p.Item))
-		for _, v := range p.Variants {
-			preorder := ""
-			if v.Preorder {
-				preorder = ", accepts orders when none is available"
-			}
-			fmt.Fprintf(&out, "  %s%s\n", describe(v.Item), preorder)
-			for _, c := range v.Counts {
-				available := "missing (not zero)"
-				if c.Available != nil {
-					available = fmt.Sprint(*c.Available)
-				}
-				fmt.Fprintf(&out, "    %s: %s\n", describe(c.Location), available)
-			}
-			if len(v.Counts) == 0 {
-				out.WriteString("    no counts at any location (not zero)\n")
-			}
-		}
+		writeCounts(&out, p.Variants)
 	}
 	_, err = io.WriteString(stdout, out.String())
 	return err
 }
 
-func previewJob(ctx context.Context, name string, stdout io.Writer) error {
+func writeCounts(out *strings.Builder, variants []stock.Variant) {
+	for _, v := range variants {
+		preorder := ""
+		if v.Preorder {
+			preorder = ", accepts orders when none is available"
+		}
+		fmt.Fprintf(out, "  %s%s\n", describe(v.Item), preorder)
+		for _, c := range v.Counts {
+			available := "missing (not zero)"
+			if c.Available != nil {
+				available = fmt.Sprint(*c.Available)
+			}
+			fmt.Fprintf(out, "    %s: %s\n", describe(c.Location), available)
+		}
+		if len(v.Counts) == 0 {
+			out.WriteString("    no counts at any location (not zero)\n")
+		}
+	}
+}
+
+// openJob checks the job file and finds the store connection it needs.
+func openJob(name string) (job, *broker.Client, error) {
 	path, err := jobPath(name)
 	if err != nil {
-		return err
+		return job{}, nil, err
 	}
 	client, err := storeClient()
 	if err != nil {
-		return err
+		return job{}, nil, err
 	}
 	j, err := loadJob(path)
+	return j, client, err
+}
+
+func previewJob(ctx context.Context, name string, stdout io.Writer) error {
+	j, client, err := openJob(name)
 	if err != nil {
 		return err
 	}
@@ -157,7 +173,7 @@ func previewJob(ctx context.Context, name string, stdout io.Writer) error {
 		return err
 	}
 	if snapshot.Collection.ID != j.collection {
-		return fmt.Errorf("%s: field \"remove_from_collection\" is not the collection its owner allowed, %s", path, snapshot.Collection.ID)
+		return fmt.Errorf("%s: field \"remove_from_collection\" is not the collection its owner allowed, %s", j.file, snapshot.Collection.ID)
 	}
 
 	var remove, keep strings.Builder
@@ -180,6 +196,64 @@ func previewJob(ctx context.Context, name string, stdout io.Writer) error {
 	fmt.Fprintf(&out, "\nWould remove from the collection: %d\n%s", removed, remove.String())
 	fmt.Fprintf(&out, "\nWould keep: %d\n%s", len(snapshot.Products)-removed, keep.String())
 	out.WriteString("\nThis is a preview. Nothing was changed.\n")
+	_, err = io.WriteString(stdout, out.String())
+	return err
+}
+
+// proposeJob sends only the job. The owner's process reads the stock and applies
+// the rule itself, so a workspace can't supply its own evidence.
+func proposeJob(ctx context.Context, name string, stdout io.Writer) error {
+	j, client, err := openJob(name)
+	if err != nil {
+		return err
+	}
+	saved, err := client.Propose(ctx, broker.Request{Job: name, Collection: j.collection, Rule: j.soldOut})
+	if err != nil {
+		return err
+	}
+	var out strings.Builder
+	fmt.Fprintf(&out, "Saved proposals: %d\n", len(saved))
+	for _, p := range saved {
+		fmt.Fprintf(&out, "  %s  remove %s\n", p.ID, describe(p.Product.Item))
+	}
+	out.WriteString("\nThe store was not changed.")
+	if len(saved) > 0 {
+		out.WriteString(" Use 'dipper show ID' to see the evidence for a proposal.")
+	}
+	fmt.Fprintf(&out, "\nUse 'dipper run %s --preview' to see why other products stay.\n", name)
+	_, err = io.WriteString(stdout, out.String())
+	return err
+}
+
+func showProposal(ctx context.Context, id string, stdout io.Writer) error {
+	client, err := storeClient()
+	if err != nil {
+		return err
+	}
+	p, err := client.Proposal(ctx, id)
+	if err != nil {
+		return err
+	}
+	var out strings.Builder
+	fmt.Fprintf(&out, `Proposal:   %s
+Change:     remove %s
+From:       %s
+Store:      %s
+Proposed:   %s by %s
+Read:       %s to %s, complete
+Rule:       job %q with max_available %d, keep_preorders %t
+
+Why:
+`, p.ID, describe(p.Product.Item), describe(p.RemoveFrom), p.Source,
+		p.Proposed.Format(time.RFC3339), p.Proposer,
+		p.Started.Format(time.RFC3339), p.Finished.Format(time.RFC3339),
+		p.Job, p.Rule.MaxAvailable, p.Rule.KeepPreorders)
+	for _, reason := range p.Reasons {
+		fmt.Fprintf(&out, "  - %s\n", reason)
+	}
+	out.WriteString("\nStock when read:\n")
+	writeCounts(&out, p.Product.Variants)
+	out.WriteString("\nThis is only a proposal. Showing it does not check the store again.\n")
 	_, err = io.WriteString(stdout, out.String())
 	return err
 }

@@ -27,11 +27,13 @@ In a workspace folder:
   inspect store        Show what the store connection allows
   read stock           Show stock by variant and location
   run JOB --preview    Show what ` + jobsDir + `/JOB.json would change, and why
+  run JOB              Save each change it suggests as a proposal, without making it
+  show ID              Show a saved proposal and its evidence
 
 For the store's owner:
-  serve --shop URL --collection ID --socket PATH
-                       Read an access token from stdin, then answer read-only
-                       requests from workspaces until stopped
+  serve --shop URL --collection ID --socket PATH --records FOLDER
+                       Read an access token from stdin, then read the store for
+                       workspaces and save their proposals until stopped
 
   help                 Show this help
 `
@@ -62,7 +64,7 @@ func dispatch(ctx context.Context, args []string, stdin io.Reader, stdout io.Wri
 	}
 	name, rest := args[0], args[1:]
 	switch name {
-	case "help", "--help", "-h", "init", "validate", "inspect", "read", "run", "serve":
+	case "help", "--help", "-h", "init", "validate", "inspect", "read", "run", "show", "serve":
 	default:
 		return usageError(fmt.Sprintf("unknown command %q", name))
 	}
@@ -83,10 +85,18 @@ func dispatch(ctx context.Context, args []string, stdin io.Reader, stdout io.Wri
 		}
 		return readStock(ctx, stdout)
 	case "run":
-		if len(rest) != 2 || rest[1] != "--preview" {
-			return usageError("run needs a job name followed by --preview; making changes is not supported yet")
+		switch {
+		case len(rest) == 1:
+			return proposeJob(ctx, rest[0], stdout)
+		case len(rest) == 2 && rest[1] == "--preview":
+			return previewJob(ctx, rest[0], stdout)
 		}
-		return previewJob(ctx, rest[0], stdout)
+		return usageError("run needs a job name, then optionally --preview")
+	case "show":
+		if len(rest) != 1 || rest[0] == "" {
+			return usageError("show needs one proposal ID")
+		}
+		return showProposal(ctx, rest[0], stdout)
 	}
 	if len(rest) > 0 {
 		return usageError(fmt.Sprintf("%s takes no arguments, got %q", name, rest[0]))

@@ -6,9 +6,9 @@ import "fmt"
 type Rule struct {
 	// MaxAvailable is the highest count, for any variant at any location, that
 	// still means sold out.
-	MaxAvailable int
+	MaxAvailable int `json:"max_available"`
 	// KeepPreorders keeps a product that still accepts orders.
-	KeepPreorders bool
+	KeepPreorders bool `json:"keep_preorders"`
 }
 
 // Judge reports whether a product is sold out, and why. A missing count always

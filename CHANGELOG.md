@@ -6,4 +6,5 @@
 - Add `dipper init` to create a versioned `dipper.json` without replacing an existing one, and `dipper validate` to name its invalid fields.
 - Add `dipper run JOB --preview` to show which sold-out products a job would remove from a collection and why the others stay. The rule lives in `jobs/JOB.json`, which `dipper validate` also checks.
 - Add `dipper serve` to keep a Shopify token in its owner's process and answer read-only requests for one collection. `dipper inspect store` and `dipper read stock` show what it allows and what it read.
+- Add `dipper run JOB` to save each suggested removal as a proposal in the owner's folder, and `dipper show ID` to show it with its evidence. `dipper serve` reads the stock and applies the rule itself, and now needs `--records FOLDER`.
 - Add `just demo` to preview the job against an invented store.

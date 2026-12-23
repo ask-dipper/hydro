@@ -53,7 +53,7 @@ func practiceStore(t *testing.T) (*practice.Store, string) {
 }
 
 func serveArgs(url string) []string {
-	return []string{"serve", "--shop", url, "--collection", practice.Collection, "--socket", "store.sock"}
+	return []string{"serve", "--shop", url, "--collection", practice.Collection, "--socket", "store.sock", "--records", "../records"}
 }
 
 // serve starts the owner's process and waits until it is ready.
@@ -224,8 +224,8 @@ func TestServeRefusesToStart(t *testing.T) {
 		"wrong token":        {"invented-wrong", serveArgs(url), 1, "refused the token"},
 		"no token":           {"", serveArgs(url), 1, "one access token"},
 		"two lines":          {"invented-a\ninvented-b", serveArgs(url), 1, "one access token"},
-		"another collection": {practice.Token, []string{"serve", "--shop", url, "--collection", "gid://shopify/Collection/9", "--socket", "s"}, 1, "no collection"},
-		"not a collection":   {practice.Token, []string{"serve", "--shop", url, "--collection", "9", "--socket", "s"}, 2, "--collection must be"},
+		"another collection": {practice.Token, []string{"serve", "--shop", url, "--collection", "gid://shopify/Collection/9", "--socket", "s", "--records", "r"}, 1, "no collection"},
+		"not a collection":   {practice.Token, []string{"serve", "--shop", url, "--collection", "9", "--socket", "s", "--records", "r"}, 2, "--collection must be"},
 		"missing flags":      {practice.Token, []string{"serve", "--shop", url}, 2, "serve needs"},
 		"token as a flag":    {practice.Token, append(serveArgs(url), "--token", "x"), 2, "serve"},
 		"plain http":         {practice.Token, serveArgs("http://example.myshopify.com"), 2, "--shop must be"},
@@ -303,7 +303,9 @@ func TestStoreUsageErrors(t *testing.T) {
 	dir := t.TempDir()
 	dipper(t, dir, "inspect").fails(t, 2, "inspect needs")
 	dipper(t, dir, "read", "orders").fails(t, 2, "read needs")
-	dipper(t, dir, "run", "hide").fails(t, 2, "--preview", "not supported yet")
+	dipper(t, dir, "run").fails(t, 2, "run needs")
+	dipper(t, dir, "run", "hide", "--apply").fails(t, 2, "run needs")
+	dipper(t, dir, "show").fails(t, 2, "show needs")
 	dipper(t, dir, "run", "../hide", "--preview").fails(t, 2, "not a job name")
 }
 
@@ -331,7 +333,9 @@ func TestJobProblems(t *testing.T) {
 func TestJobCannotNameAnotherCollection(t *testing.T) {
 	dir, _ := connected(t)
 	writeJob(t, dir, strings.Replace(hideJob, "1001", "1002", 1))
-	dipper(t, dir, "run", "hide", "--preview").fails(t, 1, "not the collection its owner allowed", practice.Collection)
+	for _, args := range [][]string{{"run", "hide", "--preview"}, {"run", "hide"}} {
+		dipper(t, dir, args...).fails(t, 1, "its owner allowed", practice.Collection)
+	}
 }
 
 func TestExampleIsValid(t *testing.T) {
