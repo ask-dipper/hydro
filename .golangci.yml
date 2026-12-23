@@ -22,4 +22,4 @@ formatters:
   settings:
     goimports:
       local-prefixes:
-        - github.com/ask-dipper/dipper
+        - github.com/ask-dipper/hydro

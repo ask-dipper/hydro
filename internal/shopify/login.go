@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ask-dipper/dipper/internal/stock"
+	"github.com/ask-dipper/hydro/internal/stock"
 )
 
 const (
@@ -21,7 +21,7 @@ const (
 )
 
 // login is an app's own ID and secret. Shopify exchanges them for a token that
-// lasts a day, so Dipper asks for another before that one ends.
+// lasts a day, so Hydro asks for another before that one ends.
 type login struct {
 	id, secret string
 	mu         sync.Mutex

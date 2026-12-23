@@ -5,11 +5,11 @@ services:
     profiles: !reset []
     restart: unless-stopped
     entrypoint:
-      - dipper
+      - hydro
       - watch
-      - "${DIPPER_TRIGGER:-}"
+      - "${HYDRO_TRIGGER:-}"
       - --state
-      - "/state/watch-${DIPPER_TRIGGER:-}.json"
+      - "/state/watch-${HYDRO_TRIGGER:-}.json"
       - --
       - node
       - /agent/main.mjs

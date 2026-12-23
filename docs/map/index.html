@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Dipper map</title>
+<title>Hydro map</title>
 <style>
   :root {
     color-scheme: light dark;
@@ -156,7 +156,7 @@
 <header>
   <div>
     <h1>From data to done</h1>
-    <p>Data moves through five steps. Dipper keeps the state, context and coordination around it.</p>
+    <p>Data moves through five steps. Hydro keeps the state, context and coordination around it.</p>
     <div class="tabs" role="tablist">
       <button type="button" role="tab" id="tab-map" aria-controls="map-view">Map</button>
       <button type="button" role="tab" id="tab-progress" aria-controls="progress">Progress</button>
@@ -178,7 +178,7 @@
 <main id="principles" class="guide" role="tabpanel" aria-labelledby="tab-principles" hidden>
   <article class="job">
     <h2>Principles</h2>
-    <p>Use these to decide what belongs in Dipper. If a design breaks one, change the design.</p>
+    <p>Use these to decide what belongs in Hydro. If a design breaks one, change the design.</p>
     <ol>
       <li><strong>CLI first, for people and agents.</strong> If the CLI can’t do it, it doesn’t exist. A business owner and an agent should be able to run the same job and inspect the same evidence.</li>
       <li><strong>The business owns its work.</strong> Keep definitions, jobs and limits in plain files the owner can read, version in Git and take elsewhere. Editing a file is not authority to change a live limit.</li>
@@ -188,7 +188,7 @@
       <li><strong>Make consequential actions explainable.</strong> Show the evidence, rule, decision, actor and result. Someone who wasn’t there should be able to reconstruct what happened without the original chat.</li>
       <li><strong>Never guess an outcome.</strong> A missing reply is not a failure or a success. Say “unknown”, verify what happened or ask a person. Never retry blindly.</li>
       <li><strong>Build infrastructure when a job needs it.</strong> Start with one command and one connector. The map describes capabilities, not a list of packages or services to build up front.</li>
-      <li><strong>Keep complexity inside Dipper.</strong> Tell the operator what changed, what needs attention and what they can do next. They shouldn’t need to understand the machinery to recover from a problem.</li>
+      <li><strong>Keep complexity inside Hydro.</strong> Tell the operator what changed, what needs attention and what they can do next. They shouldn’t need to understand the machinery to recover from a problem.</li>
     </ol>
     <h3>Working with real systems</h3>
     <p>Use authorised reads to check assumptions. Read only what the job needs. Keep credentials, customer records and private findings out of Git. Use invented data in tests and examples, and isolate all practice writes in a test system.</p>
@@ -201,43 +201,43 @@
     <p>Job 1: <a href="#job-hide">Hide a sold-out product</a>. Build one small change at a time. Each step ends with a test you can run from a fresh checkout. All 14 steps are built and tested against an invented store. Run <code>just demo</code> to try them. The approved removal has also worked in a Shopify development store. The sections marked Later are proposals.</p>
     <p>Use invented data. Keep business rules in workspace files, store-specific calls in a connector and limits in trusted code. Start without a scheduler, warehouse or AI runtime.</p>
 
-    <p><b>One trusted server, and everything else is a client.</b> <code>dipper serve</code> holds the store’s token, the permissions and the records. People and agents use the same CLI, and the server decides what each caller may do. Keep it where agents can’t reach its files: another account, a container they can’t control or another machine. Only the proof of who is calling should change between platforms. Today that is a connection only the owner’s account can open. Passkeys and a key for each agent can replace it when Dipper runs on a shared server.</p>
+    <p><b>One trusted server, and everything else is a client.</b> <code>hydro serve</code> holds the store’s token, the permissions and the records. People and agents use the same CLI, and the server decides what each caller may do. Keep it where agents can’t reach its files: another account, a container they can’t control or another machine. Only the proof of who is calling should change between platforms. Today that is a connection only the owner’s account can open. Passkeys and a key for each agent can replace it when Hydro runs on a shared server.</p>
 
     <p>Demo each milestone before starting the next. The first two need no write access to an external system.</p>
     <h3>1 · Useful — identify what should be hidden</h3>
     <ol>
-      <li><strong>Make the CLI testable.</strong> Keep <code>cmd/dipper</code> thin. Give the command handler arguments and output streams. Add a Go test that builds and runs the binary in a temporary directory.
-        <p><b>Check:</b> <code>dipper --help</code> succeeds. An unknown command exits non-zero with a helpful error on stderr. Run <code>go test ./...</code> after every step.</p></li>
-      <li><strong>Initialise one workspace.</strong> Have <code>dipper init</code> write a minimal versioned configuration file. Read it back with <code>dipper validate</code>. Add fields only as the job needs them.
+      <li><strong>Make the CLI testable.</strong> Keep <code>cmd/hydro</code> thin. Give the command handler arguments and output streams. Add a Go test that builds and runs the binary in a temporary directory.
+        <p><b>Check:</b> <code>hydro --help</code> succeeds. An unknown command exits non-zero with a helpful error on stderr. Run <code>go test ./...</code> after every step.</p></li>
+      <li><strong>Initialise one workspace.</strong> Have <code>hydro init</code> write a minimal versioned configuration file. Read it back with <code>hydro validate</code>. Add fields only as the job needs them.
         <p><b>Check:</b> Running init twice preserves edits. Validation names an invalid field. No credentials or execution records go into Git.</p></li>
       <li><strong>Give tests a store they control.</strong> Use Go’s <code>httptest</code> outside the command handler. Seed one collection with a sold-out product, a preorder, a missing count and a product available only at a second location.
         <p><b>Check:</b> A fresh test starts with the same inventory. The fixture rejects unauthorised reads and records every attempted write.</p></li>
       <li><strong>Connect with read access only.</strong> Implement one connector, not a plugin framework. Let the owner configure a named connection. Keep credentials in a trusted process the proposing agent cannot inspect or reconfigure.
-        <p><b>Check:</b> <code>dipper inspect store</code> lists allowed resources. Revocation blocks access. Neither normal output nor errors reveal credentials.</p></li>
+        <p><b>Check:</b> <code>hydro inspect store</code> lists allowed resources. Revocation blocks access. Neither normal output nor errors reveal credentials.</p></li>
       <li><strong>Read the evidence.</strong> Fetch collection membership and stock across variants and locations. Return stable IDs, source, read time and completeness. Distinguish missing values from zero.
-        <p><b>Check:</b> <code>dipper read stock</code> shows the second location. Interrupt a paginated read and verify the result cannot be mistaken for a complete snapshot.</p></li>
+        <p><b>Check:</b> <code>hydro read stock</code> shows the second location. Interrupt a paginated read and verify the result cannot be mistaken for a complete snapshot.</p></li>
       <li><strong>Define sold out in the workspace.</strong> Run one deterministic rule over the read result. Require complete counts, no available variant at any location and no preorder. Explain exclusions. Do not give rule code credentials or approval authority.
-        <p><b>Check:</b> <code>dipper run hide --preview</code> identifies exactly one candidate and explains the other three. No write is attempted.</p></li>
+        <p><b>Check:</b> <code>hydro run hide --preview</code> identifies exactly one candidate and explains the other three. No write is attempted.</p></li>
     </ol>
     <p><b>Demo:</b> Show the preview and explain each exclusion. Stop here for feedback. Compare the result with an authorised live read, without copying live records into the fixture.</p>
     <div class="local-access"></div>
 
     <h3>2 · Actionable — review and approve in practice</h3>
     <ol start="7">
-      <li><strong>Save a proposal, not a command to replay.</strong> Have <code>dipper run hide</code> return an ID. Let the owner’s process read the stock and apply the rule, so a workspace cannot supply its own evidence. Store the exact target, change, evidence, rule version and proposer in a durable record outside the editable workspace. Start history here, before enabling writes.
-        <p><b>Check:</b> After restarting, <code>dipper show ID</code> reproduces what the reviewer will see. Editing workspace files cannot change a saved proposal.</p></li>
+      <li><strong>Save a proposal, not a command to replay.</strong> Have <code>hydro run hide</code> return an ID. Let the owner’s process read the stock and apply the rule, so a workspace cannot supply its own evidence. Store the exact target, change, evidence, rule version and proposer in a durable record outside the editable workspace. Start history here, before enabling writes.
+        <p><b>Check:</b> After restarting, <code>hydro show ID</code> reproduces what the reviewer will see. Editing workspace files cannot change a saved proposal.</p></li>
       <li><strong>Separate approval from suggestion.</strong> Require an independently authenticated owner to approve the exact proposal. Enforce the allowed action and collection outside the agent’s control. A different CLI flag is not a different identity.
-        <p><b>Check:</b> <code>dipper approve ID</code> fails for the proposer. <code>just test-accounts</code> proves it with two Linux accounts. The owner can approve one removal, not a price change or a different target. Approval alone sends nothing.</p></li>
+        <p><b>Check:</b> <code>hydro approve ID</code> fails for the proposer. <code>just test-accounts</code> proves it with two Linux accounts. The owner can approve one removal, not a price change or a different target. Approval alone sends nothing.</p></li>
     </ol>
 
     <p><b>Demo:</b> Let a reviewer inspect the evidence and approve or reject the exact removal in the practice environment. Show the decision after a restart. No write path is needed yet.</p>
 
     <h3>3 · With an agent — let Pi Durable do the job</h3>
-    <p><a href="https://earendil.com/posts/pi-durable/">Pi Durable</a> is the agent harness. It is a separate program and a client of Dipper, like everyone else. It keeps the agent’s conversation, waits and retries. A gateway keeps the model’s key, so the agent never has it. Dipper keeps the store’s token, permissions, approvals and records. Pi Durable can repeat a step after a crash, so Dipper must recognise a repeated request.</p>
+    <p><a href="https://earendil.com/posts/pi-durable/">Pi Durable</a> is the agent harness. It is a separate program and a client of Hydro, like everyone else. It keeps the agent’s conversation, waits and retries. A gateway keeps the model’s key, so the agent never has it. Hydro keeps the store’s token, permissions, approvals and records. Pi Durable can repeat a step after a crash, so Hydro must recognise a repeated request.</p>
     <ol start="9">
-      <li><strong>Know which agent is asking.</strong> Give each agent its own connection and a list of the tools it may use, kept in the owner’s folder. Check the list in Dipper as well as in the agent’s program.
+      <li><strong>Know which agent is asking.</strong> Give each agent its own connection and a list of the tools it may use, kept in the owner’s folder. Check the list in Hydro as well as in the agent’s program.
         <p><b>Check:</b> Two agents with different lists can each run only their own commands. Every proposal names its agent. Removing a tool takes effect on the next request.</p></li>
-      <li><strong>Run one agent in its own container.</strong> Share only its connection. Give it Dipper’s commands as tools, with no shell, files or web access. If an agent later needs a shell, run that in a separate container.
+      <li><strong>Run one agent in its own container.</strong> Share only its connection. Give it Hydro’s commands as tools, with no shell, files or web access. If an agent later needs a shell, run that in a separate container.
         <p><b>Check:</b> With a scripted model, the agent proposes one removal, is refused approval and says who to ask. It can’t reach the token, the model’s key, the records or anything online except its model.</p></li>
       <li><strong>Wake it with a command.</strong> Starting a run needs no AI and gives the run an ID. Repeating the same request returns the same run.
         <p><b>Check:</b> Kill the agent partway through and restart it. It finishes the same run and leaves one proposal. Then try a real model, with a spending limit.</p></li>
@@ -247,13 +247,13 @@
     <h3>4 · Trustworthy — make one safe change and survive failure</h3>
     <ol start="12">
       <li><strong>Enable one guarded write.</strong> Before dispatch, recheck permission, approval and current stock. Atomically claim the proposal and persist the attempt before calling the store. Verify membership after the change.
-        <p><b>Check:</b> Concurrent <code>dipper apply ID</code> calls produce one removal in the fixture. Restocking or revoking access before execution prevents it.</p></li>
+        <p><b>Check:</b> Concurrent <code>hydro apply ID</code> calls produce one removal in the fixture. Restocking or revoking access before execution prevents it.</p></li>
       <li><strong>Recover without guessing.</strong> Drop a reply after the fixture acts. Also crash after recording intent but before sending. Treat unresolved attempts as unknown. Reconcile using reliable store evidence or ask the owner; never resend on restart.</li>
     </ol>
-    <p><b>Demo:</b> <code>dipper show ID</code> shows the evidence, decision, attempt and verified or unknown outcome in both cases. Repeat the approved flow against an external test store with invented products. If the connector cannot enforce a required limit, leave the write disabled.</p>
+    <p><b>Demo:</b> <code>hydro show ID</code> shows the evidence, decision, attempt and verified or unknown outcome in both cases. Repeat the approved flow against an external test store with invented products. If the connector cannot enforce a required limit, leave the write disabled.</p>
     <h3>5 · Awake — act without being asked</h3>
     <ol start="14">
-      <li><strong>Wake the agent when there is work.</strong> Put the schedule, the job to check and the request in a workspace file. Check with Dipper’s own commands, so no model runs until the job would change something new. Run the check with the agent’s own connection, so a wake gives it no more access.
+      <li><strong>Wake the agent when there is work.</strong> Put the schedule, the job to check and the request in a workspace file. Check with Hydro’s own commands, so no model runs until the job would change something new. Run the check with the agent’s own connection, so a wake gives it no more access.
         <p><b>Check:</b> A product wakes the agent once, until it is restocked and sells out again. Stop the watch partway through a run and restart it: it continues the same run. A failed read wakes nobody.</p></li>
     </ol>
     <p><b>Demo:</b> Run <code>just watch-shopify NAME COLLECTION_NUMBER</code>, then sell out a product in the development store.</p>
@@ -267,7 +267,7 @@
 <script src="map.js"></script>
 <script src="progress.js"></script>
 <script>
-  const data = window.DIPPER_MAP, progress = window.DIPPER_PROGRESS;
+  const data = window.HYDRO_MAP, progress = window.HYDRO_PROGRESS;
   const $ = (id) => document.getElementById(id);
   const map = $("map"), detail = $("detail");
 
@@ -285,7 +285,7 @@
   if (location.protocol === "file:") {
     const access = el("script", { src: "access.local.js" });
     access.onload = () => {
-      const { title, note, reference, guides } = window.DIPPER_ACCESS;
+      const { title, note, reference, guides } = window.HYDRO_ACCESS;
       for (const panel of document.querySelectorAll(".local-access")) {
         panel.append(el("strong", {}, title), el("p", {}, note), el("p", {},
           el("a", { href: reference }, "Stack overview"), " · ", el("a", { href: guides }, "Source guides")));

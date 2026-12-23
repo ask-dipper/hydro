@@ -7,7 +7,7 @@ import (
 	"time"
 	_ "time/tzdata" // A container may have no time zones of its own.
 
-	"github.com/ask-dipper/dipper/internal/stock"
+	"github.com/ask-dipper/hydro/internal/stock"
 )
 
 // Settings are the owner's choices.
@@ -90,7 +90,7 @@ func Suggest(s Settings, sales stock.Sales) ([]Suggestion, error) {
 	return all, nil
 }
 
-// suggest works out one variant. placed is how many Dipper has ordered that
+// suggest works out one variant. placed is how many Hydro has ordered that
 // aren't due yet, begins is the first day of the product's history, and until is
 // the day after the last one counted.
 func suggest(s Settings, p stock.Product, v stock.Variant, lines []stock.Sale, placed int, begins, until stock.Day) Suggestion {
@@ -111,11 +111,11 @@ func suggest(s Settings, p stock.Product, v stock.Variant, lines []stock.Sale, p
 	if len(v.Counts) == 0 {
 		return stop("it has no stock count at any location, so there is nothing to compare sales with")
 	}
-	// The owner may also have entered Dipper's order in the store, so adding the
+	// The owner may also have entered Hydro's order in the store, so adding the
 	// two could count it twice.
 	ours := ""
 	if placed > incoming {
-		incoming, ours = placed, " (ordered through Dipper)"
+		incoming, ours = placed, " (ordered through Hydro)"
 	}
 	out.Have, out.Counted = available+incoming, true
 

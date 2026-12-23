@@ -1,0 +1,4 @@
+{
+  "version": 1,
+  "store": {"socket": "agents/stock-bot/hydro.sock"}
+}

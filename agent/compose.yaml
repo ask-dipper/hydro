@@ -1,13 +1,13 @@
-# One agent and Dipper, each in its own container. All they share is the agent's
+# One agent and Hydro, each in its own container. All they share is the agent's
 # connection. Uses an invented store and a scripted model, so neither has a network.
-name: dipper-agent
+name: hydro-agent
 services:
-  dipper:
+  hydro:
     build: {context: .., dockerfile: agent/Dockerfile, target: practice}
     init: true
     network_mode: none
     volumes: ["records:/records", "agents:/agents"]
-    healthcheck: {test: "cd /owner && dipper inspect store", interval: 1s, retries: 20}
+    healthcheck: {test: "cd /owner && hydro inspect store", interval: 1s, retries: 20}
   stock-bot:
     build: {context: .., dockerfile: agent/Dockerfile, target: agent}
     profiles: [agent] # Runs only when asked.
@@ -16,8 +16,8 @@ services:
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
-    depends_on: {dipper: {condition: service_healthy}}
+    depends_on: {hydro: {condition: service_healthy}}
     volumes:
-      - {type: volume, source: agents, target: /dipper, read_only: true, volume: {subpath: stock-bot}}
+      - {type: volume, source: agents, target: /hydro, read_only: true, volume: {subpath: stock-bot}}
       - state:/state
 volumes: {records: {}, agents: {}, state: {}}

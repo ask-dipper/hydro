@@ -18,7 +18,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/ask-dipper/dipper/internal/stock"
+	"github.com/ask-dipper/hydro/internal/stock"
 )
 
 // Source is a store connection.
@@ -282,7 +282,7 @@ func (c *Client) Decide(ctx context.Context, id, outcome, because string) (Propo
 	var got Proposal
 	err = c.do(ctx, http.MethodPost, "/proposals/"+url.PathEscape(id)+"/decision", body, &got)
 	if errors.Is(err, errNoAnswer) {
-		return Proposal{}, fmt.Errorf("%w, so the decision may or may not have been saved; check with 'dipper show'", err)
+		return Proposal{}, fmt.Errorf("%w, so the decision may or may not have been saved; check with 'hydro show'", err)
 	}
 	return got, err
 }
@@ -323,7 +323,7 @@ func (c *Client) do(ctx context.Context, method, path string, body []byte, into 
 		if errors.Is(err, fs.ErrPermission) {
 			return fmt.Errorf("this account is not allowed to use %s", c.socket)
 		}
-		return fmt.Errorf("nothing is serving the store on %s; ask its owner to start 'dipper serve'", c.socket)
+		return fmt.Errorf("nothing is serving the store on %s; ask its owner to start 'hydro serve'", c.socket)
 	}
 	if err != nil {
 		return errNoAnswer

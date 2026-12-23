@@ -1,4 +1,4 @@
-// Package cli implements the dipper commands.
+// Package cli implements the hydro commands.
 package cli
 
 import (
@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/ask-dipper/dipper/internal/broker"
+	"github.com/ask-dipper/hydro/internal/broker"
 )
 
 // Exit codes returned by Run.
@@ -19,10 +19,10 @@ const (
 	exitUsage  = 2
 )
 
-const usage = `Dipper runs repeatable business jobs from plain files.
+const usage = `Hydro runs repeatable business jobs from plain files.
 
 Usage:
-  dipper <command>
+  hydro <command>
 
 In a workspace folder:
   init                 Create ` + configFile + `, keeping any existing one
@@ -51,7 +51,7 @@ For the store's owner:
                        Read an access token from stdin, then read the store and
                        save proposals until stopped. Agents and their tools are
                        listed in ` + broker.AgentsFile + ` in the records folder. Each gets
-                       a connection at NAME/dipper.sock in the agents folder.
+                       a connection at NAME/hydro.sock in the agents folder.
                        Without --allow-removals, nothing can change the store.
                        With --order-budget, orders up to that cost can be proposed.
                        With --app-login, stdin is a Shopify app's CLIENT_ID:SECRET, and
@@ -83,9 +83,9 @@ func Run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	if err == nil {
 		return exitOK
 	}
-	_, _ = fmt.Fprintf(stderr, "dipper: %v\n", err)
+	_, _ = fmt.Fprintf(stderr, "hydro: %v\n", err)
 	if _, ok := errors.AsType[usageError](err); ok {
-		_, _ = fmt.Fprintln(stderr, "Run 'dipper --help' for usage.")
+		_, _ = fmt.Fprintln(stderr, "Run 'hydro --help' for usage.")
 		return exitUsage
 	}
 	return exitFailed

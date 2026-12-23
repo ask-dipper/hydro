@@ -3,7 +3,7 @@ golangci := "go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@" + t
 default:
     @just --list
 
-# Enable the pre-commit secret check, and `dipper` in this folder if direnv is installed. Run once per clone.
+# Enable the pre-commit secret check, and `hydro` in this folder if direnv is installed. Run once per clone.
 setup:
     git config core.hooksPath .githooks
     if command -v direnv >/dev/null; then direnv allow; fi
@@ -36,7 +36,7 @@ ask-openai RUN REQUEST="What is sold out? Propose removing it.":
 save-shopify-login STORE:
     @scripts/shopify.sh login {{quote(STORE)}}
 
-# Connect Dipper to a development store. COLLECTION is the number at the end of its admin address.
+# Connect Hydro to a development store. COLLECTION is the number at the end of its admin address.
 serve-shopify STORE COLLECTION:
     @scripts/shopify.sh serve {{quote(STORE)}} {{quote(COLLECTION)}}
 

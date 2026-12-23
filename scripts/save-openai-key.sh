@@ -2,7 +2,7 @@
 # Save an OpenAI key in the macOS keychain without showing it.
 # The keychain's own prompt cuts a key off after 128 characters, and OpenAI's are longer.
 set -eu
-item=${DIPPER_KEYCHAIN_ITEM:-dipper-openai} # Tests use another item.
+item=${HYDRO_KEYCHAIN_ITEM:-dipper-openai} # Tests use another item.
 # Hide input before asking, so that a fast paste isn't shown.
 if [ -t 0 ]; then
     trap 'stty echo' EXIT

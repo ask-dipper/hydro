@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ask-dipper/dipper/internal/stock"
+	"github.com/ask-dipper/hydro/internal/stock"
 )
 
 // Attempt records that a change was about to be sent.
@@ -18,14 +18,14 @@ type Attempt struct {
 	By      Caller    `json:"by"`
 }
 
-// The results that Dipper can be certain of.
+// The results that Hydro can be certain of.
 const (
 	Removed = "removed"
 	Refused = "refused"
 	Written = "written" // An order's file.
 )
 
-// Outcome is what certainly happened, and how Dipper knows.
+// Outcome is what certainly happened, and how Hydro knows.
 type Outcome struct {
 	Result   string    `json:"result"`
 	Checked  time.Time `json:"checked"`
@@ -71,7 +71,7 @@ func (r *Records) apply(ctx context.Context, source Source, id string) (Proposal
 		collection = p.Collection.ID
 	}
 	if connection.Source != p.Source || connection.Collection.ID != collection {
-		return Proposal{}, fmt.Errorf("proposal %q is for %s in %s, which is not what 'dipper serve' is connected to", id, collection, p.Source)
+		return Proposal{}, fmt.Errorf("proposal %q is for %s in %s, which is not what 'hydro serve' is connected to", id, collection, p.Source)
 	}
 	if p.Order != nil {
 		return r.writeOrder(ctx, source, p)

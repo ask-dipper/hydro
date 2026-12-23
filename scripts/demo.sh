@@ -26,11 +26,11 @@ first_line() {
     done
 }
 show() {
-    printf '\n$ dipper %s\n' "$*"
-    "$root/bin/dipper" "$@"
+    printf '\n$ hydro %s\n' "$*"
+    "$root/bin/hydro" "$@"
 }
 
-go build -C "$root" -o bin/ ./cmd/dipper ./cmd/practice-store
+go build -C "$root" -o bin/ ./cmd/hydro ./cmd/practice-store
 mkdir -p "$workspace/jobs"
 cd "$workspace"
 # Keep any edits from an earlier demo.
@@ -44,11 +44,11 @@ chmod 700 ../demo-records
 store=$!
 first_line store "$store"
 printf 'practice-token' >"$logs/token"
-"$root/bin/dipper" serve --shop "$(cat "$logs/store")" --collection gid://shopify/Collection/1001 \
+"$root/bin/hydro" serve --shop "$(cat "$logs/store")" --collection gid://shopify/Collection/1001 \
     --records ../demo-records --agents ../demo-agents --allow-removals <"$logs/token" >"$logs/owner" 2>"$logs/owner.err" &
 owner=$!
 first_line owner "$owner"
-echo '{"version": 1, "store": {"socket": "../demo-agents/stock-bot/dipper.sock"}}' >dipper.json
+echo '{"version": 1, "store": {"socket": "../demo-agents/stock-bot/hydro.sock"}}' >hydro.json
 
 show validate
 show inspect store
@@ -66,8 +66,8 @@ fi
 if [ -t 0 ]; then
     printf '\nThe practice store is still running. In another terminal:\n'
     printf '  cd %s\n' "$workspace"
-    [ -z "$id" ] || printf '  dipper approve %s --records ../demo-records\n  dipper apply %s --records ../demo-records\n' "$id" "$id"
-    printf '  (edit jobs/hide.json, then) dipper run hide --preview\n'
+    [ -z "$id" ] || printf '  hydro approve %s --records ../demo-records\n  hydro apply %s --records ../demo-records\n' "$id" "$id"
+    printf '  (edit jobs/hide.json, then) hydro run hide --preview\n'
     printf 'Press Enter here to stop it. '
     read -r _ || :
 fi

@@ -24,9 +24,9 @@ func TestProgress(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, body, ok := bytes.Cut(raw, []byte("window.DIPPER_PROGRESS = "))
+	_, body, ok := bytes.Cut(raw, []byte("window.HYDRO_PROGRESS = "))
 	if !ok {
-		t.Fatal("progress.js doesn't set window.DIPPER_PROGRESS")
+		t.Fatal("progress.js doesn't set window.HYDRO_PROGRESS")
 	}
 	var progress struct {
 		Checked string `json:"checked"`

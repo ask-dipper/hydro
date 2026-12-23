@@ -13,11 +13,11 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/ask-dipper/dipper/internal/broker"
-	"github.com/ask-dipper/dipper/internal/practice"
-	"github.com/ask-dipper/dipper/internal/reorder"
-	"github.com/ask-dipper/dipper/internal/shopify"
-	"github.com/ask-dipper/dipper/internal/stock"
+	"github.com/ask-dipper/hydro/internal/broker"
+	"github.com/ask-dipper/hydro/internal/practice"
+	"github.com/ask-dipper/hydro/internal/reorder"
+	"github.com/ask-dipper/hydro/internal/shopify"
+	"github.com/ask-dipper/hydro/internal/stock"
 )
 
 const collection = "gid://shopify/Collection/1001"

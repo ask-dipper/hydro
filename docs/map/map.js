@@ -1,6 +1,6 @@
 // Everything the map says. index.html only draws it.
 // This describes the concept: what should be possible, for any kind of data.
-window.DIPPER_MAP = {
+window.HYDRO_MAP = {
   // Steps move data or change its form. If something does neither, it's a layer.
   steps: [
     {
@@ -19,7 +19,7 @@ window.DIPPER_MAP = {
         { id: "live", name: "Ask live", does: "Get an answer straight from the source and keep nothing.", simple: "Ask a question and get an answer. Keep the question if it's useful." },
         { id: "all", name: "Take it all", does: "Copy everything, or everything from a period.", simple: "The first load and a later repair work the same way." },
         { id: "changes", name: "Take changes", does: "Copy only what's new, edited or deleted.", simple: "It remembers where it got to, so you don't have to." },
-        { id: "events", name: "Receive events", does: "The source tells Dipper the moment something happens, such as a new order or message, so Dipper doesn't have to keep checking.", simple: "Turn it on. Missed and repeated events are handled for you." },
+        { id: "events", name: "Receive events", does: "The source tells Hydro the moment something happens, such as a new order or message, so Hydro doesn't have to keep checking.", simple: "Turn it on. Missed and repeated events are handled for you." },
       ],
     },
     {
@@ -63,7 +63,7 @@ window.DIPPER_MAP = {
     { id: "loop", from: "deliver", to: "connect", label: "what happened next is new data", does: "Once something is delivered, the reaction to it comes back in. That's how you learn whether it helped." },
   ],
 
-  // What Dipper itself keeps, whoever owns the data. Every layer except Ask belongs to one.
+  // What Hydro itself keeps, whoever owns the data. Every layer except Ask belongs to one.
   groups: [
     { id: "state", name: "State", line: "Where did we leave off?",
       does: "What is true now, and what happened to get here.",
@@ -144,7 +144,7 @@ window.DIPPER_MAP = {
 
   // What everything above runs on. It isn't a step or a layer.
   base: {
-    id: "server", name: "Dipper server", line: "Runs every step and remembers the work. The business's data stays in its own storage.",
+    id: "server", name: "Hydro server", line: "Runs every step and remembers the work. The business's data stays in its own storage.",
     parts: {
       "Build it in stages": "Start with on-demand CLI runs and a durable decision log. Keep approval and credentials outside the proposer’s control, even on one machine. Add an always-on service when the first scheduled refresh needs it.",
       "What it does": "Runs the five steps, on time, whether or not anyone's laptop is open.",
@@ -225,7 +225,7 @@ window.DIPPER_MAP = {
         "store.records": "\"Unusual\" only means something next to what's usual, so past orders have to be kept.",
       } },
       { step: "read", text: "Hear about each order within seconds.", on: {
-        "read.events": "The store tells Dipper the moment an order is placed. Checking every hour could be too late to stop it shipping.",
+        "read.events": "The store tells Hydro the moment an order is placed. Checking every hour could be too late to stop it shipping.",
         "handoff.read": "The order arriving is what starts the check. Nobody has to press anything.",
       } },
       { step: "transform", text: "Score it against past orders and known links between customers.", on: {
@@ -275,7 +275,7 @@ window.DIPPER_MAP = {
         "ask.deliver": "Check what each group was actually shown, and when, before trusting the comparison.",
       } },
       { step: "deliver", text: "Ask the owner to stop, extend or roll it out.", on: {
-        "deliver.person": "The result is a decision for the owner. Dipper doesn't roll it out by itself.",
+        "deliver.person": "The result is a decision for the owner. Hydro doesn't roll it out by itself.",
         "watch.deliver": "This is the whole point of an experiment: did the change do what we expected?",
         "handoff.deliver": "The decision needs a name and a date, or a finished test sits there for months.",
       } },
@@ -467,7 +467,7 @@ window.DIPPER_MAP = {
         "access.connect": "The AI that labels tickets never sees the inbox password.",
       } },
       { step: "read", text: "Receive each new conversation as it happens.", on: {
-        "read.events": "\"Event\" here means a customer writing in. The inbox tells Dipper about each new message, so Dipper doesn't have to keep checking.",
+        "read.events": "\"Event\" here means a customer writing in. The inbox tells Hydro about each new message, so Hydro doesn't have to keep checking.",
         "handoff.read": "The new message is what starts the labelling. Nobody has to press anything.",
       } },
       { step: "store", text: "Keep the threads, with private details removed.", on: {
@@ -530,7 +530,7 @@ window.DIPPER_MAP = {
     { id: "notes", goal: "Act", name: "Follow up on meetings", stops: [
       { step: "connect", text: "Connect chosen notes and recordings, not everything.", on: {
         "connect.service": "Notes and recordings live in the tools the team already uses.",
-        "access.connect": "Dipper is given certain folders. The AI reading them never holds the login.",
+        "access.connect": "Hydro is given certain folders. The AI reading them never holds the login.",
       } },
       { step: "read", text: "Take what's new or edited since last time.", on: {
         "read.changes": "People tidy up notes after a meeting, so pick up edits as well as new pages.",

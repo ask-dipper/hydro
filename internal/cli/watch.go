@@ -16,7 +16,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/ask-dipper/dipper/internal/stock"
+	"github.com/ask-dipper/hydro/internal/stock"
 )
 
 const triggersDir = "triggers"
@@ -199,7 +199,7 @@ func watch(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	for {
 		// A store that can't be reached now may answer the next check.
 		if err := w.check(ctx); err != nil && ctx.Err() == nil {
-			_, _ = fmt.Fprintf(stderr, "%s dipper: %v\n", time.Now().UTC().Format(time.RFC3339), err)
+			_, _ = fmt.Fprintf(stderr, "%s hydro: %v\n", time.Now().UTC().Format(time.RFC3339), err)
 		}
 		select {
 		case <-ctx.Done():
@@ -298,7 +298,7 @@ func (w watcher) wake(ctx context.Context, state watched) error {
 		if run.Tries < maxTries {
 			return err // The next check continues it.
 		}
-		err = fmt.Errorf("%w\nDipper has given up on this run. Ask the agent yourself, or look at 'dipper run %s --preview'", err, w.job)
+		err = fmt.Errorf("%w\nHydro has given up on this run. Ask the agent yourself, or look at 'hydro run %s --preview'", err, w.job)
 	}
 	if run.At.IsZero() {
 		state.Seen = run.Products
@@ -354,7 +354,7 @@ func lock(path string) (func(), error) {
 	if err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
 		_ = file.Close()
 		if errors.Is(err, syscall.EWOULDBLOCK) {
-			return nil, errors.New("another 'dipper watch' is already using this state file")
+			return nil, errors.New("another 'hydro watch' is already using this state file")
 		}
 		return nil, err
 	}

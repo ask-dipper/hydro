@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ask-dipper/dipper/internal/stock"
+	"github.com/ask-dipper/hydro/internal/stock"
 )
 
 var (

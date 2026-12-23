@@ -15,8 +15,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ask-dipper/dipper/internal/reorder"
-	"github.com/ask-dipper/dipper/internal/stock"
+	"github.com/ask-dipper/hydro/internal/reorder"
+	"github.com/ask-dipper/hydro/internal/stock"
 )
 
 // Change replaces the arithmetic's quantity for one variant, and says why.
@@ -52,7 +52,7 @@ const (
 	maxWhy      = 2_000
 )
 
-// ordering is what Dipper itself has ordered and may not have arrived, by
+// ordering is what Hydro itself has ordered and may not have arrived, by
 // variant. The store doesn't know about these.
 func (r *Records) ordering(source string) ([]stock.Ordered, error) {
 	all, err := r.proposals()
@@ -74,7 +74,7 @@ func (r *Records) ordering(source string) ([]stock.Ordered, error) {
 	return ordered, nil
 }
 
-// sales reads the store and adds what Dipper has ordered.
+// sales reads the store and adds what Hydro has ordered.
 func (r *Records) sales(ctx context.Context, source Source, days int) (stock.Sales, error) {
 	sales, err := source.Sales(ctx, days)
 	if err != nil {
@@ -87,7 +87,7 @@ func (r *Records) sales(ctx context.Context, source Source, days int) (stock.Sal
 // plan works out one order. It returns no proposal if there is nothing to buy.
 func (r *Records) plan(ctx context.Context, source Source, caller Caller, req Request) ([]Proposal, error) {
 	if r.budget == 0 {
-		return nil, errors.New("the owner has not set a budget, so orders can only be previewed; they can start 'dipper serve' with --order-budget")
+		return nil, errors.New("the owner has not set a budget, so orders can only be previewed; they can start 'hydro serve' with --order-budget")
 	}
 	if err := req.Reorder.Check(); err != nil {
 		return nil, err

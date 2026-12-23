@@ -12,7 +12,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/ask-dipper/dipper/internal/practice"
+	"github.com/ask-dipper/hydro/internal/practice"
 )
 
 func main() {

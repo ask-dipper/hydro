@@ -6,20 +6,20 @@
 set -eu
 [ $# = 2 ] || { echo "usage: scripts/ask-openai.sh RUN REQUEST, or --watch TRIGGER" >&2; exit 2; }
 root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
-if [ -z "${DIPPER_OPENAI_KEY:-}" ] && command -v security >/dev/null; then
-    DIPPER_OPENAI_KEY=$(security find-generic-password -s dipper-openai -w 2>/dev/null) || :
+if [ -z "${HYDRO_OPENAI_KEY:-}" ] && command -v security >/dev/null; then
+    HYDRO_OPENAI_KEY=$(security find-generic-password -s dipper-openai -w 2>/dev/null) || :
 fi
-if [ -z "${DIPPER_OPENAI_KEY:-}" ]; then
+if [ -z "${HYDRO_OPENAI_KEY:-}" ]; then
     cat >&2 <<'HELP'
 No OpenAI key found. On a Mac, save one in your keychain with: just save-openai-key
-Elsewhere, set DIPPER_OPENAI_KEY.
+Elsewhere, set HYDRO_OPENAI_KEY.
 HELP
     exit 1
 fi
-export DIPPER_OPENAI_KEY
+export HYDRO_OPENAI_KEY
 # scripts/shopify.sh uses these to choose another store.
-project=${DIPPER_AGENT_PROJECT:-dipper-agent}
-store=${DIPPER_AGENT_COMPOSE:-$root/agent/compose.yaml}
+project=${HYDRO_AGENT_PROJECT:-hydro-agent}
+store=${HYDRO_AGENT_COMPOSE:-$root/agent/compose.yaml}
 compose() { docker compose -p "$project" -f "$root/agent/compose.yaml" -f "$store" -f "$root/agent/compose.openai.yaml" "$@"; }
 # Leave nothing running afterwards, above all the container that has the key.
 # Docker runs in the background because a shell acts on a closed terminal or
@@ -42,8 +42,8 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 if [ "$1" = --watch ]; then
     trap 'exit 0' INT # Ctrl-C is how to end a watch.
-    # Dipper checks the store from inside the agent's container, and starts the agent there.
-    set -- --entrypoint dipper stock-bot watch "$2" --state "/state/watch-$2.json" -- node /agent/main.mjs
+    # Hydro checks the store from inside the agent's container, and starts the agent there.
+    set -- --entrypoint hydro stock-bot watch "$2" --state "/state/watch-$2.json" -- node /agent/main.mjs
 else
     set -- stock-bot "$1" "$2"
 fi

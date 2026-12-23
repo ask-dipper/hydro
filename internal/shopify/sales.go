@@ -8,7 +8,7 @@ import (
 	"time"
 	_ "time/tzdata" // A container may have no time zones of its own.
 
-	"github.com/ask-dipper/dipper/internal/stock"
+	"github.com/ask-dipper/hydro/internal/stock"
 )
 
 const ordersScope = "read_orders"

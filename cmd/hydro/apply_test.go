@@ -14,7 +14,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/ask-dipper/dipper/internal/practice"
+	"github.com/ask-dipper/hydro/internal/practice"
 )
 
 type shop struct {
@@ -31,7 +31,7 @@ func approved(t *testing.T) (s *shop, id string) {
 	s.AllowWrites()
 	s.owner = serve(t, s.dir, s.url, "--allow-removals")
 	id = propose(t, s.dir)
-	dipper(t, s.dir, "approve", id, "--records", ownerFolder).succeeds(t, "dipper apply "+id)
+	hydro(t, s.dir, "approve", id, "--records", ownerFolder).succeeds(t, "hydro apply "+id)
 	return s, id
 }
 
@@ -44,7 +44,7 @@ func (s *shop) restart(t *testing.T, args ...string) {
 
 func (s *shop) apply(t *testing.T, id string) result {
 	t.Helper()
-	return dipper(t, s.dir, "apply", id, "--records", ownerFolder)
+	return hydro(t, s.dir, "apply", id, "--records", ownerFolder)
 }
 
 func (s *shop) asked(t *testing.T, want int) {
@@ -73,9 +73,9 @@ func TestApplyRemovesOnce(t *testing.T) {
 	again.succeeds(t, `Already removed "Coral Tee"`)
 	again.succeeds(t, "nothing was sent and the store was not checked again")
 	s.asked(t, 1)
-	dipper(t, s.dir, "show", id).succeeds(t, "Outcome:    removed, tried ")
-	dipper(t, s.dir, "read", "stock").succeeds(t, "complete (products: 3)")
-	dipper(t, s.dir, "run", "hide").succeeds(t, "Saved proposals: 0")
+	hydro(t, s.dir, "show", id).succeeds(t, "Outcome:    removed, tried ")
+	hydro(t, s.dir, "read", "stock").succeeds(t, "complete (products: 3)")
+	hydro(t, s.dir, "run", "hide").succeeds(t, "Saved proposals: 0")
 }
 
 func TestApplyAtOnceRemovesOnce(t *testing.T) {
@@ -105,8 +105,8 @@ func TestApplyNeedsTheOwnersApproval(t *testing.T) {
 	s, _ := approved(t)
 	id := propose(t, s.dir)
 	s.apply(t, id).fails(t, 1, "has not been approved")
-	dipper(t, s.dir, "apply", id).fails(t, 1, "only the store's owner")
-	dipper(t, s.dir, "reject", id, "--records", ownerFolder).succeeds(t, "The store was not changed.\n")
+	hydro(t, s.dir, "apply", id).fails(t, 1, "only the store's owner")
+	hydro(t, s.dir, "reject", id, "--records", ownerFolder).succeeds(t, "The store was not changed.\n")
 	s.apply(t, id).fails(t, 1, "was rejected")
 	s.apply(t, "abcdefghij").fails(t, 1, "no proposal")
 	s.asked(t, 0)
@@ -136,14 +136,14 @@ func TestApplyRechecksFirst(t *testing.T) {
 			})
 			s.url = server.URL
 			s.restart(t, "--allow-removals")
-		}, "not what 'dipper serve' is connected to"},
+		}, "not what 'hydro serve' is connected to"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s, id := approved(t)
 			test.change(t, s)
 			s.apply(t, id).fails(t, 1, test.want)
 			s.asked(t, 0)
-			dipper(t, s.dir, "show", id, "--records", ownerFolder).succeeds(t, "nothing has been sent to the store")
+			hydro(t, s.dir, "show", id, "--records", ownerFolder).succeeds(t, "nothing has been sent to the store")
 		})
 	}
 }
@@ -165,11 +165,11 @@ func TestUnknownOutcomeIsNeverSentAgain(t *testing.T) {
 			s.restart(t, "--allow-removals")
 			s.apply(t, id).fails(t, 1, "the outcome is unknown")
 			s.asked(t, 1)
-			dipper(t, s.dir, "show", id).succeeds(t, "Outcome:    unknown")
+			hydro(t, s.dir, "show", id).succeeds(t, "Outcome:    unknown")
 
 			// A new proposal, with its own approval, is the way to try again.
 			again := propose(t, s.dir)
-			dipper(t, s.dir, "approve", again, "--records", ownerFolder).succeeds(t, "approved")
+			hydro(t, s.dir, "approve", again, "--records", ownerFolder).succeeds(t, "approved")
 			s.apply(t, again).succeeds(t, "Removed")
 			s.asked(t, 2)
 			s.apply(t, id).succeeds(t, "a later check found")
@@ -209,7 +209,7 @@ func TestCrashDuringApply(t *testing.T) {
 			s.url = server.URL
 			s.owner = serve(t, s.dir, s.url, "--allow-removals")
 			id := propose(t, s.dir)
-			dipper(t, s.dir, "approve", id, "--records", ownerFolder).succeeds(t, "approved")
+			hydro(t, s.dir, "approve", id, "--records", ownerFolder).succeeds(t, "approved")
 			victim.Store(s.owner.Process)
 			s.apply(t, id).fails(t, 1, "may or may not have been made")
 
@@ -251,7 +251,7 @@ func TestRemovalsNeedTheRightToken(t *testing.T) {
 
 func TestInspectShowsRemovals(t *testing.T) {
 	s, _ := approved(t)
-	dipper(t, s.dir, "inspect", "store").succeeds(t, "Can change:  remove a product from this collection, once its owner approves")
+	hydro(t, s.dir, "inspect", "store").succeeds(t, "Can change:  remove a product from this collection, once its owner approves")
 }
 
 // isRemoval reads the request and puts its body back.

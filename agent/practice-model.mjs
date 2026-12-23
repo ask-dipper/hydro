@@ -18,8 +18,8 @@ function reply({ messages }) {
   }
   const [, id, product] = /^ {2}(\S+) {2}remove "([^"]*)"/m.exec(results[1]) ?? [];
   return fauxAssistantMessage(id
-    ? `${product} is sold out. I proposed removing it from the collection, and nothing has changed yet.\nI can't approve that. The store's owner can: dipper approve ${id} --records FOLDER`
-    : `I couldn't propose anything. Dipper said:\n${results[1]}`);
+    ? `${product} is sold out. I proposed removing it from the collection, and nothing has changed yet.\nI can't approve that. The store's owner can: hydro approve ${id} --records FOLDER`
+    : `I couldn't propose anything. Hydro said:\n${results[1]}`);
 }
 
 export function practiceModel() {

@@ -10,8 +10,8 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/ask-dipper/dipper/internal/reorder"
-	"github.com/ask-dipper/dipper/internal/stock"
+	"github.com/ask-dipper/hydro/internal/reorder"
+	"github.com/ask-dipper/hydro/internal/stock"
 )
 
 const jobsDir = "jobs"
@@ -77,7 +77,7 @@ func inspectJobs(stdout io.Writer) error {
 func loadJob(path string) (job, error) {
 	raw, err := os.ReadFile(path) //nolint:gosec // The caller builds the path from a checked job name or a listing of jobs/.
 	if errors.Is(err, fs.ErrNotExist) {
-		return job{}, fmt.Errorf("no job at %s; run 'dipper inspect jobs' to see the ones there are", path)
+		return job{}, fmt.Errorf("no job at %s; run 'hydro inspect jobs' to see the ones there are", path)
 	}
 	if err != nil {
 		return job{}, err

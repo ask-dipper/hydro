@@ -19,8 +19,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ask-dipper/dipper/internal/reorder"
-	"github.com/ask-dipper/dipper/internal/stock"
+	"github.com/ask-dipper/hydro/internal/reorder"
+	"github.com/ask-dipper/hydro/internal/stock"
 )
 
 // Request is a job as the workspace defines it. It carries no evidence, because

@@ -20,7 +20,7 @@ const AgentsFile = "agents.json"
 type Agent struct {
 	Name  string   `json:"name"`
 	Tools []string `json:"tools"`
-	// MaxRunUSD is what one run may spend on a model. Dipper doesn't call models,
+	// MaxRunUSD is what one run may spend on a model. Hydro doesn't call models,
 	// so the program running the agent has to enforce it.
 	MaxRunUSD float64 `json:"max_run_usd"`
 }
@@ -41,7 +41,7 @@ var agentName = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]*$`)
 
 // AgentSocket is where an agent's connection is. Each has a folder of its own,
 // so that an agent can be given that and nothing else.
-func AgentSocket(folder, name string) string { return filepath.Join(folder, name, "dipper.sock") }
+func AgentSocket(folder, name string) string { return filepath.Join(folder, name, "hydro.sock") }
 
 // Agents returns every agent by name. No file means no agents.
 func (r *Records) Agents() ([]Agent, error) {

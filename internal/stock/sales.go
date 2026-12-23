@@ -58,11 +58,11 @@ type Sales struct {
 	// Orders is how many were counted, whatever they contained.
 	Orders int    `json:"orders"`
 	Sales  []Sale `json:"sales"`
-	// Ordered is what Dipper has ordered, which the store may not know about.
+	// Ordered is what Hydro has ordered, which the store may not know about.
 	Ordered []Ordered `json:"ordered,omitempty"`
 }
 
-// Ordered is one line of an order that Dipper wrote.
+// Ordered is one line of an order that Hydro wrote.
 type Ordered struct {
 	Variant  string    `json:"variant"`
 	Quantity int       `json:"quantity"`

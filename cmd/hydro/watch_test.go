@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ask-dipper/dipper/internal/practice"
+	"github.com/ask-dipper/hydro/internal/practice"
 )
 
 const hideTrigger = `{"job": "hide", "check_every_minutes": 1, "request": "What is sold out?"}`
@@ -44,7 +44,7 @@ func put(t *testing.T, dir, name, content string) {
 
 func check(t *testing.T, dir string) result {
 	t.Helper()
-	return dipper(t, dir, "watch", "hide", "--state", "../state.json", "--once", "--", "sh", "-c", fakeAgent, "agent")
+	return hydro(t, dir, "watch", "hide", "--state", "../state.json", "--once", "--", "sh", "-c", fakeAgent, "agent")
 }
 
 // woken returns the run ID the agent was given each time.
@@ -148,7 +148,7 @@ func TestWatchContinuesAfterBeingStopped(t *testing.T) {
 				n, _ := reader.Read(part)
 				out.Write(part[:n])
 			}
-			check(t, dir).fails(t, 1, "another 'dipper watch'")
+			check(t, dir).fails(t, 1, "another 'hydro watch'")
 			_ = cmd.Process.Signal(signal)
 			_ = cmd.Wait()
 			if signal == syscall.SIGTERM && cmd.ProcessState.ExitCode() != 0 {
@@ -182,9 +182,9 @@ func TestWatchRefusesBadInput(t *testing.T) {
 		check(t, dir).fails(t, 1, want)
 	}
 	writeTrigger(t, dir, `{"job": "hide"}`)
-	dipper(t, dir, "validate").fails(t, 1, "triggers/hide.json: missing field")
+	hydro(t, dir, "validate").fails(t, 1, "triggers/hide.json: missing field")
 	writeTrigger(t, dir, hideTrigger)
-	dipper(t, dir, "validate").succeeds(t, "triggers/hide.json is valid")
+	hydro(t, dir, "validate").succeeds(t, "triggers/hide.json is valid")
 
 	put(t, dir, "../state.json", "{")
 	check(t, dir).fails(t, 1, "is damaged")
@@ -196,7 +196,7 @@ func TestWatchRefusesBadInput(t *testing.T) {
 		{"hide", "--", "true"},
 		{"../x", "--state", "../s", "--", "true"},
 	} {
-		if got := dipper(t, dir, append([]string{"watch"}, args...)...); got.code == 0 {
+		if got := hydro(t, dir, append([]string{"watch"}, args...)...); got.code == 0 {
 			t.Errorf("%v should fail, got %+v", args, got)
 		}
 	}
@@ -210,9 +210,9 @@ func TestWatchAtSetTimes(t *testing.T) {
 		t.Fatal(err)
 	}
 	put(t, dir, "triggers/reorder.json", `{"job": "reorder", "request": "Reorder.", "at": {"time": "07:30", "time_zone": "America/Denver", "days": ["monday", "thursday"]}}`)
-	dipper(t, dir, "validate").succeeds(t, "triggers/reorder.json is valid")
+	hydro(t, dir, "validate").succeeds(t, "triggers/reorder.json is valid")
 	run := func() result {
-		return dipper(t, dir, "watch", "reorder", "--state", "../state.json", "--once", "--", "sh", "-c", fakeAgent, "agent")
+		return hydro(t, dir, "watch", "reorder", "--state", "../state.json", "--once", "--", "sh", "-c", fakeAgent, "agent")
 	}
 	// Starting to watch doesn't run for a time that has passed.
 	if got := run(); got.code != 0 || got.stdout != "" {
@@ -262,6 +262,6 @@ func TestBadSchedules(t *testing.T) {
 		`{"time": "07:30", "time_zone": "America/Denver", "days": "everyday"}`: "must be a list of texts",
 	} {
 		put(t, dir, "triggers/hide.json", `{"job": "hide", "request": "x", "at": `+at+`}`)
-		dipper(t, dir, "validate").fails(t, 1, want)
+		hydro(t, dir, "validate").fails(t, 1, want)
 	}
 }

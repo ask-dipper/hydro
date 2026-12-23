@@ -5,8 +5,8 @@
 # because each order carries its own tag. The sales end on the day it first ran.
 #
 # Shopify lets only an app create orders, so this needs an app of its own with
-# write_orders and read_products. Never give those to Dipper's app. Save its login:
-#   DIPPER_KEYCHAIN_ITEM=dipper-shopify-testdata scripts/shopify.sh login STORE
+# write_orders and read_products. Never give those to Hydro's app. Save its login:
+#   HYDRO_KEYCHAIN_ITEM=dipper-shopify-testdata scripts/shopify.sh login STORE
 #
 # GraphQL uses $ for its own variables.
 # shellcheck disable=SC2016

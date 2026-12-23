@@ -21,16 +21,16 @@ func TestMain(m *testing.M) {
 }
 
 func buildAndRun(m *testing.M) int {
-	dir, err := os.MkdirTemp("", "dipper-test-")
+	dir, err := os.MkdirTemp("", "hydro-test-")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
-	binary = filepath.Join(dir, "dipper")
+	binary = filepath.Join(dir, "hydro")
 	build := exec.CommandContext(context.Background(), "go", "build", "-o", binary, ".") //nolint:gosec // The only variable is a temporary path made above.
 	if out, err := build.CombinedOutput(); err != nil {
-		fmt.Fprintf(os.Stderr, "build dipper: %v\n%s", err, out)
+		fmt.Fprintf(os.Stderr, "build hydro: %v\n%s", err, out)
 		return 1
 	}
 	return m.Run()
@@ -41,7 +41,7 @@ type result struct {
 	stdout, stderr string
 }
 
-func dipper(t *testing.T, dir string, args ...string) result {
+func hydro(t *testing.T, dir string, args ...string) result {
 	t.Helper()
 	var stdout, stderr bytes.Buffer
 	cmd := exec.CommandContext(t.Context(), binary, args...) //nolint:gosec // Runs the binary built above with arguments from these tests.
@@ -75,14 +75,14 @@ func (r result) fails(t *testing.T, code int, stderr ...string) {
 
 func writeConfig(t *testing.T, dir, content string) {
 	t.Helper()
-	if err := os.WriteFile(filepath.Join(dir, "dipper.json"), []byte(content), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "hydro.json"), []byte(content), 0o600); err != nil {
 		t.Fatal(err)
 	}
 }
 
 func readConfig(t *testing.T, dir string) string {
 	t.Helper()
-	raw, err := fs.ReadFile(os.DirFS(dir), "dipper.json")
+	raw, err := fs.ReadFile(os.DirFS(dir), "hydro.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +92,7 @@ func readConfig(t *testing.T, dir string) string {
 func TestHelp(t *testing.T) {
 	for _, args := range [][]string{{"--help"}, {"-h"}, {"help"}, {"init", "--help"}} {
 		dir := t.TempDir()
-		dipper(t, dir, args...).succeeds(t, "Usage:")
+		hydro(t, dir, args...).succeeds(t, "Usage:")
 		if entries, err := os.ReadDir(dir); err != nil || len(entries) != 0 {
 			t.Errorf("%q should not create files, got %v, %v", args, entries, err)
 		}
@@ -101,15 +101,15 @@ func TestHelp(t *testing.T) {
 
 func TestUsageErrors(t *testing.T) {
 	dir := t.TempDir()
-	dipper(t, dir).fails(t, 2, "no command given", "dipper --help")
-	dipper(t, dir, "hied").fails(t, 2, `unknown command "hied"`, "dipper --help")
-	dipper(t, dir, "init", "shop").fails(t, 2, `init takes no arguments, got "shop"`)
+	hydro(t, dir).fails(t, 2, "no command given", "hydro --help")
+	hydro(t, dir, "hied").fails(t, 2, `unknown command "hied"`, "hydro --help")
+	hydro(t, dir, "init", "shop").fails(t, 2, `init takes no arguments, got "shop"`)
 }
 
 func TestInitThenValidate(t *testing.T) {
 	dir := t.TempDir()
-	dipper(t, dir, "init").succeeds(t, "Created dipper.json")
-	dipper(t, dir, "validate").succeeds(t, "dipper.json is valid")
+	hydro(t, dir, "init").succeeds(t, "Created hydro.json")
+	hydro(t, dir, "validate").succeeds(t, "hydro.json is valid")
 
 	// Everything init writes may be committed, so it must be only the config.
 	entries, err := os.ReadDir(dir)
@@ -128,9 +128,9 @@ func TestInitKeepsEdits(t *testing.T) {
 	// An unfinished edit is still the owner's work.
 	for _, edited := range []string{"{ \"version\": 1 }\n", "{ \"version\": ", ""} {
 		dir := t.TempDir()
-		dipper(t, dir, "init").succeeds(t, "Created")
+		hydro(t, dir, "init").succeeds(t, "Created")
 		writeConfig(t, dir, edited)
-		dipper(t, dir, "init").succeeds(t, "left unchanged")
+		hydro(t, dir, "init").succeeds(t, "left unchanged")
 		if got := readConfig(t, dir); got != edited {
 			t.Errorf("init changed %q to %q", edited, got)
 		}
@@ -147,8 +147,8 @@ func TestValidateRejects(t *testing.T) {
 		"newer version":     {`{"version": 2}`, []string{`field "version" must be the number 1`}},
 		"version as text":   {`{"version": "1"}`, []string{`field "version" must be the number 1`}},
 		"null version":      {`{"version": null}`, []string{`field "version" must be the number 1`}},
-		"repeated field":    {"{\"version\": 1,\n\"version\": 1}", []string{`dipper.json:2: field "version" appears more than once`}},
-		"syntax":            {"{\n  \"version\": oops\n}", []string{"dipper.json:2: not valid JSON"}},
+		"repeated field":    {"{\"version\": 1,\n\"version\": 1}", []string{`hydro.json:2: field "version" appears more than once`}},
+		"syntax":            {"{\n  \"version\": oops\n}", []string{"hydro.json:2: not valid JSON"}},
 		"trailing text":     {`{"version": 1} extra`, []string{"not valid JSON"}},
 		"empty":             {"", []string{"not valid JSON"}},
 		"array":             {`[1]`, []string{"must contain a JSON object"}},
@@ -158,7 +158,7 @@ func TestValidateRejects(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
 			writeConfig(t, dir, test.config)
-			dipper(t, dir, "validate").fails(t, 1, test.want...)
+			hydro(t, dir, "validate").fails(t, 1, test.want...)
 		})
 	}
 }
@@ -173,8 +173,8 @@ func TestValidateNeverRepeatsValues(t *testing.T) {
 	} {
 		dir := t.TempDir()
 		writeConfig(t, dir, config)
-		got := dipper(t, dir, "validate")
-		got.fails(t, 1, "dipper.json")
+		got := hydro(t, dir, "validate")
+		got.fails(t, 1, "hydro.json")
 		if strings.Contains(got.stderr, pasted) {
 			t.Errorf("stderr repeats a value: %q", got.stderr)
 		}
@@ -182,7 +182,7 @@ func TestValidateNeverRepeatsValues(t *testing.T) {
 }
 
 func TestValidateWithoutConfig(t *testing.T) {
-	dipper(t, t.TempDir(), "validate").fails(t, 1, "no dipper.json", "workspace folder", "dipper init")
+	hydro(t, t.TempDir(), "validate").fails(t, 1, "no hydro.json", "workspace folder", "hydro init")
 }
 
 func TestInitRejectsUnusableConfig(t *testing.T) {
@@ -192,11 +192,11 @@ func TestInitRejectsUnusableConfig(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
-			path := filepath.Join(dir, "dipper.json")
+			path := filepath.Join(dir, "hydro.json")
 			if err := create(path); err != nil {
 				t.Fatal(err)
 			}
-			dipper(t, dir, "init").fails(t, 1, "dipper.json exists but is not a usable file")
+			hydro(t, dir, "init").fails(t, 1, "hydro.json exists but is not a usable file")
 			if _, err := os.Lstat(path); err != nil {
 				t.Errorf("init should leave the existing path alone: %v", err)
 			}
@@ -209,11 +209,11 @@ func TestInitKeepsLinkedConfig(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "shared.json"), []byte("{\"version\": 1}"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink("shared.json", filepath.Join(dir, "dipper.json")); err != nil {
+	if err := os.Symlink("shared.json", filepath.Join(dir, "hydro.json")); err != nil {
 		t.Fatal(err)
 	}
-	dipper(t, dir, "init").succeeds(t, "left unchanged")
-	dipper(t, dir, "validate").succeeds(t, "dipper.json is valid")
+	hydro(t, dir, "init").succeeds(t, "left unchanged")
+	hydro(t, dir, "validate").succeeds(t, "hydro.json is valid")
 }
 
 func TestInitReportsWriteFailure(t *testing.T) {
@@ -224,7 +224,7 @@ func TestInitReportsWriteFailure(t *testing.T) {
 	if err := os.Chmod(dir, 0o500); err != nil { //nolint:gosec // A directory needs its execute bit.
 		t.Fatal(err)
 	}
-	dipper(t, dir, "init").fails(t, 1, "dipper.json", "permission denied")
+	hydro(t, dir, "init").fails(t, 1, "hydro.json", "permission denied")
 }
 
 func TestInitRemovesPartialConfig(t *testing.T) {
@@ -233,25 +233,25 @@ func TestInitRemovesPartialConfig(t *testing.T) {
 	cmd := exec.CommandContext(t.Context(), "sh", "-c", `trap '' XFSZ; ulimit -f 0; exec "$0" init`, binary) //nolint:gosec // Runs the binary built above.
 	cmd.Dir = dir
 	out, err := cmd.CombinedOutput()
-	if cmd.ProcessState == nil || cmd.ProcessState.ExitCode() != 1 || !strings.Contains(string(out), "write dipper.json") {
+	if cmd.ProcessState == nil || cmd.ProcessState.ExitCode() != 1 || !strings.Contains(string(out), "write hydro.json") {
 		t.Fatalf("want exit 1 from a failed write, got %v: %s", err, out)
 	}
 	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 0 {
 		t.Errorf("init should remove its partial file, got %v, %v", entries, err)
 	}
-	dipper(t, dir, "init").succeeds(t, "Created")
+	hydro(t, dir, "init").succeeds(t, "Created")
 }
 
 func TestInspectJobs(t *testing.T) {
 	dir := t.TempDir()
-	dipper(t, dir, "inspect", "jobs").fails(t, 1, "no dipper.json")
-	dipper(t, dir, "init").succeeds(t, "Created")
-	dipper(t, dir, "inspect", "jobs").succeeds(t, "There are no jobs in jobs/.")
-	dipper(t, dir, "inspect", "nothing").fails(t, 2, "jobs, store or agent")
+	hydro(t, dir, "inspect", "jobs").fails(t, 1, "no hydro.json")
+	hydro(t, dir, "init").succeeds(t, "Created")
+	hydro(t, dir, "inspect", "jobs").succeeds(t, "There are no jobs in jobs/.")
+	hydro(t, dir, "inspect", "nothing").fails(t, 2, "jobs, store or agent")
 
 	dir = workspace(t)
-	dipper(t, dir, "inspect", "jobs").succeeds(t, "hide: remove sold-out products from gid://shopify/Collection/1001 (max_available 0, keep_preorders true)\n")
-	dipper(t, dir, "run", "remove", "--preview").fails(t, 1, "no job at jobs/remove.json", "dipper inspect jobs")
+	hydro(t, dir, "inspect", "jobs").succeeds(t, "hide: remove sold-out products from gid://shopify/Collection/1001 (max_available 0, keep_preorders true)\n")
+	hydro(t, dir, "run", "remove", "--preview").fails(t, 1, "no job at jobs/remove.json", "hydro inspect jobs")
 	writeJob(t, dir, `{}`)
-	dipper(t, dir, "inspect", "jobs").fails(t, 1, "jobs/hide.json")
+	hydro(t, dir, "inspect", "jobs").fails(t, 1, "jobs/hide.json")
 }

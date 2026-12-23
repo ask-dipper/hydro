@@ -20,4 +20,4 @@ networks:
     driver_opts: {com.docker.network.bridge.gateway_mode_ipv4: isolated} # Not even this machine.
   outside: {}
 secrets:
-  openai_key: {environment: DIPPER_OPENAI_KEY}
+  openai_key: {environment: HYDRO_OPENAI_KEY}

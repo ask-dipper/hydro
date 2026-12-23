@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ask-dipper/dipper/internal/practice"
+	"github.com/ask-dipper/hydro/internal/practice"
 )
 
 const (
@@ -35,7 +35,7 @@ func writeReorder(t *testing.T, dir, content string) {
 
 func TestPreviewReorder(t *testing.T) {
 	dir, _ := restocking(t)
-	got := dipper(t, dir, "run", "reorder", "--preview")
+	got := hydro(t, dir, "run", "reorder", "--preview")
 	got.succeeds(t, "Nothing was ordered")
 	order, skip, _ := strings.Cut(got.stdout, "Would not order: 8")
 	for _, want := range []string{
@@ -65,7 +65,7 @@ func TestPreviewReorder(t *testing.T) {
 
 func TestSalesLeaveOutWhatIsNotASale(t *testing.T) {
 	dir, store := restocking(t)
-	before := dipper(t, dir, "read", "sales", "--days", "30").stdout
+	before := hydro(t, dir, "read", "sales", "--days", "30").stdout
 	zone, err := time.LoadLocation(practice.Zone)
 	if err != nil {
 		t.Fatal(err)
@@ -77,7 +77,7 @@ func TestSalesLeaveOutWhatIsNotASale(t *testing.T) {
 	store.AddOrder(midnight, "DT-06", 5, false, false)
 	store.AddOrder(midnight.AddDate(0, 0, -30).Add(-time.Second), "DT-06", 5, false, false)
 	store.AddOrder(midnight.AddDate(0, 0, -3), "DELETED", 5, false, false)
-	after := dipper(t, dir, "read", "sales", "--days", "30").stdout
+	after := hydro(t, dir, "read", "sales", "--days", "30").stdout
 	_, before, _ = strings.Cut(before, "\n\n")
 	_, after, _ = strings.Cut(after, "\n\n")
 	if before != after {
@@ -86,7 +86,7 @@ func TestSalesLeaveOutWhatIsNotASale(t *testing.T) {
 	// The first and last moments of the period do count.
 	store.AddOrder(midnight.AddDate(0, 0, -30), "DT-06", 2, false, false)
 	store.AddOrder(midnight.Add(-time.Second), "DT-06", 3, false, false)
-	got := dipper(t, dir, "read", "sales", "--days", "30")
+	got := hydro(t, dir, "read", "sales", "--days", "30")
 	got.succeeds(t, midnight.AddDate(0, 0, -30).Format("2006-01-02")+": 2 sold")
 	got.succeeds(t, midnight.AddDate(0, 0, -1).Format("2006-01-02")+": 3 sold")
 }
@@ -94,17 +94,17 @@ func TestSalesLeaveOutWhatIsNotASale(t *testing.T) {
 func TestSalesNeedPermission(t *testing.T) {
 	dir, store := restocking(t)
 	store.Grant("read_products", "read_inventory", "read_locations")
-	dipper(t, dir, "run", "reorder", "--preview").fails(t, 1, "the token needs read_orders")
+	hydro(t, dir, "run", "reorder", "--preview").fails(t, 1, "the token needs read_orders")
 	store.Grant("read_products", "read_inventory", "read_locations", "read_orders")
 	allowAgents(t, dir, agentsList)
-	dipper(t, dir, "run", "reorder", "--preview").fails(t, 1, `not allowed to use "read sales"`)
+	hydro(t, dir, "run", "reorder", "--preview").fails(t, 1, `not allowed to use "read sales"`)
 }
 
 func TestInterruptedSalesAreNotUsed(t *testing.T) {
 	dir, store := restocking(t)
 	for _, page := range []string{"Products 3", "Items 1", "Orders 7", "Lines 2"} {
 		store.BreakAt(page)
-		dipper(t, dir, "run", "reorder", "--preview").fails(t, 1, "nothing from it can be used")
+		hydro(t, dir, "run", "reorder", "--preview").fails(t, 1, "nothing from it can be used")
 	}
 }
 
@@ -118,21 +118,21 @@ func TestReorderProblems(t *testing.T) {
 		`Collection/1001`:     {`Collection/9`, "is not the collection its owner allowed"},
 	} {
 		writeReorder(t, dir, strings.Replace(reorderJob, old, c[0], 1))
-		dipper(t, dir, "run", "reorder", "--preview").fails(t, 1, c[1])
+		hydro(t, dir, "run", "reorder", "--preview").fails(t, 1, c[1])
 	}
 	for _, days := range []string{"0", "61"} {
-		dipper(t, dir, "read", "sales", "--days", days).fails(t, 1, "1 to 60 days")
+		hydro(t, dir, "read", "sales", "--days", days).fails(t, 1, "1 to 60 days")
 	}
-	dipper(t, dir, "read", "sales", "--days", "x").fails(t, 2, "whole number")
-	dipper(t, "../../examples/reorder", "validate").succeeds(t, "jobs/reorder.json is valid")
+	hydro(t, dir, "read", "sales", "--days", "x").fails(t, 2, "whole number")
+	hydro(t, "../../examples/reorder", "validate").succeeds(t, "jobs/reorder.json is valid")
 }
 
 func TestReorderNotes(t *testing.T) {
 	dir, _ := restocking(t)
 	writeReorder(t, dir, strings.Replace(reorderJob, "}", `, "notes": ["DT-19 is being discontinued"]}`, 1))
-	got := dipper(t, dir, "run", "reorder", "--preview")
+	got := hydro(t, dir, "run", "reorder", "--preview")
 	got.succeeds(t, "The owner's notes, which the arithmetic ignores too:\n  - DT-19 is being discontinued\n")
 	got.succeeds(t, `SKU "DT-19": `)
 	writeReorder(t, dir, strings.Replace(reorderJob, "}", `, "notes": "DT-19"}`, 1))
-	dipper(t, dir, "validate").fails(t, 1, `field "notes" must be a list of texts`)
+	hydro(t, dir, "validate").fails(t, 1, `field "notes" must be a list of texts`)
 }

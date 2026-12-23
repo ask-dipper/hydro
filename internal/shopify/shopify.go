@@ -19,7 +19,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ask-dipper/dipper/internal/stock"
+	"github.com/ask-dipper/hydro/internal/stock"
 )
 
 const (
@@ -348,7 +348,7 @@ func (s *Store) Has(ctx context.Context, product string) (bool, error) {
 // the store certainly refused.
 func (s *Store) Removal(ctx context.Context, product string) (func(context.Context) error, error) {
 	if !s.removals {
-		return nil, errors.New("this connection can only read the store; its owner can restart 'dipper serve' with --allow-removals")
+		return nil, errors.New("this connection can only read the store; its owner can restart 'hydro serve' with --allow-removals")
 	}
 	var data struct {
 		Collection *struct {
@@ -378,7 +378,7 @@ func (s *Store) Removal(ctx context.Context, product string) (func(context.Conte
 	return func(ctx context.Context) error { return s.remove(ctx, source.ID, product) }, nil
 }
 
-var errNotByHand = errors.New("dipper can only remove products from a collection whose products were all picked by hand")
+var errNotByHand = errors.New("hydro can only remove products from a collection whose products were all picked by hand")
 
 // remove sends one request and never repeats it.
 func (s *Store) remove(ctx context.Context, source, product string) error {

@@ -1,5 +1,5 @@
 {
-  "name": "dipper-agent",
+  "name": "hydro-agent",
   "private": true,
   "type": "module",
   "engines": { "node": ">=24" },

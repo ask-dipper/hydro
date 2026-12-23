@@ -18,9 +18,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/ask-dipper/dipper/internal/broker"
-	"github.com/ask-dipper/dipper/internal/shopify"
-	"github.com/ask-dipper/dipper/internal/stock"
+	"github.com/ask-dipper/hydro/internal/broker"
+	"github.com/ask-dipper/hydro/internal/shopify"
+	"github.com/ask-dipper/hydro/internal/stock"
 )
 
 // serveStore runs in the owner's terminal. The token arrives on stdin so that
@@ -372,10 +372,10 @@ func proposeJob(ctx context.Context, name, request, changesFile string, stdin io
 	fmt.Fprintf(&out, "Saved proposals: %d\n%s", waiting, list.String())
 	out.WriteString("\nThe store was not changed.")
 	if waiting > 0 {
-		out.WriteString(" Use 'dipper show ID' to see the evidence for a proposal.")
-		out.WriteString("\nOnly the store's owner can approve one, with 'dipper approve ID --records FOLDER'.")
+		out.WriteString(" Use 'hydro show ID' to see the evidence for a proposal.")
+		out.WriteString("\nOnly the store's owner can approve one, with 'hydro approve ID --records FOLDER'.")
 	}
-	fmt.Fprintf(&out, "\nUse 'dipper run %s --preview' to see why other products stay.\n", name)
+	fmt.Fprintf(&out, "\nUse 'hydro run %s --preview' to see why other products stay.\n", name)
 	_, err = io.WriteString(stdout, out.String())
 	return err
 }
@@ -390,7 +390,7 @@ func ownerClient(records string) *broker.Client {
 // explains who can decide, so that an agent knows what to ask for.
 func decideProposal(ctx context.Context, verb, outcome, id, records, because string, stdout io.Writer) error {
 	if records == "" {
-		return fmt.Errorf("only the store's owner can %[1]s a proposal; ask them to run 'dipper %[1]s %[2]s --records FOLDER', using the folder they gave to 'dipper serve'", verb, id)
+		return fmt.Errorf("only the store's owner can %[1]s a proposal; ask them to run 'hydro %[1]s %[2]s --records FOLDER', using the folder they gave to 'hydro serve'", verb, id)
 	}
 	p, err := ownerClient(records).Decide(ctx, id, outcome, because)
 	if err != nil {
@@ -398,11 +398,11 @@ func decideProposal(ctx context.Context, verb, outcome, id, records, because str
 	}
 	next := ""
 	if outcome == broker.Approved {
-		next = fmt.Sprintf(" Use 'dipper apply %s --records FOLDER' to make the change.", p.ID)
+		next = fmt.Sprintf(" Use 'hydro apply %s --records FOLDER' to make the change.", p.ID)
 	}
 	if p.Order != nil {
 		if next != "" {
-			next = fmt.Sprintf(" Use 'dipper apply %s --records FOLDER' to write the order file.", p.ID)
+			next = fmt.Sprintf(" Use 'hydro apply %s --records FOLDER' to write the order file.", p.ID)
 		}
 		_, err = fmt.Fprintf(stdout, "Proposal %s is %s: %s.\nNothing was ordered.%s\n", p.ID, outcome, orderSummary(*p.Order), next)
 		return err
@@ -415,7 +415,7 @@ func decideProposal(ctx context.Context, verb, outcome, id, records, because str
 // applyProposal succeeds only if the change was certainly made.
 func applyProposal(ctx context.Context, id, records string, stdout io.Writer) error {
 	if records == "" {
-		return errors.New("only the store's owner can apply a proposal, with --records and the folder they gave to 'dipper serve'")
+		return errors.New("only the store's owner can apply a proposal, with --records and the folder they gave to 'hydro serve'")
 	}
 	p, err := ownerClient(records).Apply(ctx, id)
 	if err != nil {
@@ -427,12 +427,12 @@ func applyProposal(ctx context.Context, id, records string, stdout io.Writer) er
 		if p.Repeated {
 			again = "This was already done, so nothing was written again. "
 		}
-		_, err = fmt.Fprintf(stdout, "%sOrder %s: %s.\nThe order is in %s. Dipper sent it to nobody, so that is yours to do.\nIt now counts as on the way, for the %d days a delivery takes.\n",
+		_, err = fmt.Fprintf(stdout, "%sOrder %s: %s.\nThe order is in %s. Hydro sent it to nobody, so that is yours to do.\nIt now counts as on the way, for the %d days a delivery takes.\n",
 			again, p.ID, orderSummary(*p.Order), filepath.Join(records, p.ID+".order.csv"), p.Order.Settings.DeliveryDays)
 		return err
 	case o == nil:
-		return fmt.Errorf(`the outcome is unknown: Dipper tried to remove %s at %s, but it is still in the collection or could not be checked
-Dipper will not send this again. Run the same command later to check again. If the product still needs removing, run the job again for a new proposal`,
+		return fmt.Errorf(`the outcome is unknown: Hydro tried to remove %s at %s, but it is still in the collection or could not be checked
+Hydro will not send this again. Run the same command later to check again. If the product still needs removing, run the job again for a new proposal`,
 			describe(p.Product.Item), p.Attempt.Started.Format(time.RFC3339))
 	case o.Result == broker.Refused:
 		return fmt.Errorf("the store was not changed: %s\nThis proposal is finished. To try again, run the job again for a new one", o.Evidence)
@@ -503,7 +503,7 @@ func outcome(p broker.Proposal) string {
 	case p.Attempt == nil:
 		return "nothing has been sent to the store"
 	case p.Outcome == nil:
-		return "unknown, tried " + p.Attempt.Started.Format(time.RFC3339) + "; run 'dipper apply' again to check"
+		return "unknown, tried " + p.Attempt.Started.Format(time.RFC3339) + "; run 'hydro apply' again to check"
 	}
 	return fmt.Sprintf("%s, tried %s, checked %s: %s", p.Outcome.Result,
 		p.Attempt.Started.Format(time.RFC3339), p.Outcome.Checked.Format(time.RFC3339), p.Outcome.Evidence)
@@ -550,7 +550,7 @@ func listWaiting(ctx context.Context, records string, stdout io.Writer) error {
 	if out.Len() == 0 {
 		out.WriteString("Nothing is waiting for you.\n")
 	} else {
-		out.WriteString("Use 'dipper show ID --records FOLDER' to see why. Times are in UTC.\n")
+		out.WriteString("Use 'hydro show ID --records FOLDER' to see why. Times are in UTC.\n")
 	}
 	_, err = io.WriteString(stdout, out.String())
 	return err

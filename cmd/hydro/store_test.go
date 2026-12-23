@@ -15,14 +15,14 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/ask-dipper/dipper/internal/practice"
+	"github.com/ask-dipper/hydro/internal/practice"
 )
 
 const hideJob = `{"remove_from_collection": "gid://shopify/Collection/1001", "when_sold_out": {"max_available": 0, "keep_preorders": true}}`
 
 const (
 	agentsList  = `{"stock-bot": {"tools": ["inspect store", "read stock", "run", "show"], "max_run_usd": 0.5}}`
-	agentSocket = "../agents/stock-bot/dipper.sock"
+	agentSocket = "../agents/stock-bot/hydro.sock"
 )
 
 // workspace has the hide job and an agent's connection, but nobody serving it.
@@ -68,7 +68,7 @@ func open(t *testing.T, store *practice.Store) string {
 	t.Cleanup(func() {
 		server.Close()
 		if writes := store.Writes(); len(writes) != 0 {
-			t.Errorf("dipper tried to change the store: %v", writes)
+			t.Errorf("hydro tried to change the store: %v", writes)
 		}
 	})
 	return server.URL
@@ -130,7 +130,7 @@ func connected(t *testing.T) (dir string, store *practice.Store) {
 
 func TestPreviewExplainsEveryProduct(t *testing.T) {
 	dir, _ := connected(t)
-	got := dipper(t, dir, "run", "hide", "--preview")
+	got := hydro(t, dir, "run", "hide", "--preview")
 	got.succeeds(t, "Nothing was changed")
 	remove, keep, _ := strings.Cut(got.stdout, "Would keep: 3")
 	if !strings.Contains(remove, "Would remove from the collection: 1\n  \"Coral Tee\" gid://shopify/Product/2001\n    - all 6 counts are 0 or less") {
@@ -150,7 +150,7 @@ func TestPreviewExplainsEveryProduct(t *testing.T) {
 func TestPreviewFollowsTheOwnersRule(t *testing.T) {
 	dir, _ := connected(t)
 	writeJob(t, dir, strings.Replace(strings.Replace(hideJob, "true", "false", 1), `"max_available": 0`, `"max_available": 3`, 1))
-	got := dipper(t, dir, "run", "hide", "--preview")
+	got := hydro(t, dir, "run", "hide", "--preview")
 	// A missing count still prevents a suggestion, whatever the rule allows.
 	got.succeeds(t, "Would remove from the collection: 3")
 	got.succeeds(t, "Would keep: 1\n  \"Kelp Cap\"")
@@ -158,7 +158,7 @@ func TestPreviewFollowsTheOwnersRule(t *testing.T) {
 
 func TestReadStock(t *testing.T) {
 	dir, _ := connected(t)
-	got := dipper(t, dir, "read", "stock")
+	got := hydro(t, dir, "read", "stock")
 	for _, want := range []string{
 		"Collection: \"Summer Shop\" " + practice.Collection,
 		"complete (products: 4)",
@@ -173,7 +173,7 @@ func TestReadStock(t *testing.T) {
 
 func TestInspectStore(t *testing.T) {
 	dir, _ := connected(t)
-	got := dipper(t, dir, "inspect", "store")
+	got := hydro(t, dir, "inspect", "store")
 	got.succeeds(t, "\"Summer Shop\" "+practice.Collection)
 	got.succeeds(t, "Can change:  nothing")
 	got.succeeds(t, "read_inventory, read_locations, read_products")
@@ -184,10 +184,10 @@ func TestInterruptedReadIsNotUsed(t *testing.T) {
 		t.Run(page, func(t *testing.T) {
 			dir, store := connected(t)
 			store.BreakAt(page)
-			dipper(t, dir, "read", "stock").fails(t, 1, "stopped before it was complete")
-			dipper(t, dir, "run", "hide", "--preview").fails(t, 1, "stopped before it was complete")
+			hydro(t, dir, "read", "stock").fails(t, 1, "stopped before it was complete")
+			hydro(t, dir, "run", "hide", "--preview").fails(t, 1, "stopped before it was complete")
 			store.BreakAt("")
-			dipper(t, dir, "read", "stock").succeeds(t, "complete (products: 4)")
+			hydro(t, dir, "read", "stock").succeeds(t, "complete (products: 4)")
 		})
 	}
 }
@@ -212,7 +212,7 @@ func TestIncompleteAnswerIsNotUsed(t *testing.T) {
 			server.Listener = listener
 			server.Start()
 			defer server.Close()
-			dipper(t, dir, "read", "stock").fails(t, 1, test.want)
+			hydro(t, dir, "read", "stock").fails(t, 1, test.want)
 		})
 	}
 }
@@ -220,7 +220,7 @@ func TestIncompleteAnswerIsNotUsed(t *testing.T) {
 func TestBusyStoreIsAskedAgain(t *testing.T) {
 	dir, store := connected(t)
 	store.Throttle()
-	dipper(t, dir, "read", "stock").succeeds(t, "complete (products: 4)")
+	hydro(t, dir, "read", "stock").succeeds(t, "complete (products: 4)")
 }
 
 func TestLosingAccessBlocksReads(t *testing.T) {
@@ -229,11 +229,11 @@ func TestLosingAccessBlocksReads(t *testing.T) {
 
 	store.Grant("read_products", "write_products")
 	for _, args := range commands {
-		dipper(t, dir, args...).fails(t, 1, "more than you allowed (write_products)")
+		hydro(t, dir, args...).fails(t, 1, "more than you allowed (write_products)")
 	}
 	store.Revoke()
 	for _, args := range commands {
-		got := dipper(t, dir, args...)
+		got := hydro(t, dir, args...)
 		got.fails(t, 1, "refused the token", "ask the owner")
 		if strings.Contains(got.stderr, practice.Token) {
 			t.Errorf("stderr reveals the token: %q", got.stderr)
@@ -287,15 +287,15 @@ func TestServeStopsAndRestarts(t *testing.T) {
 	_, url := practiceStore(t)
 	first := serve(t, dir, url)
 	serveOnce(t, dir, practice.Token, serveArgs(url)...).fails(t, 1, "already serving")
-	dipper(t, dir, "inspect", "store").succeeds(t, "Summer Shop")
+	hydro(t, dir, "inspect", "store").succeeds(t, "Summer Shop")
 
 	// A crash leaves the socket file behind.
 	_ = first.Process.Kill()
 	_ = first.Wait()
-	dipper(t, dir, "inspect", "store").fails(t, 1, "nothing is serving the store", "dipper serve")
+	hydro(t, dir, "inspect", "store").fails(t, 1, "nothing is serving the store", "hydro serve")
 
 	second := serve(t, dir, url)
-	dipper(t, dir, "inspect", "store").succeeds(t, "Summer Shop")
+	hydro(t, dir, "inspect", "store").succeeds(t, "Summer Shop")
 	if err := second.Process.Signal(syscall.SIGTERM); err != nil {
 		t.Fatal(err)
 	}
@@ -325,25 +325,25 @@ func TestServeKeepsOtherFiles(t *testing.T) {
 
 func TestStoreCommandsNeedAConnection(t *testing.T) {
 	dir := t.TempDir()
-	dipper(t, dir, "read", "stock").fails(t, 1, "no dipper.json")
-	dipper(t, dir, "init").succeeds(t, "Created")
-	dipper(t, dir, "read", "stock").fails(t, 1, "has no store", "its owner gave you")
+	hydro(t, dir, "read", "stock").fails(t, 1, "no hydro.json")
+	hydro(t, dir, "init").succeeds(t, "Created")
+	hydro(t, dir, "read", "stock").fails(t, 1, "has no store", "its owner gave you")
 }
 
 func TestStoreUsageErrors(t *testing.T) {
 	dir := t.TempDir()
-	dipper(t, dir, "inspect").fails(t, 2, "inspect needs")
-	dipper(t, dir, "read", "orders").fails(t, 2, "read needs")
-	dipper(t, dir, "run").fails(t, 2, "run needs")
-	dipper(t, dir, "run", "hide", "--apply").fails(t, 2, "run needs")
-	dipper(t, dir, "show").fails(t, 2, "show needs")
-	dipper(t, dir, "run", "../hide", "--preview").fails(t, 2, "not a job name")
+	hydro(t, dir, "inspect").fails(t, 2, "inspect needs")
+	hydro(t, dir, "read", "orders").fails(t, 2, "read needs")
+	hydro(t, dir, "run").fails(t, 2, "run needs")
+	hydro(t, dir, "run", "hide", "--apply").fails(t, 2, "run needs")
+	hydro(t, dir, "show").fails(t, 2, "show needs")
+	hydro(t, dir, "run", "../hide", "--preview").fails(t, 2, "not a job name")
 }
 
 func TestJobProblems(t *testing.T) {
 	dir := workspace(t)
-	dipper(t, dir, "validate").succeeds(t, "jobs/hide.json is valid")
-	dipper(t, dir, "run", "show", "--preview").fails(t, 1, "no job at jobs/show.json")
+	hydro(t, dir, "validate").succeeds(t, "jobs/hide.json is valid")
+	hydro(t, dir, "run", "show", "--preview").fails(t, 1, "no job at jobs/show.json")
 
 	for job, want := range map[string][]string{
 		`{}`: {`missing field "remove_from_collection"`, `missing field "when_sold_out"`},
@@ -356,8 +356,8 @@ func TestJobProblems(t *testing.T) {
 		`{"remove_from_collection": "x", "when_sold_out": []}`: {`field "when_sold_out" must be a JSON object`},
 	} {
 		writeJob(t, dir, job)
-		dipper(t, dir, "validate").fails(t, 1, want...)
-		dipper(t, dir, "run", "hide", "--preview").fails(t, 1, want...)
+		hydro(t, dir, "validate").fails(t, 1, want...)
+		hydro(t, dir, "run", "hide", "--preview").fails(t, 1, want...)
 	}
 }
 
@@ -365,12 +365,12 @@ func TestJobCannotNameAnotherCollection(t *testing.T) {
 	dir, _ := connected(t)
 	writeJob(t, dir, strings.Replace(hideJob, "1001", "1002", 1))
 	for _, args := range [][]string{{"run", "hide", "--preview"}, {"run", "hide"}} {
-		dipper(t, dir, args...).fails(t, 1, "its owner allowed", practice.Collection)
+		hydro(t, dir, args...).fails(t, 1, "its owner allowed", practice.Collection)
 	}
 }
 
 func TestExampleIsValid(t *testing.T) {
-	dipper(t, filepath.Join("..", "..", "examples", "hide-sold-out"), "validate").succeeds(t, "jobs/hide.json is valid")
+	hydro(t, filepath.Join("..", "..", "examples", "hide-sold-out"), "validate").succeeds(t, "jobs/hide.json is valid")
 }
 
 func TestValidateStore(t *testing.T) {
@@ -382,7 +382,7 @@ func TestValidateStore(t *testing.T) {
 	} {
 		dir := t.TempDir()
 		writeConfig(t, dir, fmt.Sprintf(`{"version": 1, "store": %s}`, store))
-		got := dipper(t, dir, "validate")
+		got := hydro(t, dir, "validate")
 		got.fails(t, 1, want)
 		if strings.Contains(got.stderr, "invented-value") {
 			t.Errorf("stderr repeats a value: %q", got.stderr)
@@ -401,7 +401,7 @@ func TestAppLoginIsRenewed(t *testing.T) {
 
 	serveWith(t, dir, practice.Login, args...)
 	for range 3 {
-		dipper(t, dir, "read", "stock").succeeds(t, "Coral Tee")
+		hydro(t, dir, "read", "stock").succeeds(t, "Coral Tee")
 	}
 	if n := store.Logins(); n != 1 {
 		t.Errorf("want one token for every read, got %d", n)
@@ -410,12 +410,12 @@ func TestAppLoginIsRenewed(t *testing.T) {
 	store.ExpireToken()
 	id := propose(t, dir)
 	store.ExpireToken()
-	dipper(t, dir, "approve", id, "--records", ownerFolder).succeeds(t, "approved")
-	dipper(t, dir, "apply", id, "--records", ownerFolder).succeeds(t, `Removed "Coral Tee"`)
+	hydro(t, dir, "approve", id, "--records", ownerFolder).succeeds(t, "approved")
+	hydro(t, dir, "apply", id, "--records", ownerFolder).succeeds(t, `Removed "Coral Tee"`)
 	if n := store.Logins(); n != 5 {
 		t.Errorf("want two renewals after two expiries, got %d", n)
 	}
 	// The app was uninstalled.
 	store.Revoke()
-	dipper(t, dir, "read", "stock").fails(t, 1, "refused the app's login")
+	hydro(t, dir, "read", "stock").fails(t, 1, "refused the app's login")
 }

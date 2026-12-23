@@ -15,7 +15,7 @@ type Connection struct {
 	Source     string   `json:"source"`
 	Collection Item     `json:"collection"`
 	Access     []string `json:"access"`
-	// CanRemove means the owner lets Dipper remove products from the collection.
+	// CanRemove means the owner lets Hydro remove products from the collection.
 	CanRemove bool `json:"can_remove"`
 }
 

@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ask-dipper/dipper/internal/broker"
-	"github.com/ask-dipper/dipper/internal/reorder"
+	"github.com/ask-dipper/hydro/internal/broker"
+	"github.com/ask-dipper/hydro/internal/reorder"
 )
 
 // proposeReorder sends the settings and any changes. As with other jobs, the
@@ -26,7 +26,7 @@ func proposeReorder(ctx context.Context, j job, client *broker.Client, name, req
 		return err
 	}
 	if len(saved) == 0 {
-		_, err = fmt.Fprintf(stdout, "Nothing needs ordering now, so no proposal was saved.\nUse 'dipper run %s --preview' to see why.\n", name)
+		_, err = fmt.Fprintf(stdout, "Nothing needs ordering now, so no proposal was saved.\nUse 'hydro run %s --preview' to see why.\n", name)
 		return err
 	}
 	p := saved[0]
@@ -35,8 +35,8 @@ func proposeReorder(ctx context.Context, j job, client *broker.Client, name, req
 		return err
 	}
 	_, err = fmt.Fprintf(stdout, `Saved proposal %s: %s.
-Nothing was ordered. Use 'dipper show %s' to see every line and why.
-Only the store's owner can approve it, with 'dipper approve %s --records FOLDER'.
+Nothing was ordered. Use 'hydro show %s' to see every line and why.
+Only the store's owner can approve it, with 'hydro approve %s --records FOLDER'.
 `, p.ID, orderSummary(*p.Order), p.ID, p.ID)
 	return err
 }
@@ -84,7 +84,7 @@ func showOrder(p broker.Proposal, decision string, stdout io.Writer) error {
 	if p.Outcome != nil {
 		result = fmt.Sprintf("%s %s: %s", p.Outcome.Result, p.Outcome.Checked.Format(time.RFC3339), p.Outcome.Evidence)
 	} else if p.Attempt != nil {
-		result = "interrupted " + p.Attempt.Started.Format(time.RFC3339) + "; run 'dipper apply' again to finish"
+		result = "interrupted " + p.Attempt.Started.Format(time.RFC3339) + "; run 'hydro apply' again to finish"
 	}
 	var out strings.Builder
 	fmt.Fprintf(&out, `Proposal:   %s
@@ -121,7 +121,7 @@ Rule:       job %q with min_history_days %d, delivery_days %d, cover_days %d
 	}
 	out.WriteString("\nLines marked ? are doubts that the arithmetic ignores.")
 	if changed {
-		out.WriteString(" Lines marked ! are the proposer's own choice, and Dipper has not checked the reason.")
+		out.WriteString(" Lines marked ! are the proposer's own choice, and Hydro has not checked the reason.")
 	}
 	out.WriteString("\nThe store was not read again to show this.\n")
 	_, err := io.WriteString(stdout, out.String())

@@ -1,11 +1,11 @@
-// Command dipper runs repeatable business jobs from plain files.
+// Command hydro runs repeatable business jobs from plain files.
 package main
 
 import (
 	"context"
 	"os"
 
-	"github.com/ask-dipper/dipper/internal/cli"
+	"github.com/ask-dipper/hydro/internal/cli"
 )
 
 func main() {

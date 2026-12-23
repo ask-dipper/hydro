@@ -15,7 +15,7 @@ import (
 )
 
 const (
-	configFile    = "dipper.json"
+	configFile    = "hydro.json"
 	configVersion = 1
 )
 
@@ -26,7 +26,7 @@ func initWorkspace(stdout io.Writer) error {
 	if errors.Is(err, fs.ErrExist) {
 		// A directory or broken link is not a config the owner could have edited.
 		if info, statErr := os.Stat(configFile); statErr != nil || !info.Mode().IsRegular() {
-			return fmt.Errorf("%s exists but is not a usable file; move it, then run 'dipper init' again", configFile)
+			return fmt.Errorf("%s exists but is not a usable file; move it, then run 'hydro init' again", configFile)
 		}
 		_, err = fmt.Fprintf(stdout, "%s already exists; left unchanged\n", configFile)
 		return err
@@ -79,7 +79,7 @@ func validateWorkspace(stdout io.Writer) error {
 func loadConfig() (config, error) {
 	raw, err := os.ReadFile(configFile)
 	if errors.Is(err, fs.ErrNotExist) {
-		return config{}, fmt.Errorf("no %s in the current directory; run this from your workspace folder, or run 'dipper init' to create a new workspace here", configFile)
+		return config{}, fmt.Errorf("no %s in the current directory; run this from your workspace folder, or run 'hydro init' to create a new workspace here", configFile)
 	}
 	if err != nil {
 		return config{}, err
@@ -90,7 +90,7 @@ func loadConfig() (config, error) {
 	}
 	var c config
 	if version, ok := top.take("version"); ok && string(version) != fmt.Sprint(configVersion) {
-		top.problem("field \"version\" must be the number %d, the only version this dipper supports", configVersion)
+		top.problem("field \"version\" must be the number %d, the only version this hydro supports", configVersion)
 	}
 	if _, ok := top.values["store"]; ok {
 		store := top.object("store")

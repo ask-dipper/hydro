@@ -1,4 +1,4 @@
-// Runs one request with a Pi Durable agent whose only tools are Dipper commands.
+// Runs one request with a Pi Durable agent whose only tools are Hydro commands.
 // Asking again with the same run ID continues that run or repeats its answer.
 import { execFile } from "node:child_process";
 import { mkdirSync } from "node:fs";
@@ -15,10 +15,10 @@ import { practiceModel } from "./practice-model.mjs";
 
 const run = promisify(execFile);
 
-// Dipper gets no environment but PATH, so it never sees the model login.
-async function dipper(args, input = "") {
+// Hydro gets no environment but PATH, so it never sees the model login.
+async function hydro(args, input = "") {
   try {
-    const running = run("dipper", args, { env: { PATH: process.env.PATH }, maxBuffer: 10 << 20 });
+    const running = run("hydro", args, { env: { PATH: process.env.PATH }, maxBuffer: 10 << 20 });
     running.child.stdin.on("error", () => {}).end(input); // It may exit without reading.
     return (await running).stdout;
   } catch (error) {
@@ -41,7 +41,7 @@ const changes = {
     additionalProperties: false,
   },
 };
-// Each Dipper tool an owner can allow, as the model sees it: what it does, its
+// Each Hydro tool an owner can allow, as the model sees it: what it does, its
 // input, the command, and what the command reads from stdin.
 const commands = {
   "inspect store": ["Show what the store connection allows", {}, () => ["inspect", "store"]],
@@ -56,20 +56,20 @@ const commands = {
   show: ["Show a proposal, its evidence and its decision", { id: name }, ({ id }) => ["show", id]],
 };
 
-function dipperTools(allowed, runID) {
+function hydroTools(allowed, runID) {
   return allowed.map((tool) => {
     const [description, parameters, args, stdin] = commands[tool];
     return defineTool({
       name: tool.replace(" ", "_"),
       description,
       parameters: { type: "object", properties: parameters, required: Object.keys(parameters), additionalProperties: false },
-      replay: "safe", // Reads change nothing, and Dipper recognises a repeated run.
-      execute: async (input) => ({ output: [{ type: "text", text: await dipper(args(input, runID), stdin?.(input)) }] }),
+      replay: "safe", // Reads change nothing, and Hydro recognises a repeated run.
+      execute: async (input) => ({ output: [{ type: "text", text: await hydro(args(input, runID), stdin?.(input)) }] }),
     });
   });
 }
 
-const instructions = `You help run a shop, using Dipper's commands as your only tools.
+const instructions = `You help run a shop, using Hydro's commands as your only tools.
 You can propose changes. Only the store's owner can approve one, so never claim a proposed change has been made.
 Finish by saying what you found, each proposal's ID, and the command the owner would run to approve it.
 The jobs you can run are listed below. If none fits the request, say so.
@@ -80,8 +80,8 @@ async function main([runID, request, ...extra]) {
   if (!/^[a-z0-9][a-z0-9_-]{0,99}$/.test(runID ?? "") || !request || extra.length > 0) {
     throw new Error('give a run ID (lower-case letters, digits, - and _), then the request in quotes');
   }
-  const agent = JSON.parse(await dipper(["inspect", "agent"]));
-  const jobs = agent.tools.includes("run") ? await dipper(["inspect", "jobs"]) : "You may not run jobs.";
+  const agent = JSON.parse(await hydro(["inspect", "agent"]));
+  const jobs = agent.tools.includes("run") ? await hydro(["inspect", "jobs"]) : "You may not run jobs.";
 
   const folder = join(process.env.STATE_FOLDER ?? "/state", runID);
   mkdirSync(folder, { recursive: true });
@@ -101,9 +101,9 @@ async function main([runID, request, ...extra]) {
   models.setProvider(provider);
   const registry = createRegistry();
   registry.install(defineExtension({
-    name: "dipper",
-    sections: [section("dipper", () => `${instructions}\n\nJobs:\n${jobs}`, { tag: false })],
-    tools: dipperTools(agent.tools, runID),
+    name: "hydro",
+    sections: [section("hydro", () => `${instructions}\n\nJobs:\n${jobs}`, { tag: false })],
+    tools: hydroTools(agent.tools, runID),
   }));
 
   const harness = await Harness.open(await openNodeSqliteStorage(join(folder, "session.sqlite")), {

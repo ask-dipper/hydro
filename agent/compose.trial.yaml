@@ -1,9 +1,9 @@
 # Use with compose.yaml to serve a trial's store. See scripts/reorder-trial.sh.
 services:
-  dipper:
+  hydro:
     environment:
       STORE_OPTIONS: "--trial ${TRIAL_SEED:-1}"
       SERVE_OPTIONS: --order-budget 1000000
       AGENTS: '{"stock-bot": {"tools": ["read sales", "run"], "max_run_usd": 0.5}}'
   stock-bot:
-    volumes: ["${DIPPER_WORKSPACE:-../examples/reorder}/jobs:/workspace/jobs:ro"]
+    volumes: ["${HYDRO_WORKSPACE:-../examples/reorder}/jobs:/workspace/jobs:ro"]

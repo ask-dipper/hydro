@@ -11,13 +11,13 @@ runs=$2
 shift 2
 request="Work out this week's reorder, and propose it."
 go build -C "$root" -o "$out/reorder-trial" ./cmd/reorder-trial
-export DIPPER_AGENT_PROJECT=dipper-trial DIPPER_AGENT_COMPOSE=$root/agent/compose.trial.yaml
-compose() { docker compose -p "$DIPPER_AGENT_PROJECT" -f "$root/agent/compose.yaml" -f "$DIPPER_AGENT_COMPOSE" -f "$root/agent/compose.openai.yaml" "$@"; }
-trap 'DIPPER_OPENAI_KEY=unused compose --profile agent down -v >/dev/null 2>&1' EXIT
+export HYDRO_AGENT_PROJECT=hydro-trial HYDRO_AGENT_COMPOSE=$root/agent/compose.trial.yaml
+compose() { docker compose -p "$HYDRO_AGENT_PROJECT" -f "$root/agent/compose.yaml" -f "$HYDRO_AGENT_COMPOSE" -f "$root/agent/compose.openai.yaml" "$@"; }
+trap 'HYDRO_OPENAI_KEY=unused compose --profile agent down -v >/dev/null 2>&1' EXIT
 for seed in "$@"; do
-    export TRIAL_SEED=$seed DIPPER_WORKSPACE=$out/$seed
-    mkdir -p "$DIPPER_WORKSPACE/jobs"
-    "$out/reorder-trial" job "$seed" >"$DIPPER_WORKSPACE/jobs/reorder.json"
+    export TRIAL_SEED=$seed HYDRO_WORKSPACE=$out/$seed
+    mkdir -p "$HYDRO_WORKSPACE/jobs"
+    "$out/reorder-trial" job "$seed" >"$HYDRO_WORKSPACE/jobs/reorder.json"
     for run in $(seq "$runs"); do
         file=$out/$seed/$run
         [ ! -s "$file.json" ] || continue # Done before.
@@ -25,14 +25,14 @@ for seed in "$@"; do
             echo "seed $seed run $run: no answer; see $file.log" >&2
             continue
         fi
-        # Read what Dipper answered this run, whatever the agent says about it. It
+        # Read what Hydro answered this run, whatever the agent says about it. It
         # can be an earlier run's proposal, when both chose the same order.
-        DIPPER_OPENAI_KEY=unused compose exec -T dipper sh -c 'grep -l "\"id\": \"$1\"" /records/*.request.json | xargs cat' - "trial-$seed-$run" |
+        HYDRO_OPENAI_KEY=unused compose exec -T hydro sh -c 'grep -l "\"id\": \"$1\"" /records/*.request.json | xargs cat' - "trial-$seed-$run" |
             jq '.proposals[0] // empty' >"$file.json" || :
         [ -s "$file.json" ] || echo "seed $seed run $run: no proposal; see $file.answer" >&2
         grep -h 'spent at most' "$file.log" || :
     done
-    DIPPER_OPENAI_KEY=unused compose --profile agent down -v >/dev/null 2>&1
+    HYDRO_OPENAI_KEY=unused compose --profile agent down -v >/dev/null 2>&1
     proposals=()
     for file in "$out/$seed"/[0-9].json; do [ ! -s "$file" ] || proposals+=("$file"); done
     "$out/reorder-trial" score "$seed" "${proposals[@]}" >"$out/$seed/scores.jsonl"

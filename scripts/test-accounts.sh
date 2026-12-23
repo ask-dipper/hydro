@@ -7,7 +7,7 @@ if [ "${1:-}" != inside ]; then
     build=$(mktemp -d)
     trap 'rm -rf "$build"' EXIT
     arch=$(docker version --format '{{.Server.Arch}}')
-    CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -C "$root" -o "$build/" ./cmd/dipper ./cmd/practice-store
+    CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -C "$root" -o "$build/" ./cmd/hydro ./cmd/practice-store
     cp "$root/scripts/test-accounts.sh" "$build/"
     cp -R "$root/examples/hide-sold-out" "$build/workspace"
     chmod -R a+rX "$build"
@@ -32,30 +32,30 @@ addgroup agents
 adduser -D owner
 adduser -D -G agents agent
 adduser -D stranger
-mkdir -p /srv/dipper/stock-bot
-chown owner /srv/dipper
-chown owner:agents /srv/dipper/stock-bot
-chmod 2750 /srv/dipper/stock-bot
+mkdir -p /srv/hydro/stock-bot
+chown owner /srv/hydro
+chown owner:agents /srv/hydro/stock-bot
+chmod 2750 /srv/hydro/stock-bot
 as owner 'umask 077; mkdir /home/owner/records; echo "{\"stock-bot\": {\"tools\": [\"run\", \"show\"], \"max_run_usd\": 1}}" >/home/owner/records/agents.json'
 cp -R /test/workspace /home/agent/shop
-echo '{"version": 1, "store": {"socket": "/srv/dipper/stock-bot/dipper.sock"}}' >/home/agent/shop/dipper.json
+echo '{"version": 1, "store": {"socket": "/srv/hydro/stock-bot/hydro.sock"}}' >/home/agent/shop/hydro.json
 chown -R agent /home/agent/shop
 
 practice-store >/tmp/url &
 until [ -s /tmp/url ]; do sleep 0.1; done
-as owner "umask 007; echo practice-token | dipper serve --shop $(cat /tmp/url) --collection gid://shopify/Collection/1001 \
-    --agents /srv/dipper --records /home/owner/records" >/tmp/serve 2>&1 &
+as owner "umask 007; echo practice-token | hydro serve --shop $(cat /tmp/url) --collection gid://shopify/Collection/1001 \
+    --agents /srv/hydro --records /home/owner/records" >/tmp/serve 2>&1 &
 until [ -s /tmp/serve ]; do sleep 0.1; done
 grep -q Serving /tmp/serve || { cat /tmp/serve; exit 1; }
 
-can agent 'Saved proposals: 1' 'cd /home/agent/shop && dipper run hide'
+can agent 'Saved proposals: 1' 'cd /home/agent/shop && hydro run hide'
 id=$(awk '$2 == "remove" { print $1 }' /tmp/out)
-cannot agent 'only the store.s owner can approve' "cd /home/agent/shop && dipper approve $id"
-cannot agent 'not allowed to use' "dipper approve $id --records /home/owner/records"
+cannot agent 'only the store.s owner can approve' "cd /home/agent/shop && hydro approve $id"
+cannot agent 'not allowed to use' "hydro approve $id --records /home/owner/records"
 cannot agent 'ermission denied' 'ls /home/owner/records'
-cannot agent 'ermission denied' 'rm -f /srv/dipper/stock-bot/dipper.sock'
-cannot stranger 'ermission denied' 'ls /srv/dipper/stock-bot'
-can agent 'Decision:   none yet' "cd /home/agent/shop && dipper show $id"
-can owner 'is approved' "dipper approve $id --records /home/owner/records"
-can agent 'approved .* by owner' "cd /home/agent/shop && dipper show $id"
+cannot agent 'ermission denied' 'rm -f /srv/hydro/stock-bot/hydro.sock'
+cannot stranger 'ermission denied' 'ls /srv/hydro/stock-bot'
+can agent 'Decision:   none yet' "cd /home/agent/shop && hydro show $id"
+can owner 'is approved' "hydro approve $id --records /home/owner/records"
+can agent 'approved .* by owner' "cd /home/agent/shop && hydro show $id"
 echo 'PASS: only the owner could approve.'

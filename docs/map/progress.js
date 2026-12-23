@@ -1,6 +1,6 @@
 // Build order for a new implementation. Unlisted statuses default to todo.
 // Later stages stay on the map but do not block the next job. Keep the data after = as JSON.
-window.DIPPER_PROGRESS = {
+window.HYDRO_PROGRESS = {
   "checked": "2026-12-22",
   "plan": [
     {"job": "hide", "why": "One reversible change tests the whole path from evidence to independent approval. No warehouse or scheduler needed.", "phase": "1 · Do useful work safely", "stages": [
@@ -98,42 +98,42 @@ window.DIPPER_PROGRESS = {
       "proof": "Compare a read-only preview with a shop owner’s manual check. Measure review time and incorrect suggestions. Only test stores may receive changes.",
       "doneWhen": [
         {"text": "Useful · A person can preview one removal and explain every exclusion from the CLI without an AI or write access. Missing counts, preorders and stock at another location all prevent a suggestion.", "status": "done",
-          "files": ["internal/cli/store.go", "internal/stock/rule.go", "examples/hide-sold-out/jobs/hide.json"], "tests": ["cmd/dipper/store_test.go"]},
+          "files": ["internal/cli/store.go", "internal/stock/rule.go", "examples/hide-sold-out/jobs/hide.json"], "tests": ["cmd/hydro/store_test.go"]},
         {"text": "Actionable · A reviewer can approve or reject the exact proposal in practice and retrieve the decision after restart. The proposer cannot self-approve. No change is sent.", "status": "done",
-          "files": ["internal/broker/broker.go", "internal/broker/proposals.go", "internal/cli/store.go"], "tests": ["cmd/dipper/proposal_test.go", "scripts/test-accounts.sh"]},
+          "files": ["internal/broker/broker.go", "internal/broker/proposals.go", "internal/cli/store.go"], "tests": ["cmd/hydro/proposal_test.go", "scripts/test-accounts.sh"]},
         {"text": "With an agent · Ask an agent in its own container to do the job. It uses only the tools it was given, never sees the store's token and reports a refused approval instead of working around it. Stop it halfway and restart it: it finishes without a second proposal.", "status": "done", "files": ["agent/main.mjs", "agent/compose.yaml"], "tests": ["scripts/test-agent.sh"]},
-        {"text": "Trustworthy · An agent proposes without seeing credentials. After independent approval, execute only the exact removal in an external test store. Block a price change, changed proposal, restock or revoked permission. Verify the collection afterwards and show the evidence, decision and outcome in the CLI.", "status": "done", "files": ["internal/broker/apply.go", "internal/shopify/shopify.go"], "tests": ["cmd/dipper/apply_test.go", "scripts/test-agent.sh"]},
-        {"text": "Trustworthy · Drop the reply after the store acts, then restart and repeat the command. Report unknown, never resend blindly, and require verification or human resolution.", "status": "done", "files": ["internal/broker/apply.go"], "tests": ["cmd/dipper/apply_test.go"]}
+        {"text": "Trustworthy · An agent proposes without seeing credentials. After independent approval, execute only the exact removal in an external test store. Block a price change, changed proposal, restock or revoked permission. Verify the collection afterwards and show the evidence, decision and outcome in the CLI.", "status": "done", "files": ["internal/broker/apply.go", "internal/shopify/shopify.go"], "tests": ["cmd/hydro/apply_test.go", "scripts/test-agent.sh"]},
+        {"text": "Trustworthy · Drop the reply after the store acts, then restart and repeat the command. Report unknown, never resend blindly, and require verification or human resolution.", "status": "done", "files": ["internal/broker/apply.go"], "tests": ["cmd/hydro/apply_test.go"]}
       ],
       "pieces": {
         "access.connect": {"status": "doing", "note": "The owner's process holds the token, refuses one that can do more than the owner allowed and answers only fixed requests.",
           "missing": "Before using a real store: renew tokens while running, accept only the three listed read permissions, and set up a separate account on the owner's Mac. The separation is tested on Linux only (2026-12-22).",
-          "files": ["internal/broker/broker.go", "internal/cli/store.go"], "tests": ["cmd/dipper/store_test.go", "scripts/test-accounts.sh"]},
-        "connect.service": {"status": "done", "note": "Dipper read a Shopify development store on 2026-12-22 and judged all three made-up products correctly. The tests use an invented store. No shop with customers has been read.",
-          "files": ["internal/shopify/shopify.go", "internal/practice/practice.go"], "tests": ["cmd/dipper/store_test.go", "internal/shopify/shopify_test.go"]},
+          "files": ["internal/broker/broker.go", "internal/cli/store.go"], "tests": ["cmd/hydro/store_test.go", "scripts/test-accounts.sh"]},
+        "connect.service": {"status": "done", "note": "Hydro read a Shopify development store on 2026-12-22 and judged all three made-up products correctly. The tests use an invented store. No shop with customers has been read.",
+          "files": ["internal/shopify/shopify.go", "internal/practice/practice.go"], "tests": ["cmd/hydro/store_test.go", "internal/shopify/shopify_test.go"]},
         "read.live": {"status": "done", "note": "Every command reads the store again. An interrupted read, or one that returns the same product twice, is discarded.",
-          "files": ["internal/shopify/shopify.go"], "tests": ["cmd/dipper/store_test.go", "internal/shopify/shopify_test.go"]},
+          "files": ["internal/shopify/shopify.go"], "tests": ["cmd/hydro/store_test.go", "internal/shopify/shopify_test.go"]},
         "record.read": {"status": "done", "note": "Output shows the source, the time of the read and whether it was complete. A saved proposal keeps all three.",
-          "files": ["internal/stock/stock.go", "internal/cli/store.go"], "tests": ["cmd/dipper/store_test.go"]},
-        "skip": {"status": "done", "files": ["internal/cli/store.go"], "tests": ["cmd/dipper/store_test.go"]},
-        "transform.shape": {"status": "done", "files": ["internal/stock/stock.go", "internal/stock/rule.go"], "tests": ["cmd/dipper/store_test.go"]},
+          "files": ["internal/stock/stock.go", "internal/cli/store.go"], "tests": ["cmd/hydro/store_test.go"]},
+        "skip": {"status": "done", "files": ["internal/cli/store.go"], "tests": ["cmd/hydro/store_test.go"]},
+        "transform.shape": {"status": "done", "files": ["internal/stock/stock.go", "internal/stock/rule.go"], "tests": ["cmd/hydro/store_test.go"]},
         "define.transform": {"status": "done", "note": "The owner sets the rule in the job file. Code always keeps a product with a missing count.",
-          "files": ["examples/hide-sold-out/jobs/hide.json", "internal/cli/job.go", "internal/stock/rule.go"], "tests": ["cmd/dipper/store_test.go"]},
+          "files": ["examples/hide-sold-out/jobs/hide.json", "internal/cli/job.go", "internal/stock/rule.go"], "tests": ["cmd/hydro/store_test.go"]},
         "access.deliver": {"status": "done", "note": "Only the owner's account can approve. Workspaces have no way to decide. Letting agents approve within limits a person set comes after stage 6.",
-          "files": ["internal/broker/broker.go", "scripts/test-accounts.sh"], "tests": ["cmd/dipper/proposal_test.go", "scripts/test-accounts.sh"]},
+          "files": ["internal/broker/broker.go", "scripts/test-accounts.sh"], "tests": ["cmd/hydro/proposal_test.go", "scripts/test-accounts.sh"]},
         "decide.deliver": {"status": "done", "note": "An approval covers one saved proposal, which can't be edited. The first answer is final. Stage 6 must check it again before acting.",
-          "files": ["internal/broker/proposals.go"], "tests": ["cmd/dipper/proposal_test.go"]},
-        "decide.read": {"status": "done", "note": "A real model, gpt-6.2-sol, did the job in the invented store on 2026-12-22 for under one cent. Dipper knows each agent by its own connection and checks its list of allowed tools on every request. The first agent gets Dipper commands only: no shell, files or web. The agent's program stops a run before a request could pass its spending limit. A gateway holds the model's key and is the only thing the agent can reach.", "files": ["internal/broker/agents.go", "agent/budget.mjs", "agent/gateway.mjs"], "tests": ["cmd/dipper/agent_test.go", "scripts/test-agent.sh"]},
-        "run.read": {"status": "done", "files": ["agent/main.mjs", "internal/broker/proposals.go"], "tests": ["scripts/test-agent.sh", "cmd/dipper/proposal_test.go"], "note": "A killed agent continues the same run, and Dipper answers a repeated request with its first answer. Pi Durable keeps the agent's state, waits and retries. Dipper keeps the rules, approvals and records, so nothing important depends on the agent's memory."},
-        "handoff.read": {"status": "doing", "note": "A file says how often to check a job. Dipper checks without a model, and wakes the agent only when the job would change something new. An interrupted run is continued, not repeated. A change that is already waiting for the owner keeps its proposal.",
+          "files": ["internal/broker/proposals.go"], "tests": ["cmd/hydro/proposal_test.go"]},
+        "decide.read": {"status": "done", "note": "A real model, gpt-6.2-sol, did the job in the invented store on 2026-12-22 for under one cent. Hydro knows each agent by its own connection and checks its list of allowed tools on every request. The first agent gets Hydro commands only: no shell, files or web. The agent's program stops a run before a request could pass its spending limit. A gateway holds the model's key and is the only thing the agent can reach.", "files": ["internal/broker/agents.go", "agent/budget.mjs", "agent/gateway.mjs"], "tests": ["cmd/hydro/agent_test.go", "scripts/test-agent.sh"]},
+        "run.read": {"status": "done", "files": ["agent/main.mjs", "internal/broker/proposals.go"], "tests": ["scripts/test-agent.sh", "cmd/hydro/proposal_test.go"], "note": "A killed agent continues the same run, and Hydro answers a repeated request with its first answer. Pi Durable keeps the agent's state, waits and retries. Hydro keeps the rules, approvals and records, so nothing important depends on the agent's memory."},
+        "handoff.read": {"status": "doing", "note": "A file says how often to check a job. Hydro checks without a model, and wakes the agent only when the job would change something new. An interrupted run is continued, not repeated. A change that is already waiting for the owner keeps its proposal.",
           "missing": "It woke the agent in a Shopify development store within 20 seconds of a product selling out. Waking at a set time of day isn't built, and the store's token lasts only 24 hours (2026-12-22).",
-          "files": ["internal/cli/watch.go", "examples/hide-sold-out/triggers/hide.json"], "tests": ["cmd/dipper/watch_test.go", "scripts/test-agent.sh"]},
-        "record.deliver": {"status": "done", "note": "Each proposal keeps the exact change, evidence, rule and agent in the owner's folder. The decision, the attempt and the outcome are saved beside it, and dipper show prints them all.",
-          "files": ["internal/broker/proposals.go", "internal/broker/apply.go"], "tests": ["cmd/dipper/proposal_test.go", "cmd/dipper/apply_test.go"]},
-        "run.deliver": {"status": "done", "note": "Dipper saves the attempt before asking the store. After that it only checks, even if the reply was lost or it crashed. A product that is still there means unknown, and trying again takes a new approval.",
-          "files": ["internal/broker/apply.go"], "tests": ["cmd/dipper/apply_test.go"]},
-        "deliver.system": {"status": "done", "note": "On 2026-12-22 a real model in its own container proposed one removal in a Shopify development store. The owner approved it, Dipper made it, and a separate query confirmed that only that product had gone. Asked again, the agent proposed nothing. It refuses stores with customers, and collections filled by rules or shared with others. The tests use an invented store.",
-          "files": ["internal/shopify/shopify.go", "internal/practice/practice.go"], "tests": ["cmd/dipper/apply_test.go"]}
+          "files": ["internal/cli/watch.go", "examples/hide-sold-out/triggers/hide.json"], "tests": ["cmd/hydro/watch_test.go", "scripts/test-agent.sh"]},
+        "record.deliver": {"status": "done", "note": "Each proposal keeps the exact change, evidence, rule and agent in the owner's folder. The decision, the attempt and the outcome are saved beside it, and hydro show prints them all.",
+          "files": ["internal/broker/proposals.go", "internal/broker/apply.go"], "tests": ["cmd/hydro/proposal_test.go", "cmd/hydro/apply_test.go"]},
+        "run.deliver": {"status": "done", "note": "Hydro saves the attempt before asking the store. After that it only checks, even if the reply was lost or it crashed. A product that is still there means unknown, and trying again takes a new approval.",
+          "files": ["internal/broker/apply.go"], "tests": ["cmd/hydro/apply_test.go"]},
+        "deliver.system": {"status": "done", "note": "On 2026-12-22 a real model in its own container proposed one removal in a Shopify development store. The owner approved it, Hydro made it, and a separate query confirmed that only that product had gone. Asked again, the agent proposed nothing. It refuses stores with customers, and collections filled by rules or shared with others. The tests use an invented store.",
+          "files": ["internal/shopify/shopify.go", "internal/practice/practice.go"], "tests": ["cmd/hydro/apply_test.go"]}
       }
     },
     "reorder": {

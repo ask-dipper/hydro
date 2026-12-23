@@ -14,7 +14,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/ask-dipper/dipper/internal/practice"
+	"github.com/ask-dipper/hydro/internal/practice"
 )
 
 // records lists the proposals in the owner's folder.
@@ -29,7 +29,7 @@ func records(t *testing.T, dir string) []string {
 
 func propose(t *testing.T, dir string) (id string) {
 	t.Helper()
-	got := dipper(t, dir, "run", "hide")
+	got := hydro(t, dir, "run", "hide")
 	got.succeeds(t, "The store was not changed.")
 	found := regexp.MustCompile(`Saved proposals: 1\n  (\S+)  remove "Coral Tee" gid://shopify/Product/2001\n`).FindStringSubmatch(got.stdout)
 	if found == nil {
@@ -43,7 +43,7 @@ func TestProposalSurvivesRestartAndEdits(t *testing.T) {
 	_, url := practiceStore(t)
 	owner := serve(t, dir, url)
 	id := propose(t, dir)
-	before := dipper(t, dir, "show", id)
+	before := hydro(t, dir, "show", id)
 	for _, want := range []string{
 		"remove \"Coral Tee\" gid://shopify/Product/2001",
 		"\"Summer Shop\" gid://shopify/Collection/1001",
@@ -59,7 +59,7 @@ func TestProposalSurvivesRestartAndEdits(t *testing.T) {
 	_ = owner.Wait()
 	writeJob(t, dir, strings.Replace(hideJob, "true", "false", 1))
 	serve(t, dir, url)
-	if after := dipper(t, dir, "show", id); after != before {
+	if after := hydro(t, dir, "show", id); after != before {
 		t.Errorf("the proposal changed:\nbefore %+v\nafter  %+v", before, after)
 	}
 }
@@ -67,10 +67,10 @@ func TestProposalSurvivesRestartAndEdits(t *testing.T) {
 func TestProposalUsesTheOwnersOwnRead(t *testing.T) {
 	dir, store := connected(t)
 	store.BreakAt("Variants 2")
-	dipper(t, dir, "run", "hide").fails(t, 1, "stopped before it was complete")
+	hydro(t, dir, "run", "hide").fails(t, 1, "stopped before it was complete")
 	store.BreakAt("")
 	store.Revoke()
-	dipper(t, dir, "run", "hide").fails(t, 1, "refused the token")
+	hydro(t, dir, "run", "hide").fails(t, 1, "refused the token")
 	if got := records(t, dir); len(got) != 0 {
 		t.Errorf("a failed read left proposals: %v", got)
 	}
@@ -79,13 +79,13 @@ func TestProposalUsesTheOwnersOwnRead(t *testing.T) {
 func TestShowRefusesOtherFiles(t *testing.T) {
 	dir, _ := connected(t)
 	id := propose(t, dir)
-	for _, other := range []string{"abcdefghij", "../ws/dipper", "../" + id, strings.ToUpper(id)} {
-		dipper(t, dir, "show", other).fails(t, 1, "no proposal")
+	for _, other := range []string{"abcdefghij", "../ws/hydro", "../" + id, strings.ToUpper(id)} {
+		hydro(t, dir, "show", other).fails(t, 1, "no proposal")
 	}
 	if err := os.WriteFile(records(t, dir)[0], []byte(`{"id": "`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	dipper(t, dir, "show", id).fails(t, 1, "damaged")
+	hydro(t, dir, "show", id).fails(t, 1, "damaged")
 }
 
 func TestUnsavableProposalIsReported(t *testing.T) {
@@ -94,7 +94,7 @@ func TestUnsavableProposalIsReported(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = os.Chmod(filepath.Join(dir, ownerFolder), 0o700) }() //nolint:gosec // Lets the test clean up.
-	dipper(t, dir, "run", "hide").fails(t, 1, "could not save proposal")
+	hydro(t, dir, "run", "hide").fails(t, 1, "could not save proposal")
 }
 
 func TestLostProposalReplyIsUnknown(t *testing.T) {
@@ -112,7 +112,7 @@ func TestLostProposalReplyIsUnknown(t *testing.T) {
 	server.Listener = listener
 	server.Start()
 	defer server.Close()
-	dipper(t, dir, "run", "hide").fails(t, 1, "may or may not have been saved")
+	hydro(t, dir, "run", "hide").fails(t, 1, "may or may not have been saved")
 }
 
 const ownerFolder = "../records"
@@ -124,19 +124,19 @@ func TestOwnerDecides(t *testing.T) {
 			_, url := practiceStore(t)
 			owner := serve(t, dir, url)
 			id := propose(t, dir)
-			dipper(t, dir, "show", id, "--records", ownerFolder).succeeds(t, "Decision:   none yet")
-			dipper(t, dir, verb, id, "--records", ownerFolder).succeeds(t, "Proposal "+id+" is "+outcome+": remove \"Coral Tee\"")
+			hydro(t, dir, "show", id, "--records", ownerFolder).succeeds(t, "Decision:   none yet")
+			hydro(t, dir, verb, id, "--records", ownerFolder).succeeds(t, "Proposal "+id+" is "+outcome+": remove \"Coral Tee\"")
 
 			_ = owner.Process.Kill()
 			_ = owner.Wait()
 			serve(t, dir, url)
 			for _, args := range [][]string{{"show", id}, {"show", id, "--records", ownerFolder}} {
-				got := dipper(t, dir, args...)
+				got := hydro(t, dir, args...)
 				got.succeeds(t, "Decision:   "+outcome+" ")
 				got.succeeds(t, "only this account can open")
 			}
 			for _, again := range []string{"approve", "reject"} {
-				dipper(t, dir, again, id, "--records", ownerFolder).fails(t, 1, "already "+outcome)
+				hydro(t, dir, again, id, "--records", ownerFolder).fails(t, 1, "already "+outcome)
 			}
 		})
 	}
@@ -145,20 +145,20 @@ func TestOwnerDecides(t *testing.T) {
 func TestApprovalCoversOneProposal(t *testing.T) {
 	dir, _ := connected(t)
 	writeJob(t, dir, strings.Replace(hideJob, "true", "false", 1))
-	got := dipper(t, dir, "run", "hide")
+	got := hydro(t, dir, "run", "hide")
 	ids := regexp.MustCompile(`(\S+)  remove`).FindAllStringSubmatch(got.stdout, -1)
 	if len(ids) != 2 {
 		t.Fatalf("want two proposals, got %s", got.stdout)
 	}
-	dipper(t, dir, "approve", ids[0][1], "--records", ownerFolder).succeeds(t, "approved")
-	dipper(t, dir, "show", ids[1][1]).succeeds(t, "Decision:   none yet")
+	hydro(t, dir, "approve", ids[0][1], "--records", ownerFolder).succeeds(t, "approved")
+	hydro(t, dir, "show", ids[1][1]).succeeds(t, "Decision:   none yet")
 }
 
 func TestWorkspaceCannotDecide(t *testing.T) {
 	dir, _ := connected(t)
 	id := propose(t, dir)
-	dipper(t, dir, "approve", id).fails(t, 1, "only the store's owner can approve", "dipper approve "+id+" --records")
-	dipper(t, dir, "reject", id).fails(t, 1, "only the store's owner can reject")
+	hydro(t, dir, "approve", id).fails(t, 1, "only the store's owner can approve", "hydro approve "+id+" --records")
+	hydro(t, dir, "reject", id).fails(t, 1, "only the store's owner can reject")
 
 	// An agent could skip the CLI and use its connection directly.
 	t.Chdir(dir) // Keeps the socket path short.
@@ -177,7 +177,7 @@ func TestWorkspaceCannotDecide(t *testing.T) {
 	if resp.StatusCode != http.StatusNotFound {
 		t.Errorf("want no way to decide, got status %d", resp.StatusCode)
 	}
-	dipper(t, dir, "show", id).succeeds(t, "Decision:   none yet")
+	hydro(t, dir, "show", id).succeeds(t, "Decision:   none yet")
 }
 
 func TestDamagedDecisionIsNotApproval(t *testing.T) {
@@ -187,8 +187,8 @@ func TestDamagedDecisionIsNotApproval(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, ownerFolder, id+".decision.json"), []byte(content), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		dipper(t, dir, "show", id).fails(t, 1, "damaged")
-		dipper(t, dir, "approve", id, "--records", ownerFolder).fails(t, 1, "damaged")
+		hydro(t, dir, "show", id).fails(t, 1, "damaged")
+		hydro(t, dir, "approve", id, "--records", ownerFolder).fails(t, 1, "damaged")
 	}
 }
 
@@ -205,45 +205,45 @@ func TestRepeatedRequestGetsTheFirstAnswer(t *testing.T) {
 	dir := workspace(t)
 	_, url := practiceStore(t)
 	owner := serve(t, dir, url)
-	first := dipper(t, dir, "run", "hide", "--request", "monday")
+	first := hydro(t, dir, "run", "hide", "--request", "monday")
 	first.succeeds(t, "Saved proposals: 1")
 	saved := records(t, dir)
 	if len(saved) != 1 {
 		t.Fatalf("want one proposal, got %v", saved)
 	}
 	id := strings.TrimSuffix(filepath.Base(saved[0]), ".json")
-	dipper(t, dir, "show", id).succeeds(t, `Request: "monday"`)
+	hydro(t, dir, "show", id).succeeds(t, `Request: "monday"`)
 
-	// As if Dipper stopped after saving the request but before its proposal.
+	// As if Hydro stopped after saving the request but before its proposal.
 	_ = owner.Process.Kill()
 	_ = owner.Wait()
 	if err := os.Remove(saved[0]); err != nil {
 		t.Fatal(err)
 	}
 	serve(t, dir, url)
-	dipper(t, dir, "run", "hide", "--request", "monday").succeeds(t, first.stdout)
-	dipper(t, dir, "run", "hide", "--request", "monday").succeeds(t, first.stdout)
+	hydro(t, dir, "run", "hide", "--request", "monday").succeeds(t, first.stdout)
+	hydro(t, dir, "run", "hide", "--request", "monday").succeeds(t, first.stdout)
 	if again := records(t, dir); !slices.Equal(again, saved) {
 		t.Errorf("want only %v, got %v", saved, again)
 	}
 
 	// Another request gets the proposal that is still waiting, or a new one after that.
-	dipper(t, dir, "run", "hide", "--request", "tuesday").succeeds(t, id)
-	dipper(t, dir, "approve", id, "--records", ownerFolder).succeeds(t, "approved")
-	dipper(t, dir, "run", "hide", "--request", "wednesday").succeeds(t, "Saved proposals: 1")
-	dipper(t, dir, "run", "hide", "--request", "monday").succeeds(t, first.stdout)
+	hydro(t, dir, "run", "hide", "--request", "tuesday").succeeds(t, id)
+	hydro(t, dir, "approve", id, "--records", ownerFolder).succeeds(t, "approved")
+	hydro(t, dir, "run", "hide", "--request", "wednesday").succeeds(t, "Saved proposals: 1")
+	hydro(t, dir, "run", "hide", "--request", "monday").succeeds(t, first.stdout)
 
 	// The same words from someone else are another request.
 	writeConfig(t, dir, `{"version": 1, "store": {"socket": "`+ownerFolder+`/owner.sock"}}`)
-	dipper(t, dir, "run", "hide", "--request", "monday").succeeds(t, "Saved proposals: 1")
+	hydro(t, dir, "run", "hide", "--request", "monday").succeeds(t, "Saved proposals: 1")
 	if all := records(t, dir); len(all) != 2 {
 		t.Errorf("want two proposals, got %v", all)
 	}
 
 	writeJob(t, dir, `{"remove_from_collection": "gid://shopify/Collection/1001", "when_sold_out": {"max_available": 5, "keep_preorders": true}}`)
-	dipper(t, dir, "run", "hide", "--request", "monday").fails(t, 1, "are not the same as in request")
-	dipper(t, dir, "run", "hide", "--request", strings.Repeat("x", 201)).fails(t, 1, "at most 200")
-	dipper(t, dir, "run", "hide", "--request").fails(t, 2, "--request ID")
+	hydro(t, dir, "run", "hide", "--request", "monday").fails(t, 1, "are not the same as in request")
+	hydro(t, dir, "run", "hide", "--request", strings.Repeat("x", 201)).fails(t, 1, "at most 200")
+	hydro(t, dir, "run", "hide", "--request").fails(t, 2, "--request ID")
 }
 
 func TestRunsAtOnceShareAProposal(t *testing.T) {
@@ -258,7 +258,7 @@ func TestRunsAtOnceShareAProposal(t *testing.T) {
 	}
 	// Something else selling out adds one proposal and keeps the first.
 	store.SellOut()
-	dipper(t, dir, "run", "hide").succeeds(t, "Saved proposals: 2")
+	hydro(t, dir, "run", "hide").succeeds(t, "Saved proposals: 2")
 	if saved := records(t, dir); len(saved) != 2 {
 		t.Errorf("want two proposals, got %v", saved)
 	}
@@ -268,7 +268,7 @@ func TestSameRequestAtOnce(t *testing.T) {
 	dir, _ := connected(t)
 	var group sync.WaitGroup
 	for range 8 {
-		group.Go(func() { dipper(t, dir, "run", "hide", "--request", "monday") })
+		group.Go(func() { hydro(t, dir, "run", "hide", "--request", "monday") })
 	}
 	group.Wait()
 	if saved := records(t, dir); len(saved) != 1 {
@@ -279,15 +279,15 @@ func TestSameRequestAtOnce(t *testing.T) {
 func TestRejectionIsRemembered(t *testing.T) {
 	dir, store := connected(t)
 	id := propose(t, dir)
-	dipper(t, dir, "reject", id, "--records", ownerFolder, "--because", "back next week").succeeds(t, "rejected")
-	got := dipper(t, dir, "run", "hide")
+	hydro(t, dir, "reject", id, "--records", ownerFolder, "--because", "back next week").succeeds(t, "rejected")
+	got := hydro(t, dir, "run", "hide")
 	got.succeeds(t, "Saved proposals: 0\n  "+id)
 	got.succeeds(t, `which the owner rejected on `)
 	got.succeeds(t, `because "back next week"`)
-	dipper(t, dir, "show", id).succeeds(t, `because "back next week"`)
+	hydro(t, dir, "show", id).succeeds(t, `because "back next week"`)
 	// Another product is still proposed.
 	store.SellOut()
-	dipper(t, dir, "run", "hide").succeeds(t, "Saved proposals: 1")
+	hydro(t, dir, "run", "hide").succeeds(t, "Saved proposals: 1")
 
 	// A month later, the answer may have changed.
 	name := filepath.Join(ownerFolder, id+".decision.json")
@@ -296,5 +296,5 @@ func TestRejectionIsRemembered(t *testing.T) {
 		t.Fatal(err)
 	}
 	put(t, dir, name, regexp.MustCompile(`"decided": "[^"]+"`).ReplaceAllString(string(raw), `"decided": "2020-01-01T00:00:00Z"`))
-	dipper(t, dir, "run", "hide").succeeds(t, "Saved proposals: 2")
+	hydro(t, dir, "run", "hide").succeeds(t, "Saved proposals: 2")
 }

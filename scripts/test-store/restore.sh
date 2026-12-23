@@ -3,7 +3,7 @@
 # again. It creates the products in internal/practice/catalogue.json if they are missing, and sets
 # their stock, costs and deliveries. Other products are left alone.
 #
-# It uses the Shopify CLI's own login, never Dipper's:
+# It uses the Shopify CLI's own login, never Hydro's:
 #   npx @shopify/cli@5.2.9 store auth --store STORE.myshopify.com \
 #     --scopes write_products,write_inventory,read_locations,write_inventory_transfers,write_inventory_shipments
 #

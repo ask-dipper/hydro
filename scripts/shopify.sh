@@ -1,6 +1,6 @@
 #!/bin/sh
-# Connect Dipper to a Shopify development store from a Mac.
-# The app's login is kept in the keychain. Only Dipper is given it, to get a new
+# Connect Hydro to a Shopify development store from a Mac.
+# The app's login is kept in the keychain. Only Hydro is given it, to get a new
 # token from Shopify each day.
 set -eu
 usage() {
@@ -19,7 +19,7 @@ HELP
     exit 2
 }
 root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
-item=${DIPPER_KEYCHAIN_ITEM:-dipper-shopify} # Tests use another item.
+item=${HYDRO_KEYCHAIN_ITEM:-dipper-shopify} # Tests use another item.
 [ $# -ge 2 ] || usage
 command=$1
 store=${2%.myshopify.com}
@@ -43,7 +43,7 @@ exchange() {
 }
 
 # The most one order may cost, in the store's currency.
-budget=${DIPPER_ORDER_BUDGET:-2000}
+budget=${HYDRO_ORDER_BUDGET:-2000}
 
 # Check the login, and make a workspace whose jobs name this collection.
 prepare() {
@@ -69,7 +69,7 @@ prepare() {
         sed 's|"check_every_minutes": [0-9]*|"check_every_minutes": 1|' "$root/examples/hide-sold-out/triggers/hide.json" >"$home/workspace/triggers/hide.json"
 }
 
-# Dipper for this store, in a container with its own records.
+# Hydro for this store, in a container with its own records.
 compose() { docker compose -p "dipper-$store" -f "$root/agent/compose.yaml" -f "$root/agent/compose.shopify.yaml" "$@"; }
 trigger() {
     case $1 in *[!a-z0-9_-]*) usage ;; esac
@@ -78,18 +78,18 @@ trigger() {
 
 start_container() {
     prepare "$1"
-    DIPPER_SHOP=https://$store.myshopify.com DIPPER_COLLECTION=$collection DIPPER_STORE_LOGIN=$login DIPPER_WORKSPACE=$home/workspace DIPPER_ORDER_BUDGET=$budget
-    export DIPPER_SHOP DIPPER_COLLECTION DIPPER_STORE_LOGIN DIPPER_WORKSPACE DIPPER_ORDER_BUDGET
+    HYDRO_SHOP=https://$store.myshopify.com HYDRO_COLLECTION=$collection HYDRO_STORE_LOGIN=$login HYDRO_WORKSPACE=$home/workspace HYDRO_ORDER_BUDGET=$budget
+    export HYDRO_SHOP HYDRO_COLLECTION HYDRO_STORE_LOGIN HYDRO_WORKSPACE HYDRO_ORDER_BUDGET
     # Start again each time, for any new settings. The records are kept.
-    if ! compose up -d --build --quiet-build --force-recreate --wait dipper >/dev/null 2>&1; then
-        echo "Dipper did not start:" >&2
-        compose logs --no-log-prefix --tail 5 dipper >&2
+    if ! compose up -d --build --quiet-build --force-recreate --wait hydro >/dev/null 2>&1; then
+        echo "Hydro did not start:" >&2
+        compose logs --no-log-prefix --tail 5 hydro >&2
         docker compose -p "dipper-$store" down --remove-orphans >/dev/null 2>&1
         exit 1
     fi
 }
 ask_openai() {
-    DIPPER_AGENT_PROJECT=dipper-$store DIPPER_AGENT_COMPOSE=$root/agent/compose.shopify.yaml "$root/scripts/ask-openai.sh" "$@"
+    HYDRO_AGENT_PROJECT=dipper-$store HYDRO_AGENT_COMPOSE=$root/agent/compose.shopify.yaml "$root/scripts/ask-openai.sh" "$@"
 }
 
 case $command in
@@ -119,14 +119,14 @@ login)
 serve)
     [ $# = 3 ] || usage
     prepare "$3"
-    go build -C "$root" -o bin/ ./cmd/dipper
+    go build -C "$root" -o bin/ ./cmd/hydro
     mkdir -p "$home/records"
     chmod 700 "$home/records"
     cd "$home/workspace"
     [ -e ../records/agents.json ] || cp "$root/agent/agents.shopify.json" ../records/agents.json
-    echo '{"version": 1, "store": {"socket": "../agents/stock-bot/dipper.sock"}}' >dipper.json
-    printf 'In another terminal:\n  cd %s\n  dipper run hide --preview\n' "$home/workspace"
-    printf '%s' "$login" | "$root/bin/dipper" serve --shop "https://$store.myshopify.com" \
+    echo '{"version": 1, "store": {"socket": "../agents/stock-bot/hydro.sock"}}' >hydro.json
+    printf 'In another terminal:\n  cd %s\n  hydro run hide --preview\n' "$home/workspace"
+    printf '%s' "$login" | "$root/bin/hydro" serve --shop "https://$store.myshopify.com" \
         --collection "$collection" --records ../records --agents ../agents --app-login --allow-removals --order-budget "$budget"
     ;;
 ask)
@@ -145,11 +145,11 @@ start)
     [ $# = 4 ] || usage
     start_container "$3"
     trigger "$4"
-    DIPPER_TRIGGER=$4 DIPPER_OPENAI_KEY=${DIPPER_OPENAI_KEY:-$(security find-generic-password -s dipper-openai -w 2>/dev/null)} || {
+    HYDRO_TRIGGER=$4 HYDRO_OPENAI_KEY=${HYDRO_OPENAI_KEY:-$(security find-generic-password -s dipper-openai -w 2>/dev/null)} || {
         echo "No OpenAI key found. Run: just save-openai-key" >&2
         exit 1
     }
-    export DIPPER_TRIGGER DIPPER_OPENAI_KEY
+    export HYDRO_TRIGGER HYDRO_OPENAI_KEY
     compose -f "$root/agent/compose.openai.yaml" -f "$root/agent/compose.unattended.yaml" up -d --build --quiet-build --force-recreate --wait >/dev/null
     echo "Started. It waits for triggers/$4.json, and costs money each time it wakes the agent."
     echo "See what it did: just logs-shopify $store"
@@ -169,11 +169,11 @@ owner)
     reject:2) set -- "$1" --because "$2" ;;
     *) usage ;;
     esac
-    compose exec -T dipper dipper "$action" "$@" --records /records
+    compose exec -T hydro hydro "$action" "$@" --records /records
     if [ "$action" = apply ]; then
-        # An order's file is in Dipper's container, so copy it to where a person can use it.
+        # An order's file is in Hydro's container, so copy it to where a person can use it.
         mkdir -p "$root/playground/$store/orders"
-        compose cp "dipper:/records/$1.order.csv" "$root/playground/$store/orders/" >/dev/null 2>&1 &&
+        compose cp "hydro:/records/$1.order.csv" "$root/playground/$store/orders/" >/dev/null 2>&1 &&
             echo "A copy is in playground/$store/orders/$1.order.csv" || :
     fi
     ;;
