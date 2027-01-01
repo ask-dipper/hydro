@@ -48,7 +48,7 @@ The local server checks the signed session against its database row under the sa
 
 Workspace suspension immediately ends sessions and delegated access, subject to [last-administrator safeguards](../concepts/kernel/person.md#the-last-administrator). Pending work rechecks authority. Independently authorized service work continues. Revoking one agent grant leaves unrelated sign-ins intact.
 
-No SCIM, SAML or background directory synchronization in the initial release. Sign-in claims are not continuous synchronization. Disabling a company login alone may leave an existing session active. For immediate offboarding, suspend the person in Dipper.
+No SCIM, SAML or background directory synchronization in the initial release. Sign-in claims are not continuous synchronization. Disabling a company login alone may leave an existing session active. For immediate offboarding, suspend the person in Hydro.
 
 ## Acceptance scenario
 

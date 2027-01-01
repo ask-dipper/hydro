@@ -105,14 +105,13 @@ In dependency order. Each group becomes one or more concrete milestones when it 
 
 Everything outside the milestones above stays uncommitted until a concrete workflow or safety requirement brings it forward. The [concept index](docs/concepts/README.md) and [architecture decisions](docs/architecture/spec-backlog.md) hold the detail.
 
-- **More interfaces:** full spreadsheets, slides, driver trees and richer cross-app exploration.
 - **More data and automation:** broader connector coverage, inbound and outbound webhooks, event subscriptions, advanced backfills, cooldowns, budgets and scheduling controls.
 - **Knowledge and reuse:** observations, feedback-driven learning, agent evaluations, shared packages and distribution.
 - **Larger deployments:** multi-server availability, independent restore detection across database copies, advanced identity provisioning, custom execution images and specialized hardware.
 
 ### UI last
 
-Only after the headless workflows above pass, build the browser conversation and [shared view](docs/concepts/agent/view.md), visual inbox, dashboard renderer, app editor, custom frontends and administration screens. Spreadsheets, slides and driver trees follow the same rule: expose their data, actions and definitions before building visual interactions. A UI consumes operations; it never owns business logic. Keep the headless acceptance tests running after UI ships.
+Hydro stays headless. Dashboards, the app editor, custom frontends, spreadsheets, slides and driver trees belong in [Dipper](https://github.com/ask-dipper/dipper), which consumes Hydro's operations and never owns their rules. The one planned browser surface here is the [approval handoff](#now). Keep the headless acceptance tests running after it ships.
 
 ## Keeping this current
 

@@ -39,6 +39,8 @@ Saved BI analyses and Cube queries live in [Dipper](https://github.com/ask-dippe
 
 ### Bound actions
 
+**Removed from Hydro.** `query.list`, `app.preview` and `app.request` no longer exist. A Dipper app will call `run.preview` and `run.start` once [delegated access](../../../ROADMAP.md#now) is built. These rules are kept as input to that design.
+
 Add `actions: {refund: {function: refund_order}}` to the app. Each of up to sixteen bindings names an existing external function. There are no expressions, fixed inputs or custom code. If a caller cannot see a bound function, the app is hidden. They may still run its query separately if allowed.
 
 1. Use `query.list` to inspect bindings. Call `app.preview` with `app`, `action` and all fields of `input`. It shows the same plan as `run.preview`. Both preview and request need `app.request` on the app, access to the app and query, and the normal permissions to start and deliver the function. To require approval use the function or connector action. A policy on `app.request` closes this route.

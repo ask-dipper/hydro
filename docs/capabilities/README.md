@@ -1,20 +1,20 @@
-# Dipper capability audit
+# Hydro capability audit
 
-**Baseline: 2026-12-31.** The strongest end-to-end evidence is for a small set of headless journeys: a reviewed action, a scheduled comparison and a collaborative plan. There is no production sign-off for any area. Do not infer the safety of the combined system from a successful demonstration of one part.
+**Baseline: 2026-12-31.** The strongest end-to-end evidence is for a small set of headless journeys: a reviewed action and a collaborative plan. There is no production sign-off for any area. Do not infer the safety of the combined system from a successful demonstration of one part.
 
 [Vision](../vision.md) defines the outcomes. [Concepts](../concepts/README.md) define intended behavior. This inventory connects them to implementation, evidence and remaining acceptance tests. The [roadmap](../../ROADMAP.md) sets priority. See the [case register](acceptance.md) for all core and follow-up scenarios, including 5b, and the seven stack proofs.
 
 ## Can a team build its own tool?
 
-The [support lead in the vision](../vision.md#from-a-question-to-a-working-tool) wants to investigate rising refunds, schedule a check and turn the analysis into an approval workflow. Today a team can demonstrate **parts** of that story. The fixed sales comparison does not answer the refund question. A saved analysis can offer a governed action, but the receiver is a test service.
+The [support lead in the vision](../vision.md#from-a-question-to-a-working-tool) wants to investigate rising refunds, schedule a check and turn the analysis into an approval workflow. Today a team can demonstrate **parts** of that story. Hydro can take the refund from request to approval, but the receiver is a test service. The analysis and daily check belong in Dipper, which cannot call Hydro yet.
 
 | Product promise | Working example | What would change the verdict |
 | --- | --- | --- |
-| Build once, use anywhere | [A saved question and action](apps.md) available headlessly, including [delegated tools](agents.md). | Create the refund analysis in a workspace. Use the same restricted answer and action from CLI, API and MCP. |
+| Build once, use anywhere | One [governed action](execution.md) works from the CLI, the API and [delegated MCP tools](agents.md). | Create the refund analysis in a workspace. Use the same restricted answer and action from CLI, API and MCP. |
 | Ordinary path and escape hatch | [Typed records and review](records.md) work without a warehouse. | Add one custom step without granting access to unrelated data, credentials or network destinations. See [runner isolation](acceptance.md#stack-proofs). |
 | Remember what matters | [Published guidance](context.md) accompanies a pending decision. | A person corrects the refund definition. After review the next scheduled analysis uses that correction and explains why, without widening permissions. |
-| Keep work running | [The daily check](routines.md) and [interrupted sends](execution.md) recover in local tests. | Delay a source update, restart, catch up once and deliver one authorized alert. Restore and reconcile it without repeating the action. |
-| Business ownership | [Workspace changes and editable starter files](workspaces.md) keep business code separate. | Have a second team build and recover a different workflow on a clean host. Record elapsed time, new services and platform changes. Aim for zero platform edits. |
+| Keep work running | [Interrupted sends](execution.md) recover in local tests. The daily check moved to Dipper. | Delay a source update, restart, catch up once and deliver one authorized alert. Restore and reconcile it without repeating the action. |
+| Business ownership | [Reviewed workspace changes](workspaces.md) keep business code separate. | Have a second team build and recover a different workflow on a clean host. Record elapsed time, new services and platform changes. Aim for zero platform edits. |
 
 ## Where the evidence stops
 
@@ -26,9 +26,9 @@ Counts are rows by highest evidenced level. Open an area to see its spec links, 
 | [Routines](routines.md) | 2 | 12 | 1 | 4 | 0 | 0 | 0 | Manual service routines work. BI scheduled comparisons moved to Dipper. |
 | [Context and learning](context.md) | 1 | 10 | 0 | 8 | 0 | 0 | 1 | Function guidance is tested. Close the correction-to-reviewed-knowledge loop. |
 | [Records and inbox](records.md) | 0 | 4 | 0 | 3 | 6 | 0 | 0 | A reviewed plan reaches a test receiver. Live erasure and automatic sync remain open. |
-| [Governance](governance.md) | 1 | 10 | 0 | 13 | 6 | 0 | 0 | Approvals resist stale authority. Narrow the gap between policy examples and accepted schemas. |
-| [Execution](execution.md) | 1 | 9 | 0 | 5 | 5 | 0 | 0 | Single-action recovery is exercised. Isolate workspace code before enabling multistep work. |
-| [Data and publication](data.md) | 0 | 5 | 0 | 9 | 2 | 0 | 0 | Connect local publication guarantees to the warehouse and reconcile after interruption. |
+| [Governance](governance.md) | 1 | 10 | 0 | 14 | 5 | 0 | 0 | Approvals resist stale authority. Narrow the gap between policy examples and accepted schemas. |
+| [Execution](execution.md) | 1 | 9 | 0 | 6 | 4 | 0 | 0 | Single-action recovery is exercised. Isolate workspace code before enabling multistep work. |
+| [Data and publication](data.md) | 0 | 5 | 0 | 11 | 0 | 0 | 0 | Connect local publication guarantees to the warehouse and reconcile after interruption. |
 | [Analytics](analytics.md) | 0 | 5 | 0 | 0 | 0 | 0 | 0 | Semantic modeling (Cube), dbt, and BI metrics moved to Dipper. |
 | [Integrations](integrations.md) | 0 | 9 | 0 | 3 | 4 | 0 | 0 | Bulk raw ELT loaders moved to Dipper; Hydro keeps operational connectors. |
 | [Apps](apps.md) | 0 | 9 | 0 | 0 | 0 | 0 | 0 | Visual BI and custom analytics apps moved to Dipper; Hydro stays headless. |
@@ -60,6 +60,8 @@ For a release, explicitly name the supported workflows, surfaces, scale, provide
 5. **Release evidence:** record date, exact revision, configuration without secrets, workload, command or report, observed outcomes and unresolved risks. An unrelated green test or old demo is not release evidence. Recheck after relevant changes.
 
 ## Verification
+
+The table below is the original 2026-12-31 baseline. Ingestion, commerce models and `packages/metrics` have since moved to Dipper, so `check:raw`, `check:models`, the two `packages/metrics` proofs and `demo:analysis` no longer run here. Four rows that relied on removed demos are now level 3. Each area page lists the commands that work today.
 
 This review used the local `feat/headless` working tree at `af7bf5e` **plus uncommitted changes**, including the commerce starter. The commit alone does not reproduce that tree. The reviewed implementation snapshot is Git tree `9929a7915063e7c6029bcd12e01616df32d4f735` (local reference, not a published release). Independent area reviews were reconciled against source, tests and [recorded journeys](../../ROADMAP.md#completed). No live credentials or business data were required for this audit.
 

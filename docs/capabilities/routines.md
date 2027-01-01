@@ -37,7 +37,7 @@ All conditions are open. Items marked *proposed* are suggestions from this audit
 - **Events:** One dispatch decision per accepted event and subscription. *Proposed:* 10,000 events with 1% duplicates and a kill every 1,000, with none lost after acknowledgment.
 - **Webhooks:** No run from an invalid sender, and no acknowledgment before the event is saved. *Proposed:* set the body limit, timestamp tolerance and rate per connection before testing.
 - **Loops:** *Proposed:* choose maximum causal depth and fan-out, then show both limits stop only the offending branch.
-- **Notifications:** Each has a live request, a permitted recipient and a visible delivery outcome. No restricted title, count or value leaves Dipper. An uncertain delivery is settled, not resent blindly.
+- **Notifications:** Each has a live request, a permitted recipient and a visible delivery outcome. No restricted title, count or value leaves Hydro. An uncertain delivery is settled, not resent blindly.
 - **Ownership:** A paused or unauthorized routine reaches its owner. *Proposed:* within five minutes.
 
 Decisions needed first:
@@ -50,18 +50,14 @@ Decisions needed first:
 
 ## Verify
 
-Needs Node 26, Docker and cached `postgres:18.7` and `cubejs/cube:v1.8.50` images. These commands use a fixture shop, a controlled clock and a loopback receiver. They need no account or credential and enable no live schedule.
+Needs Node 26, Docker and a cached `postgres:18.7` image. These commands use a loopback receiver. They need no account or credential and enable no live schedule.
 
 ```sh
 pnpm install --offline --frozen-lockfile --ignore-scripts
 node --test packages/calendar/test/calendar.test.ts
 node --test test/routine.test.ts
-node --test test/schedule.test.ts test/schedule-checks.test.ts
-pnpm demo:schedule
 ```
 
 - Every test command exits 0 with no failed, skipped or canceled tests.
-- The schedule suites refuse publication triggers, `missed: all` and a daily `overlap: allow`.
-- `pnpm demo:schedule` prints two attempts and one acceptance after a forced restart. After the pause, moving the clock one day sends nothing.
 
-There is no command yet that exercises an event subscription, a webhook or a real notification channel. Do not report those as passing.
+There is no command yet that exercises a schedule, an event subscription, a webhook or a real notification channel. Do not report those as passing.

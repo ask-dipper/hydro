@@ -66,7 +66,7 @@ Run from the repository root with Docker running and dependencies installed. The
 ```sh
 node --test test/delegation.test.ts test/conversation.test.ts test/turn-recovery.test.ts test/turn-access.test.ts
 node --test test/mcp.test.ts packages/mcp/test/mcp.test.ts packages/server/test/device.test.ts
-node --test packages/model/test/model.test.ts packages/cli/test/chat.test.ts test/private.test.ts test/save-query.test.ts
+node --test packages/model/test/model.test.ts packages/cli/test/chat.test.ts test/private.test.ts
 pnpm demo:chat
 pnpm demo:mcp
 ```

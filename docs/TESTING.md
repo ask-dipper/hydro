@@ -1,4 +1,4 @@
-# Testing Dipper
+# Testing Hydro
 
 **Cover promises, not lines.** A good test fails when a realistic defect breaks a user-visible outcome. Start with the [roadmap](../ROADMAP.md) and the behavior's spec. Pick the cheapest test that can actually observe the failure.
 

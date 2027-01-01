@@ -34,11 +34,10 @@ Bulk ELT ingestion, dbt Core transformations, and Cube semantic/BI metrics live 
 | Oxlint | Turn on [chosen rules](#lint-rules) one at a time | Turn on whole categories |
 | Oxfmt | Format everything. Pin the exact version, because it is not yet 1.0 | Discuss style |
 | Postgres | Enforce key promises with constraints | Rely on application code alone |
-| Ruff | Lint and format Python | Add a second Python linter |
 
 ### Package boundaries
 
-The kernel, work, data, BI, app and agent modules are separate packages. In a trial, TypeScript refused an import of a package that was not declared as a dependency.
+The kernel, work, data, server, CLI, MCP and agent modules are [separate packages](../../README.md#how-it-works). In a trial, TypeScript refused an import of a package that was not declared as a dependency.
 
 - Each package sets `rootDir` to its own source. Without it, a relative path such as `../../kernel/src` gets around the boundary.
 - Only the data package may depend on `snowflake-sdk`, and only one internal package on DBOS. A small script checks this, because any package could add the dependency.
@@ -70,7 +69,7 @@ Use the [testing strategy](../TESTING.md) to choose unit, integration and headle
 |---|---|---|
 | On commit | Format and lint changed files | 2 seconds |
 | Pull request | Types, lint, format, package boundaries, docs, operation tests, [core tests](core-tests.md) | 2 minutes |
-| After merge | Tests against real Snowflake, Cube and sandboxes | 10 minutes |
+| After merge | Tests against real Snowflake and sandboxes | 10 minutes |
 | Nightly | Sabotage checks, load test, memory test, core tests on Bun | None |
 
 | Tool | Do | Don't |
@@ -99,11 +98,11 @@ Review runs locally, not as a required AI check. Respect repository protections 
 
 ## Memory
 
-The server coordinates. Sandboxes, Cube and Snowflake do the heavy work.
+The server coordinates. Sandboxes and Snowflake do the heavy work.
 
 | Tool | Do | Don't |
 |---|---|---|
-| Container limits | Cap the server at 1 GB (target), and cap every sandbox, Cube and Postgres | Raise a limit before finding the cause |
+| Container limits | Cap the server at 1 GB (target), and cap every sandbox and Postgres | Raise a limit before finding the cause |
 | Streams and pages | Send large results to files, and read them a page at a time | Load a whole result into the server |
 | OpenTelemetry | Track memory, queue length and slow operations | Record inputs, results or customer data |
 

@@ -1,5 +1,7 @@
 # Dipper | December 31
 
+> **Historical report.** It describes the project before Cube, ingestion and dbt moved to Dipper. `pnpm try`, `demo:journey`, `demo:analysis` and `demo:schedule` no longer exist. Start with the [README](README.md).
+
 ## Start here
 
 Docker must be running. Node 26, pnpm 12, Git, Zsh, dependencies and both Docker images are installed here.

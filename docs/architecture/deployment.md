@@ -20,26 +20,21 @@ These are configurations of the same software, not editions. Docker Compose and 
 | Sandboxes | Docker for trusted development | gVisor | Dedicated gVisor workers |
 | Server | One active process | One active process | One active process with a [standby](engineering.md#when-a-server-dies) after failover is proven |
 
-Use [automatic resource sizing](resources.md) unless an administrator overrides it. Only the sandbox service can control the container runtime. Production must not silently fall back to development isolation. For a database restored outside Dipper, follow the [manual recovery procedure](backups.md#restoring-production) before starting the server. An ordinary restart cannot detect a restored copy.
+Use [automatic resource sizing](resources.md) unless an administrator overrides it. Only the sandbox service can control the container runtime. Production must not silently fall back to development isolation. For a database restored outside Hydro, follow the [manual recovery procedure](backups.md#restoring-production) before starting the server. An ordinary restart cannot detect a restored copy.
 
 ## Try it from the source checkout
 
-Use Node 26, pnpm, Git, a POSIX shell and local Docker. Run in a trusted checkout with synthetic data only. The test installation copies two fixed, secret-free files into the Cube container. They must be readable there even from a private checkout. The source permissions never change.
+Use Node 26, pnpm, Git, a POSIX shell and local Docker. Run in a trusted checkout with synthetic data only.
 
 ```sh
 pnpm install --frozen-lockfile
 docker pull postgres:18.7
-docker pull cubejs/cube:v1.8.50
-pnpm try
+pnpm demo
 ```
 
-Leave that terminal open. In a second terminal, paste the printed commands from `cd` through the last `pnpm` line. They select the temporary server and signed-in CLI profiles for this run only. They include `status`, `query run`, `app run`, `run list`, `query explain` and `audit list`. The [explanation](../concepts/bi/query.md#trace-an-answer) uses the trace of the startup read. Both days should point to the listed load. The saved question and the app should agree: web only, $70 against $100; with point of sale, $120 against $120. The test shop and orders are fixtures. The CLI, server, Git repository, Postgres and Cube are real. The publication is a test installation on Postgres. No warehouse, remote shop or model is required.
+The demo uses the real CLI, server, Git repository and Postgres with a loopback test shop. It requests a refund, kills the server while finance is deciding, restarts, approves and checks that the shop accepted one refund. No warehouse, remote shop or model is required. The workspace and its database are removed at the end.
 
-To inspect a notification, start with `pnpm try --alert` instead. The fixture signs in as its test administrator, enables [one daily check](../concepts/work/routine.md#scheduled-comparison-on-a-test-installation), advances the test clock from 07:59 to 08:00 Denver, checks one receipt and pauses the schedule before printing the commands. No AI or external destination. The service sees web only. Look for `paused` in `routine list`, `requested` and the 30% drop in `routine history`, then `happened` and one attempt in `run show`. Match the run ID to the `service/monitor` audit event. Only the routine and day went to the loopback receiver.
-
-To try chat instead, pipe a key from a secret manager to `node scripts/try.ts --openai-stdin` in place of `pnpm try`. OpenAI gpt-4.1-mini receives your prompts, the demo instructions and tool results and bills your key. Keep all input synthetic. The shop is disconnected after loading. The accounts are for exploration only. You don't have their passwords for fresh decisions.
-
-Press Ctrl+C in the first terminal and wait for `Cleaned up.` The playground stops after four hours. Start over if midnight passes in Denver or a container dies. A forced kill of the playground itself can leave an empty Docker network and temporary files behind. This does not install or update a persistent workspace.
+[The README](../../README.md#try-it) lists the other demos. There is no longer an interactive playground. To explore with your own commands, create a workspace and start it as below.
 
 ## Create a workspace repository
 
@@ -54,7 +49,7 @@ This is the first piece of [`dipper init`](#setup). It creates the directory, re
 - `ADMIN_NAME` is lowercase `snake_case`, at most 63 characters. It is a workspace name, not an email address.
 - Your Git settings, templates, hooks and environment are ignored. The commit's author is Dipper.
 - The result and exit codes match [the preflight](../concepts/kernel/definition.md#check-before-installing): exit 0 with `{"ok":true,"revision":"<commit>","definitions":1}`, 1 with a `problem`, or 2 for wrong usage. Messages omit the path, the name and Git output.
-- If setup fails partway, the incomplete directory stays for you to inspect. Dipper never deletes it or resumes in it. Run the command again with a new directory.
+- If setup fails partway, the incomplete directory stays for you to inspect. Hydro never deletes it or resumes in it. Run the command again with a new directory.
 
 To exercise the whole sequence on disposable data, run [`node scripts/from-empty.ts`](../../scripts/from-empty.ts). It checks the new repository, installs and signs in, publishes a table through the CLI, refuses a stale save, restarts, checks the saved row, edits it, restores the original title and checks the audit trail. It then removes the test installation.
 

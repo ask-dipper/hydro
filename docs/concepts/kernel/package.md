@@ -13,7 +13,7 @@ A retailer can start with an order pipeline, sales metrics and a dashboard that 
 
 ## Source ownership
 
-Use the [shadcn/ui](https://ui.shadcn.com/docs) distribution model: give the business the source. A package is a starting point. The published workspace revision is the source of truth for what runs. The business can inspect, edit, rename, replace or remove the installed files without forking Dipper or maintaining an override layer.
+Use the [shadcn/ui](https://ui.shadcn.com/docs) distribution model: give the business the source. A package is a starting point. The published workspace revision is the source of truth for what runs. The business can inspect, edit, rename, replace or remove the installed files without forking Hydro or maintaining an override layer.
 
 For analytics, Dipper supplies the trusted connector implementations, runners, validation and publishing controls. A starter package copies ordinary dbt models, tests and [Cube definitions](../bi/cube.md) into the business's Git repository. The workspace owns those files alongside its connections, classifications, metrics and schedules. Builds use the workspace's published files, never a moving upstream copy. A platform upgrade must not regenerate them.
 

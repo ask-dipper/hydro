@@ -11,6 +11,8 @@ The tools the platform is built on, what each one owns, and what must be proven 
 
 Behavior is defined in the [concept specs](../concepts/README.md). If a tool cannot keep a concept's rules, change the tool, not the rule.
 
+**Dipper owns part of this stack.** Loading (dlt), SQL models (dbt), metrics (Cube), the web UI and charts belong in [Dipper](https://github.com/ask-dipper/dipper) per the [Dipper & Hydro architecture boundary](https://github.com/ask-dipper/.github/blob/main/ARCHITECTURE.md). None of them is in this repository. Their rows and sections remain as the reasoning behind the original choice. Dipper decides what it uses now.
+
 ## Principles
 
 **[Borrow mature infrastructure. Build the distinctive product.](README.md#build-or-borrow)**

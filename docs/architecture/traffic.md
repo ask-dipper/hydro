@@ -1,5 +1,7 @@
 # Daily inventory and sessions
 
+> **Historical reference.** The commerce models moved out of Hydro to [Dipper](https://github.com/ask-dipper/dipper) per the [Dipper & Hydro architecture boundary](https://github.com/ask-dipper/.github/blob/main/ARCHITECTURE.md). Nothing here runs in this repository.
+
 Two Gold facts cover stock by day and online store traffic. Both read Shopify's own reports. The [layer rules](shopify-model.md#boundaries) apply.
 
 ## Grain

@@ -1,7 +1,7 @@
 ---
 spec: releases
 status: draft
-summary: "Build Dipper once and promote the same build through beta, nightly and stable."
+summary: "Build Hydro once and promote the same build through beta, nightly and stable."
 ---
 
 # Releases
@@ -30,7 +30,7 @@ For example, beta points to A at midnight. B passes at 01:00 and becomes beta. A
 
 ## Checks
 
-- **Beta:** run the [engineering checks](engineering.md#fast-checks) and post-merge integrations against the exact commit, including real Snowflake, Cube and sandbox tests.
+- **Beta:** run the [engineering checks](engineering.md#fast-checks) and post-merge integrations against the exact commit, including real Snowflake and sandbox tests.
 - **Nightly:** run the safety, load and memory suites against one pinned candidate. The experimental Bun run is informational. A safety failure blocks promotion of affected builds on every channel.
 - **Stable:** upgrade from the previous stable with representative workspaces and pending runs. Confirm that definitions still validate, waiting work resumes and no outside action repeats. Exercise recovery, then require a person to review the results and notes.
 

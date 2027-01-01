@@ -1,6 +1,6 @@
 # Interaction design principles
 
-Dipper is a place to do work. Optimize for a returning user who needs to understand what changed, make a decision and move on. These are interaction rules, not a fixed visual theme.
+Hydro is a place to do work. Optimize for a returning user who needs to understand what changed, make a decision and move on. These are interaction rules, not a fixed visual theme.
 
 ## Keep the work in view
 

@@ -49,6 +49,8 @@ For the daily subset, use `M H * * *` in a named timezone. A local time skipped 
 
 ### Scheduled comparison on a test installation
 
+**Removed from Hydro.** Scheduled metric comparisons moved to [Dipper](https://github.com/ask-dipper/dipper) per the [Dipper & Hydro architecture boundary](https://github.com/ask-dipper/.github/blob/main/ARCHITECTURE.md), along with `routine.enable`, `routine.pause` and `routine.history`. Hydro accepts only manual triggers today, through `routine.list`, `routine.authorize` and `routine.run`. This section records the contract the removed version met.
+
 ```yaml
 kind: routine
 name: watch_sales
@@ -68,8 +70,6 @@ This subset evaluates one [saved question](../bi/query.md) in the dataset's time
 4. Record the comparison, verdict and any delivery request together. Only `requested` creates a run. The `test.notify` action sends just the routine name and yesterday's reporting date. Both are overlap keys. The notification itself reveals a drop, so use only a trusted test destination. Usual approvals and uncertain delivery rules apply.
 5. Use `routine.history` with the routine name for up to 30 occurrences under the current binding. It includes totals, scope, source build IDs, trace and any run ID. Read it only with routine and query access covering the service's visible rows. Delegating this operation grants access to those answers. The occurrence revision is the initial workspace revision. After a retry the comparison names the revision actually evaluated. Follow the trace to `audit.list` and the run to `run.show` to distinguish a request from delivery.
 6. `routine.pause` needs a fresh decision by someone with `service.act`. It stops future checks and invalidates any outstanding read. It does not cancel a run already requested. A change to an effective dependency or service scope pauses the clock **and** invalidates pending deliveries, even after a revert. The server rechecks host bindings at use. Re-enabling cannot repeat a completed local date.
-
-Manual service routines run through `routine.list`, `routine.authorize` and `routine.run`. BI metric-threshold scheduled comparisons moved to [Dipper](https://github.com/ask-dipper/dipper) per the [Dipper & Hydro architecture boundary](https://github.com/ask-dipper/.github/blob/main/ARCHITECTURE.md).
 
 ## Triggers
 
