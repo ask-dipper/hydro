@@ -1,0 +1,9 @@
+{
+  "name": "@dipper/connectors",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./shopify": "./src/shopify.ts"
+  }
+}

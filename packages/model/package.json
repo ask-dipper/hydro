@@ -1,0 +1,9 @@
+{
+  "name": "@dipper/model",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "@earendil-works/pi-ai": "1.12.0"
+  }
+}

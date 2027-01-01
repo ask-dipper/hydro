@@ -1,0 +1,10 @@
+node_modules/
+.state/
+.env
+.env.*
+.secrets-my-agents-can-use
+*.log
+.DS_Store
+.stryker-tmp/
+/.worktrees/
+/reports/mutation/

@@ -1,0 +1,255 @@
+import { randomUUID } from 'node:crypto'
+import { setTimeout as delay } from 'node:timers/promises'
+import {
+  currentWorkspace,
+  object,
+  observe,
+  Refusal,
+  rows,
+  transaction,
+  uuid,
+  type Pool,
+  type Tx,
+} from '@dipper/kernel'
+import { send, timeoutMs, type Accounts, type Answer } from './connector.ts'
+import { recordUse } from './allowance.ts'
+import { authorizeAction, type Resources } from './action-authority.ts'
+import { load, reserveBuild } from './load.ts'
+import type { Sources } from './pipeline.ts'
+import { ask, gate } from './gates.ts'
+import { awaitInformation } from './input.ts'
+import { findRun, now, recordEvent, type Run } from './store.ts'
+
+type Progress = { done: true } | { done: false; wakeAt?: number }
+type Dispatch = { run: Run; attempt: number; revision: string }
+const ref = object({ run: uuid })
+
+// Order a new reservation against both other sends and the release of a blocker.
+// Never keep a transaction or a worker occupied while somebody decides.
+export async function lockScope(tx: Tx, scope: string) {
+  await tx.query('select pg_advisory_xact_lock(hashtextextended($1,2))', [scope])
+}
+
+async function withdraw(tx: Tx, id: string) {
+  await tx.query("update decision set state='withdrawn' where run=$1 and state='pending'", [id])
+}
+
+async function finish(
+  tx: Tx,
+  run: Run,
+  trace: string,
+  revision: string,
+  answer: Answer,
+  reason: string,
+): Promise<Progress> {
+  await saveOutcome(tx, run, answer, reason)
+  await recordEvent(tx, run, trace, revision, reason)
+  return { done: true }
+}
+
+// Called under the run and overlap locks. A manual settlement releases exactly
+// the same waiters as a definite answer from the receiver.
+export async function saveOutcome(tx: Tx, run: Run, answer: Answer, reason: string) {
+  const { state } = answer
+  const status =
+    state === 'unknown' || reason === 'overlap'
+      ? 'needs_review'
+      : run.canceled
+        ? 'canceled'
+        : state === 'happened'
+          ? 'succeeded'
+          : 'failed'
+  if (run.intent.prompt)
+    await tx.query("update input_request set state='withdrawn' where run=$1 and state='pending'", [
+      run.id,
+    ])
+  await withdraw(tx, run.id)
+  await tx.query(
+    `update action_record set state=$2,outside_id=$3,
+      recovered_run=case when $2='happened' and attempts=0 then run end
+      where run=$1`,
+    [run.id, state, state === 'happened' ? answer.id : null],
+  )
+  await tx.query('update run set state=$2,reason=$3,held_by=null where id=$1', [
+    run.id,
+    status,
+    reason,
+  ])
+  if (state !== 'unknown') await wakeHeld(tx, run.id)
+}
+
+async function wakeHeld(tx: Tx, run: string) {
+  await tx.query(
+    `insert into outbox(run,kind)
+    select id,'wake' from run where held_by=$1 and state='waiting'`,
+    [run],
+  )
+}
+
+async function reserve(
+  tx: Tx,
+  id: string,
+  trace: string,
+  resources: Resources,
+): Promise<Progress | Dispatch | Awaited<ReturnType<typeof reserveBuild>>> {
+  const { sources } = resources
+  const workspace = await currentWorkspace(tx)
+  const { revision } = workspace
+  const run = await findRun(tx, id, true)
+  if (!run) return reserveBuild(tx, workspace, id, trace, sources)
+  if (run.action_state !== 'ready' && run.action_state !== 'sending') return { done: true }
+  await lockScope(tx, run.scope)
+  const retry = run.action_state === 'sending'
+  // A lost permission or cancellation can stop the next send. It cannot establish
+  // what happened on a previous send whose reply we never recorded.
+  const stop = (reason: string) =>
+    finish(tx, run, trace, revision, { state: retry ? 'unknown' : 'did_not_happen' }, reason)
+  if (run.canceled) return stop('canceled')
+  if (run.authority_lost || run.access_ended) return stop('forbidden')
+  let authority
+  try {
+    authority = await authorizeAction(tx, run, workspace, resources, trace)
+  } catch (error) {
+    if (error instanceof Refusal) return stop(error.code)
+    throw error
+  }
+  if (run.intent.prompt && run.information?.state !== 'answered') {
+    if (retry) return stop('input_missing')
+    const wait = await awaitInformation(tx, run, trace, revision, run.intent.prompt)
+    if ('reason' in wait) return stop(wait.reason)
+    return { done: false, wakeAt: wait.wakeAt }
+  }
+  const [blocker] = await rows(
+    tx,
+    ref,
+    `select run from action_record where overlap_key=$1
+    and run<>$2 and state in ('sending','unknown')`,
+    [run.scope, id],
+  )
+  if (blocker) {
+    await withdraw(tx, id)
+    await tx.query("update run set state='waiting',reason='held',held_by=$2 where id=$1", [
+      id,
+      blocker.run,
+    ])
+    await recordEvent(tx, run, trace, revision, 'held', 'run/' + blocker.run)
+    return { done: false }
+  }
+  const prior = await rows(
+    tx,
+    ref,
+    `select run from action_record
+    where overlap_key=$1 and state='happened'
+    union select blocker as run from cleared_hold where held=$2 order by run`,
+    [run.scope, id],
+  )
+  if (run.routine && prior.length) {
+    await tx.query('update run set review_prior=$2 where id=$1', [id, prior.map((p) => p.run)])
+    return stop('overlap')
+  }
+  const next = await gate(
+    tx,
+    workspace,
+    run,
+    authority.groups,
+    prior.map((p) => p.run),
+    authority.covered,
+  )
+  if (retry && next.kind !== 'send') return stop('decision_changed')
+  switch (next.kind) {
+    case 'stop':
+      return stop(next.reason)
+    case 'wait':
+      return { done: false, wakeAt: next.decision.expires }
+    case 'ask': {
+      const decision = await ask(tx, run, revision, next)
+      await tx.query("update run set state='waiting',reason=$2,held_by=null where id=$1", [
+        id,
+        next.question.kind,
+      ])
+      await recordEvent(tx, run, trace, revision, 'pending', next.question.kind + '/' + decision.id)
+      return { done: false, wakeAt: decision.wakeAt }
+    }
+    case 'send':
+      break
+  }
+  if (retry) {
+    const { remembered } = authority
+    if (!remembered) return stop('unsafe_retry')
+    if (
+      run.first_sent === null ||
+      (await now(tx)) + timeoutMs >= run.first_sent + remembered * 1000
+    )
+      return stop('expired_key')
+  }
+  if (authority.covered && !prior.length) await recordUse(tx, run, trace, revision)
+  await tx.query(
+    `update action_record set state='sending',attempts=attempts+1,
+    first_sent_at=coalesce(first_sent_at,clock_timestamp()) where run=$1`,
+    [id],
+  )
+  await tx.query("update run set state='running',reason=null,held_by=null where id=$1", [id])
+  await recordEvent(tx, run, trace, revision, retry ? 'retrying' : 'sending')
+  return { run, attempt: run.attempts + 1, revision }
+}
+
+export function advance(pool: Pool, accounts: Accounts, sources: Sources = new Map()) {
+  return async (id: string): Promise<Progress> => {
+    const trace = randomUUID()
+    const report = observe(pool, trace, 'run.advance', id)
+    try {
+      const next = await transaction(pool, (tx) => reserve(tx, id, trace, { accounts, sources }))
+      if ('done' in next) {
+        report(next.done ? 'stopped' : 'waiting')
+        return next
+      }
+      if ('build' in next) {
+        report(await load(pool, next, trace, sources), id, next.attempt)
+        return { done: true }
+      }
+      const { answer, progress } = await deliver(pool, accounts, trace, next)
+      report(answer.state, id, next.attempt)
+      return progress
+    } catch (error) {
+      report('retry')
+      throw error
+    }
+  }
+}
+
+async function deliver(pool: Pool, accounts: Accounts, trace: string, next: Dispatch) {
+  // Only here, after the reservation and its evidence committed, can the
+  // credential leave the server. Use the immutable intent and outside key.
+  const { run, attempt, revision } = next
+  const { id } = run
+  const answer = await send(accounts, run.intent, run.endpoint, run.key, attempt)
+  const save = () =>
+    transaction(pool, async (tx): Promise<Progress> => {
+      const current = await findRun(tx, id, true)
+      // We may have lost the commit response, not the commit.
+      if (
+        current?.attempts === attempt &&
+        current.action_state === answer.state &&
+        (answer.state !== 'happened' || answer.id === current.outside_id)
+      )
+        return { done: true }
+      if (!current || current.action_state !== 'sending' || current.attempts !== attempt)
+        throw new Error('Lost dispatch reservation')
+      await lockScope(tx, current.scope)
+      if (answer.state === 'unknown' && attempt === 1 && current.remembered && !current.canceled) {
+        await recordEvent(tx, current, trace, revision, 'interrupted')
+        return { done: false, wakeAt: (await now(tx)) + 250 }
+      }
+      return finish(tx, current, trace, revision, answer, answer.state)
+    })
+  // Retry the local commit while we still have the answer. If the database
+  // stays down, durable recovery will inspect the saved reservation instead.
+  for (let retry = 0; ; retry++) {
+    try {
+      return { answer, progress: await save() }
+    } catch (error) {
+      if (retry === 2) throw error
+      await delay(50 * (retry + 1))
+    }
+  }
+}

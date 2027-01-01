@@ -1,0 +1,283 @@
+import { Errors, type ValueError } from '@sinclair/typebox/errors'
+import { one, rows, type Tx } from './db.ts'
+import { Refusal } from './error.ts'
+import { Type, name, checked, object, type Static, type TSchema } from './schema.ts'
+
+const list = <S extends TSchema>(item: S) => Type.Array(item, { minItems: 1, uniqueItems: true })
+const address = (kind: string) => Type.String({ pattern: '^' + kind + '/[a-z][a-z0-9_]{0,62}$' })
+const permission = Type.String({ pattern: '^[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*$' })
+const targets = Type.Array(
+  Type.String({
+    pattern: '^([a-z][a-z0-9_]*/[a-z][a-z0-9_]*|metric/[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*)$',
+  }),
+  {
+    minItems: 1,
+  },
+)
+
+export const service = object({
+  kind: Type.Literal('service'),
+  name,
+  title: Type.String({ minLength: 1, maxLength: 160 }),
+  owner: address('group'),
+})
+export type Subject = string | { service: string }
+const group = object({
+  kind: Type.Literal('group'),
+  name,
+  members: Type.Array(Type.Union([address('person'), address('service')]), { uniqueItems: true }),
+  allows: Type.Array(object({ may: Type.Array(permission, { minItems: 1 }), on: targets })),
+})
+const groups = list(address('group'))
+const datasetShape = Type.Object({ columns: Type.Object({}) })
+const visibility = {
+  kind: Type.Literal('policy'),
+  name,
+  who: Type.Optional(groups),
+  except: Type.Optional(groups),
+}
+const hide = Type.Union([
+  object({
+    ...visibility,
+    hide: list(Type.String({ pattern: '^dataset/[a-z][a-z0-9_]{0,62}\\.[a-z][a-z0-9_]{0,62}$' })),
+  }),
+  object({ ...visibility, hide: list(address('dataset')), rows: object({ channel: name }) }),
+])
+const guard = object({
+  kind: Type.Literal('policy'),
+  name,
+  applies_to: Type.Array(permission, { minItems: 1 }),
+  on: targets,
+  rule: Type.Union([
+    object({ block: Type.Literal(true) }),
+    object({ require_approval: address('group') }),
+  ]),
+})
+export const policyDefinition = Type.Union([guard, hide])
+const base = Type.Object({ kind: name, name })
+const snapshot = object({
+  revision: Type.String({ pattern: '^[a-f0-9]{40}([a-f0-9]{24})?$' }),
+  definitions: list(base),
+})
+export type Snapshot = Static<typeof snapshot>
+
+/**
+ * What a validator is about to check: the shape of one definition against `schema`, or its
+ * references and contracts. After a failure, the last one says where it happened.
+ */
+export type Check = { index: number; schema?: TSchema }
+export type Observe = (check: Check) => void
+
+/** Where a value first breaks its schema. The message describes the schema, never the value. */
+export function shapeProblem(schema: TSchema, value: unknown) {
+  const [first] = Errors(schema, value)
+  return first && explain(first)
+}
+const parts = ({ path }: ValueError) =>
+  path
+    .split('/')
+    .slice(1)
+    .map((s) => s.replaceAll('~1', '/').replaceAll('~0', '~'))
+// Explain the closest alternative of a union: fewest errors, then the deepest one.
+function explain(problem: ValueError): { path: string[]; message: string } {
+  const [best, next] = problem.errors
+    .flatMap((branch) => {
+      const [first, ...more] = branch
+      return first ? [{ first, more: more.length, depth: parts(first).length }] : []
+    })
+    .sort((a, b) => a.more - b.more || b.depth - a.depth)
+  if (!best) return { path: parts(problem), message: problem.message }
+  if (best.more !== next?.more || best.depth !== next.depth) return explain(best.first)
+  // Equally close, so do not guess which was meant. They may still agree on the place.
+  const at = best.first.path === next.first.path ? best.first : problem
+  return { path: parts(at), message: 'This matches none of the allowed forms' }
+}
+const who = object({ name })
+
+export async function currentPerson(tx: Tx, identityId: string) {
+  const [person] = await rows(
+    tx,
+    who,
+    'select name from person where identity_id=$1 and active for share',
+    [identityId],
+  )
+  if (!person) throw new Refusal('sign_in')
+  return person.name
+}
+
+export class Workspace {
+  readonly revision: string
+  readonly snapshot: Snapshot
+  readonly #objects = new Map<string, unknown>()
+  readonly #groups: Static<typeof group>[] = []
+  readonly #policies: Static<typeof guard>[] = []
+  readonly #limits: Static<typeof hide>[] = []
+
+  constructor(data: Snapshot, observe?: Observe) {
+    this.snapshot = data
+    this.revision = data.revision
+    for (const [index, item] of data.definitions.entries()) {
+      const { kind, name } = checked(base, item)
+      const key = kind + '/' + name
+      if (this.#objects.has(key)) throw new Error('Duplicate definition')
+      this.#objects.set(key, item)
+      if (kind === 'group') {
+        observe?.({ index, schema: group })
+        this.#groups.push(checked(group, item))
+      }
+      if (kind === 'policy') {
+        observe?.({ index, schema: policyDefinition })
+        const rule = checked(policyDefinition, item)
+        if ('hide' in rule) this.#limits.push(rule)
+        else this.#policies.push(rule)
+      }
+    }
+  }
+  get<S extends TSchema>(address: string, schema: S): Static<S> | undefined {
+    const value = this.#objects.get(address)
+    return value === undefined ? undefined : checked(schema, value)
+  }
+  groups(person: string): string[] {
+    return [
+      'group/everyone',
+      ...this.#groups
+        .filter((g) => g.members.includes('person/' + person))
+        .map((g) => 'group/' + g.name),
+    ]
+  }
+  // Initial setup can check for candidates before it has the list of accounts.
+  hasAdminCandidate() {
+    return this.#groups.some(
+      (g) => g.name === 'admins' && g.members.some((m) => m.startsWith('person/')),
+    )
+  }
+  inGroup(person: string, address: string): boolean {
+    return (
+      address === 'group/everyone' ||
+      this.#groups.some(
+        (g) => 'group/' + g.name === address && g.members.includes('person/' + person),
+      )
+    )
+  }
+  allows(subject: Subject, operation: string, target: string): boolean {
+    if (typeof subject === 'string' && this.inGroup(subject, 'group/admins')) return true
+    return this.explicit(subject, operation, target)
+  }
+  // Reading outside the dataset rules requires an actual named grant.
+  explicit(subject: Subject, operation: string, target: string): boolean {
+    if (typeof subject !== 'string' && !this.#objects.has('service/' + subject.service))
+      return false
+    return this.#groups.some((g) => {
+      const member =
+        typeof subject === 'string'
+          ? this.inGroup(subject, 'group/' + g.name)
+          : g.name !== 'admins' &&
+            g.name !== 'everyone' &&
+            g.members.includes('service/' + subject.service)
+      return (
+        member && g.allows.some((rule) => rule.may.includes(operation) && rule.on.includes(target))
+      )
+    })
+  }
+  // Resolve all restrictions together, including for administrators.
+  // A second group membership is not a second, unrestricted view.
+  dataLimits(subject: Subject, target: string) {
+    const member = (group: string) => {
+      if (group === 'group/everyone') return true
+      if (typeof subject === 'string') return this.inGroup(subject, group)
+      return this.#groups.some(
+        (g) =>
+          g.name !== 'admins' &&
+          'group/' + g.name === group &&
+          g.members.includes('service/' + subject.service),
+      )
+    }
+    const columns = new Set<string>()
+    const hidden = new Set<string>()
+    for (const p of this.#limits) {
+      if ((p.who && !p.who.some(member)) || p.except?.some(member)) continue
+      if ('rows' in p) {
+        if (p.hide.includes(target)) hidden.add(p.rows.channel)
+      } else {
+        for (const path of p.hide)
+          if (path.startsWith(target + '.')) columns.add(path.slice(target.length + 1))
+      }
+    }
+    return { columns: [...columns].sort(), hiddenChannels: [...hidden].sort() }
+  }
+  policies(operation: string, target: string) {
+    return this.#policies.filter((p) => p.applies_to.includes(operation) && p.on.includes(target))
+  }
+}
+
+export async function activeAdmins(tx: Tx, workspace: Workspace) {
+  const people = await rows(tx, who, 'select name from person where active')
+  return people.filter((p) => workspace.inGroup(p.name, 'group/admins')).map((p) => p.name)
+}
+
+// One lock orders access changes with every decision to act. Never hold it across an outside call.
+export async function currentWorkspace(tx: Tx, exclusive = false): Promise<Workspace> {
+  return new Workspace(
+    await one(
+      tx,
+      snapshot,
+      'select revision,definitions from workspace ' + (exclusive ? 'for update' : 'for share'),
+    ),
+  )
+}
+
+export function validateSnapshot(
+  raw: unknown,
+  kinds: ReadonlyMap<string, TSchema>,
+  observe?: Observe,
+): Snapshot {
+  const data = checked(snapshot, raw)
+  const workspace = new Workspace(data, observe)
+  // Check each shape before looking up any references. Otherwise a
+  // malformed service can make a perfectly valid group look broken.
+  for (const [index, item] of data.definitions.entries()) {
+    if (item.kind === 'group' || item.kind === 'policy') continue
+    observe?.({ index })
+    const schema = item.kind === 'service' ? service : kinds.get(item.kind)
+    if (!schema) throw new Error('Unsupported definition kind')
+    observe?.({ index, schema })
+    checked(schema, item)
+  }
+  for (const [index, item] of data.definitions.entries()) {
+    observe?.({ index })
+    const { kind } = checked(base, item)
+    if (kind === 'group') {
+      const g = checked(group, item)
+      if (g.name === 'everyone' && g.members.length)
+        throw new Error('Cannot edit membership of everyone')
+      for (const member of g.members) {
+        if (
+          member.startsWith('service/') &&
+          (g.name === 'admins' || !workspace.get(member, service))
+        )
+          throw new Error('Invalid service membership')
+      }
+    } else if (kind === 'service') {
+      const s = checked(service, item)
+      if (!workspace.get(s.owner, group)) throw new Error('Missing service owner')
+    } else if (kind === 'policy') {
+      const policy = checked(policyDefinition, item)
+      if ('hide' in policy) {
+        for (const id of [...(policy.who ?? []), ...(policy.except ?? [])])
+          if (id !== 'group/everyone' && !workspace.get(id, group))
+            throw new Error('Missing visibility group')
+        for (const path of policy.hide) {
+          const [target, column] = path.split('.')
+          const data = target && workspace.get(target, datasetShape)
+          if (!data || (column && !Object.hasOwn(data.columns, column)))
+            throw new Error('Missing visibility target')
+        }
+        continue
+      }
+      const { rule } = policy
+      if ('require_approval' in rule && !workspace.get(rule.require_approval, group))
+        throw new Error('Missing approval group')
+    }
+  }
+  return data
+}

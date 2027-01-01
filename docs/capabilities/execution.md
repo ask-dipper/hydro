@@ -1,0 +1,72 @@
+# Execution capabilities
+
+Dipper can carry one declared test action through preview, input, approval, a crash and settlement without hiding doubt. It cannot yet run workspace code, multi-step functions or a real provider write.
+
+[Evidence scale](README.md#evidence-scale) · [Acceptance cases](acceptance.md)
+
+## Capabilities
+
+| Capability | Level | Evidence and limits | Acceptance gap |
+|---|---|---|---|
+| [Single-action run](../concepts/work/run.md#single-action-runs) | 4 | [Requests](../../packages/work/src/requests.ts) and [advance](../../packages/work/src/advance.ts). `pnpm demo` killed the server while an approval waited, then counted one $50 refund. [Request test](../../test/request.test.ts) races eight starts with one key. Receiver is a double. | Complete one reversible write on a provider's own test account, reading back the count from that provider. |
+| [Cancel and rerun](../concepts/work/run.md#rules) | 3 | [Crash tests](../../test/crash.test.ts) cancel and rerun during a send through the CLI. The new run is linked and held by the original. A prompted or record-bound run [refuses rerun](../../packages/work/src/requests.ts). | Cancel a parent with two active child runs, one uncertain. The parent must stay in `needs_review`. Child runs do not exist yet. |
+| [Recheck authority on resume](../concepts/work/run.md#resuming) | 3 | [Authority check](../../packages/work/src/action-authority.ts). Tests change the [requester, group or connection](../../test/resume.test.ts) and [remove then restore access](../../test/approver-membership.test.ts) before a send. Covers declared actions and builds only. | Repeat the matrix between two steps of one function, including a changed eligibility result. |
+| [Wait from the terminal](../concepts/work/run.md#waiting-from-the-terminal) | 3 | [CLI wait](../../packages/cli/src/wait.ts) with [timeouts, held runs, lost replies and Ctrl+C](../../packages/cli/test/wait.test.ts). The [input test](../../test/input.test.ts) uses it against a real server. | None for the current single-action scope. Extend with queue reason and elapsed wait once capacity limits exist. |
+| [Run steps, logs and cost](../concepts/work/run.md#rules) | 1 | `run.show` exposes intent, decisions, state and attempts, not logs, general step outputs or run cost. See the [public run shape](../../packages/work/src/requests.ts) and [history test](../../test/history.test.ts). | A two-step run shows each output, its log and total cost to a permitted reader and none of them to a restricted one. |
+| [Run log retention](../concepts/work/run.md#open-questions) | 0 | The spec leaves the duration open. No limit is chosen for step outputs either. | Decide durations and what erasure removes. Then show expired data is gone while the audit trail remains. |
+| [Concurrency caps and priority](../concepts/work/run.md#execution-priority) | 1 | No cap, class or fair queue found in `packages/*/src`. The [function schema](../../packages/work/src/definition.ts) has no `concurrency` field. | With `max_runs: 3`, start ten runs: never more than three active. Run the [load scenario](../concepts/work/run.md#load-scenario) and show each wait reason. |
+| [Function with one declared action](../concepts/work/function.md#shape) | 4 | Typed [definitions](../../packages/work/src/definition.ts) allow one `test.*` action, optionally after one input step. `pnpm demo` previewed and ran one. [Validation](../../packages/work/test/preview.test.ts) refuses weaker effects. | Add the first non-test connector action without platform edits beyond its declared request. |
+| [Multi-step and child functions](../concepts/work/function.md#step-types) | 1 | `code`, `ai`, `emit`, `operation` and `function` steps are not accepted. No `needs` graph or typed step output. | Run three dependent steps, kill after each and count each effect once. A child must not exceed its parent's effect limit. |
+| [Exclusive resources](../concepts/work/function.md#exclusive-resources) | 1 | Same-action [overlap holds](../../packages/work/src/advance.ts) exist, but no shared key across different actions. | Run the [refund and cancellation scenario](../concepts/work/function.md#concurrency-scenario) across a restart. |
+| [Eligibility and custom preview](../concepts/work/function.md#eligibility) | 1 | The schema accepts neither `eligible_when` nor `preview`. The built-in [preview](../../packages/work/src/preview.ts) only shows governance. | A balance falls from $120 to $80 while a $110 refund waits. Approval sends nothing and explains why. |
+| [Act on one reviewed record version](../concepts/work/function.md#acting-on-one-reviewed-version) | 4 | [Record source](../../packages/work/src/record-source.ts) pins the version. `pnpm demo:plans` delivered the reviewed version after a restart. [Plan tests](../../test/plans.test.ts) stop change-back and hidden columns. | Apply the same rule to a dataset derived from an editable one, using lineage. |
+| [Terminal input](../concepts/work/input.md#terminal-input) | 4 | [Input step](../../packages/work/src/input.ts). `pnpm demo:plans` resumed after a third person answered. [Tests](../../test/input.test.ts) cover routing, racing answers, expiry and restart. One form, no secrets or files. | Decide whether one run can gather several independent answers. Then test a partial set expiring. |
+| [Safe retry after a crash](../concepts/work/action-record.md#after-a-crash) | 4 | `pnpm demo:schedule` killed the server after acceptance: two attempts, one delivery. [Crash tests](../../test/crash.test.ts) kill on both sides of acceptance and expire the key. Deduplication comes from the test receiver. | Repeat against a provider test account with its documented key retention, including expiry. |
+| [Uncertain outcome and settlement](../concepts/work/action-record.md#settling-the-unknown) | 3 | [Settlement](../../packages/work/src/settlement.ts) needs its own grant, fresh proof and evidence. [Tests](../../test/settlement.test.ts) race duplicates against the finding. No connector lookup. | Look up an uncertain action at a provider, offer the evidence to a person and leave the decision with them. |
+| [Overlapping actions](../concepts/work/action-record.md#overlapping-actions) | 3 | [Overlap tests](../../test/overlap.test.ts) cover later and simultaneous refunds of one order. Only actions sent through Dipper are seen. | Decide whether `look_up` is mandatory. Then detect a refund made directly in the provider. |
+| [Undo an outside action](../concepts/work/action-record.md#undoing) | 1 | Every current action and build [declares `undo: none`](../../packages/work/src/preview.ts). | Undo one provider test write, then change the outside state first and show the undo stops with the difference. |
+| [Sandboxed code](../concepts/work/sandbox.md) | 1 | No sandbox service or executor found. [Dispatch tests](../../test/dispatch.test.ts) prove unsupported code is refused at proposal and install. Refusal is not isolation. | Exhaust CPU, memory, disk, time, processes and output separately. Each stops with its limit named and unrelated work continues. |
+| [Custom network access](../concepts/work/sandbox.md#custom-network-access) | 1 | No outbound proxy. Definitions that name `network` are [refused](../../test/dispatch.test.ts). | Reach one approved host. Block another host, a redirect, a raw IP, DNS rebinding and metadata addresses, with no direct fallback. |
+| [Workspace tests and evaluations](../concepts/work/test.md) | 1 | No `test` definition kind in the [schema](../../packages/work/src/definition.ts). Repository tests check the platform, not workspace behavior. | Run the [$80 versus $100 scenario](../concepts/work/test.md#acceptance-scenario) from the CLI. A missing simulated shop must error and contact nothing. |
+
+## Production bar
+
+All conditions are open. Items marked *proposed* are suggestions from this audit, not decisions in the specs.
+
+- **Effects:** Zero duplicate provider-side effects with a kill before send, after acceptance and before the answer is saved. *Proposed:* 100 trials per point, each compared with the provider's own count.
+- **Uncertainty:** Every `unknown` action reaches someone who can settle it, or its owner learns that nobody can. *Proposed:* visible within 60 seconds of recovery.
+- **Isolation:** Production refuses code if its isolation is missing. The [spec](../architecture/deployment.md) names gVisor. Every sandbox limit and network escape test above passes on the release host.
+- **Capacity:** Run the [resource scenarios](../architecture/resources.md#acceptance-scenarios) on all three host sizes. Approvals stay available, accepted work drains and none is lost. *Proposed:* choose a maximum approval latency and queue age before the run.
+- **Upgrade:** Waiting, sending and unknown runs survive the previous supported release. [One local upgrade proof](../../scripts/upgrade.ts) exists. Interrupted migration and rollback do not.
+- **Operation:** *Proposed:* a 14-day soak on a non-production host with a daily restart and no unexplained action state.
+
+Decisions needed first:
+
+1. Retention of logs and step outputs.
+2. Which branching and looping belong in YAML.
+3. Whether overlap requires a provider lookup.
+4. The first provider and reversible test action.
+5. The sandbox's numeric defaults. The [published values](../architecture/resources.md#automatic-sizing) are illustrations, not tested defaults.
+
+The status line in [core tests](../architecture/core-tests.md) says only tests 3 and 5 passed in a prototype. The roadmap records later regressions, including 5b. Reconcile them before using either as a release gate. [Follow-ups 17, 19 and 20](../architecture/pressure-test-follow-up.md) need the same update.
+
+## Verify
+
+Needs Node 26, Docker and a cached `postgres:18.7` image. These commands use disposable state and a loopback receiver. They need no account or credential.
+
+```sh
+pnpm install --offline --frozen-lockfile --ignore-scripts
+node --test test/request.test.ts test/input.test.ts packages/cli/test/wait.test.ts
+node --test test/crash.test.ts test/settlement.test.ts test/overlap.test.ts
+node --test test/resume.test.ts test/approver-membership.test.ts test/plans.test.ts
+node --test test/dispatch.test.ts
+pnpm demo
+pnpm demo:plans
+```
+
+- Every test command exits 0 with no failed, skipped or canceled tests.
+- The dispatch suite refuses code, browser and network definitions and records zero receiver attempts for them.
+- `pnpm demo` restarts while finance is deciding and ends with exactly one accepted $50 refund.
+- `pnpm demo:plans` delivers one test action for the reviewed version.
+
+None of these prove sandbox isolation, a real provider write or behavior under load.

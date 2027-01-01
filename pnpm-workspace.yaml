@@ -1,0 +1,7 @@
+packages: ['packages/*']
+savePrefix: ''
+engineStrict: true
+allowBuilds:
+  lefthook: true
+  # This Snowflake dependency only prints a version-scheme reminder.
+  protobufjs@7.6.6: false

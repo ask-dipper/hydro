@@ -1,0 +1,25 @@
+{
+  "name": "refund-prototype",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "demo": "node src/demo.ts",
+    "db": "docker compose up -d --wait",
+    "db:wipe": "docker compose down -v",
+    "refund": "node src/cli.ts",
+    "test": "node --test --test-concurrency=1 'test/*.test.ts'",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@dbos-inc/dbos-sdk": "5.9.0",
+    "pg": "8.23.1"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "@types/pg": "8.23.1",
+    "typescript": "7.1.2"
+  }
+}

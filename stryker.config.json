@@ -1,0 +1,19 @@
+{
+  "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
+  "testRunner": "command",
+  "commandRunner": {
+    "command": "pnpm test"
+  },
+  "coverageAnalysis": "off",
+  "mutate": [
+    "scripts/packages.ts",
+    "scripts/docs.ts",
+    "packages/*/src/**/*.ts",
+    "!**/*.d.ts",
+    "!**/*.test.ts"
+  ],
+  "ignorePatterns": [".env*", ".secrets*", ".state", "prototypes", ".agents"],
+  "reporters": ["clear-text", "html", "json"],
+  "concurrency": 2,
+  "cleanTempDir": "always"
+}

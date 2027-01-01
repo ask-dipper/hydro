@@ -1,0 +1,10 @@
+# PROTOTYPE database. Safe to wipe: pnpm db:wipe
+services:
+  postgres:
+    image: postgres:18
+    environment: { POSTGRES_PASSWORD: prototype, POSTGRES_DB: refund_prototype }
+    ports: ["127.0.0.1:55432:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d refund_prototype"]
+      interval: 1s
+      retries: 30

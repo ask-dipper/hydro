@@ -1,0 +1,42 @@
+{
+  "name": "dipper",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "check": "node scripts/check.ts",
+    "dipper": "node packages/cli/src/index.ts",
+    "demo": "node scripts/demo.ts",
+    "demo:mcp": "node scripts/mcp.ts",
+    "demo:chat": "node scripts/chat.ts",
+    "demo:plans": "node scripts/plans.ts",
+    "demo:restore": "node scripts/restore.ts",
+    "serve": "node packages/server/src/index.ts",
+    "mutate": "stryker run",
+    "coverage": "node --experimental-test-coverage --test-coverage-include-all --test-coverage-include='scripts/*.ts' --test-coverage-include='packages/*/src/**/*.ts' --test 'test/**/*.test.ts' 'packages/*/test/**/*.test.ts'",
+    "fix": "oxfmt && oxlint --fix",
+    "types": "tsc --noEmit && pnpm --filter './packages/*' exec tsc --noEmit",
+    "lint": "oxlint --report-unused-disable-directives-severity=error",
+    "format": "oxfmt --check",
+    "docs": "node scripts/docs.ts",
+    "packages": "node scripts/packages.ts",
+    "test": "node scripts/test.ts",
+    "prepare": "lefthook install"
+  },
+  "devDependencies": {
+    "@stryker-mutator/core": "10.3.0",
+    "@types/node": "26.6.12",
+    "@types/pg": "8.23.1",
+    "lefthook": "2.3.3",
+    "oxfmt": "0.85.0",
+    "oxlint": "1.100.0",
+    "oxlint-tsgolint": "7.1.2000",
+    "pg": "8.23.1",
+    "typescript": "7.1.2",
+    "yaml": "2.9.1"
+  },
+  "engines": {
+    "node": ">=26"
+  },
+  "packageManager": "pnpm@12.31.0"
+}

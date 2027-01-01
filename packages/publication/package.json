@@ -1,0 +1,10 @@
+{
+  "name": "@dipper/publication",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "@dipper/calendar": "workspace:*",
+    "@dipper/kernel": "workspace:*"
+  }
+}
