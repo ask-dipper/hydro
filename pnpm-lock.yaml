@@ -323,8 +323,13 @@ importers:
         specifier: workspace:*
         version: link:../kernel
 
+  packages/sandbox: {}
+
   packages/server:
     dependencies:
+      '@hono/node-server':
+        specifier: 2.2.0
+        version: 2.2.0(hono@5.0.6)
       '@hydro/connectors':
         specifier: workspace:*
         version: link:../connectors
@@ -349,9 +354,6 @@ importers:
       '@hydro/work':
         specifier: workspace:*
         version: link:../work
-      '@hono/node-server':
-        specifier: 2.2.0
-        version: 2.2.0(hono@5.0.6)
       hono:
         specifier: 5.0.6
         version: 5.0.6
