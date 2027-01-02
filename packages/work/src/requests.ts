@@ -11,7 +11,7 @@ import {
   type Workspace,
   type Tx,
   type Subject,
-} from '@dipper/kernel'
+} from '@hydro/kernel'
 import { fingerprint, overlapKey, retention, type Accounts } from './connector.ts'
 import { matchAllowance } from './allowance.ts'
 import type { Authorized } from './routine.ts'

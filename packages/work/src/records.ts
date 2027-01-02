@@ -10,7 +10,7 @@ import {
   uuid,
   type Call,
   type Static,
-} from '@dipper/kernel'
+} from '@hydro/kernel'
 import { accepts, editable, type Editable } from './editable.ts'
 import { version as revision } from './patch.ts'
 import { datasetDefinition } from './pipeline.ts'

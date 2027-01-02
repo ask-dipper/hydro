@@ -13,7 +13,7 @@ import {
   type Call,
   type Static,
   type Tx,
-} from '@dipper/kernel'
+} from '@hydro/kernel'
 import { readableEdits } from './guidance.ts'
 import { checkRoutineEdits, impact, impacts } from './routine.ts'
 import { isActive } from './gates.ts'

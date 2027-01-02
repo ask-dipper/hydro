@@ -6,7 +6,7 @@ import {
   Type,
   type Call,
   type Static,
-} from '@dipper/kernel'
+} from '@hydro/kernel'
 import { actionFunction, invocation, stepFor, requirements, testBinding } from './definition.ts'
 import { rowRef, type RowPin } from './record-contract.ts'
 import { latest, lockRecords } from './record-store.ts'

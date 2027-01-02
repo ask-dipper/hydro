@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { Workspace } from '@dipper/kernel'
+import { Workspace } from '@hydro/kernel'
 import { definitions } from '../src/definition.ts'
 import { canPublish } from '../src/patch.ts'
 import { plans } from '../../../test/support/plans.ts'

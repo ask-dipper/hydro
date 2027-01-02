@@ -1,4 +1,4 @@
-import { Refusal, Type, matches, name, object, uuid, type Static } from '@dipper/kernel'
+import { Refusal, Type, matches, name, object, uuid, type Static } from '@hydro/kernel'
 import { accepts, type Column, type Editable, type Fields } from './editable.ts'
 
 export const version = Type.Integer({ minimum: 1, maximum: Number.MAX_SAFE_INTEGER })

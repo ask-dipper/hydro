@@ -12,10 +12,10 @@ import {
   type Pool,
   type Static,
   type Tx,
-} from '@dipper/kernel'
+} from '@hydro/kernel'
 import { rowPin } from './record-contract.ts'
 import { eligibilityCheck, inputStep, validateInput, values } from './definition.ts'
-import { migratePublications } from '@dipper/publication'
+import { migratePublications } from '@hydro/publication'
 
 export async function migrateWork(pool: Pool) {
   await migratePublications(pool)

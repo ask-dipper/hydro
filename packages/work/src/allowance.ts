@@ -16,7 +16,7 @@ import {
   type Static,
   type Tx,
   type Workspace,
-} from '@dipper/kernel'
+} from '@hydro/kernel'
 import { maybeId, maybeText, type Intent, type Run } from './store.ts'
 
 export const always = object({

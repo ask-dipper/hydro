@@ -224,10 +224,10 @@ importers:
 
   packages/conversation:
     dependencies:
-      '@dipper/kernel':
+      '@hydro/kernel':
         specifier: workspace:*
         version: link:../kernel
-      '@dipper/model':
+      '@hydro/model':
         specifier: workspace:*
         version: link:../model
 
@@ -316,37 +316,37 @@ importers:
 
   packages/publication:
     dependencies:
-      '@dipper/calendar':
+      '@hydro/calendar':
         specifier: workspace:*
         version: link:../calendar
-      '@dipper/kernel':
+      '@hydro/kernel':
         specifier: workspace:*
         version: link:../kernel
 
   packages/server:
     dependencies:
-      '@dipper/connectors':
+      '@hydro/connectors':
         specifier: workspace:*
         version: link:../connectors
-      '@dipper/conversation':
+      '@hydro/conversation':
         specifier: workspace:*
         version: link:../conversation
-      '@dipper/data':
+      '@hydro/data':
         specifier: workspace:*
         version: link:../data
-      '@dipper/durable':
+      '@hydro/durable':
         specifier: workspace:*
         version: link:../durable
-      '@dipper/identity':
+      '@hydro/identity':
         specifier: workspace:*
         version: link:../identity
-      '@dipper/kernel':
+      '@hydro/kernel':
         specifier: workspace:*
         version: link:../kernel
-      '@dipper/mcp':
+      '@hydro/mcp':
         specifier: workspace:*
         version: link:../mcp
-      '@dipper/work':
+      '@hydro/work':
         specifier: workspace:*
         version: link:../work
       '@hono/node-server':
@@ -361,16 +361,16 @@ importers:
 
   packages/work:
     dependencies:
-      '@dipper/calendar':
+      '@hydro/calendar':
         specifier: workspace:*
         version: link:../calendar
-      '@dipper/connectors':
+      '@hydro/connectors':
         specifier: workspace:*
         version: link:../connectors
-      '@dipper/kernel':
+      '@hydro/kernel':
         specifier: workspace:*
         version: link:../kernel
-      '@dipper/publication':
+      '@hydro/publication':
         specifier: workspace:*
         version: link:../publication
 

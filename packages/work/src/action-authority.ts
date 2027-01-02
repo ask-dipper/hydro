@@ -6,7 +6,7 @@ import {
   type Delegate,
   type Tx,
   type Workspace,
-} from '@dipper/kernel'
+} from '@hydro/kernel'
 import { fingerprint, retention } from './connector.ts'
 import { matchAllowance } from './allowance.ts'
 import { requirements } from './definition.ts'

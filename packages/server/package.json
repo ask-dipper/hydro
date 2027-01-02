@@ -1,18 +1,18 @@
 {
-  "name": "@dipper/server",
+  "name": "@hydro/server",
   "private": true,
   "type": "module",
   "exports": "./src/index.ts",
   "dependencies": {
-    "@dipper/connectors": "workspace:*",
-    "@dipper/conversation": "workspace:*",
-    "@dipper/data": "workspace:*",
-    "@dipper/durable": "workspace:*",
-    "@dipper/identity": "workspace:*",
-    "@dipper/kernel": "workspace:*",
-    "@dipper/mcp": "workspace:*",
-    "@dipper/work": "workspace:*",
     "@hono/node-server": "2.2.0",
+    "@hydro/connectors": "workspace:*",
+    "@hydro/conversation": "workspace:*",
+    "@hydro/data": "workspace:*",
+    "@hydro/durable": "workspace:*",
+    "@hydro/identity": "workspace:*",
+    "@hydro/kernel": "workspace:*",
+    "@hydro/mcp": "workspace:*",
+    "@hydro/work": "workspace:*",
     "hono": "5.0.6",
     "yaml": "2.9.1"
   }

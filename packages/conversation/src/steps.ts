@@ -17,8 +17,8 @@ import {
   type Pool,
   type Tx,
   type Workspace,
-} from '@dipper/kernel'
-import type { ModelRequest, ModelReply, Model } from '@dipper/model'
+} from '@hydro/kernel'
+import type { ModelRequest, ModelReply, Model } from '@hydro/model'
 import { canContinue, currentModel, savedTools, type Models } from './access.ts'
 import {
   active,

@@ -1,5 +1,5 @@
 {
-  "name": "@dipper/mcp",
+  "name": "@hydro/mcp",
   "private": true,
   "type": "module",
   "exports": "./src/index.ts",

@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util'
-import { object, rows, Type, type Snapshot, type Tx } from '@dipper/kernel'
-import type { Recovery } from '@dipper/work'
+import { object, rows, Type, type Snapshot, type Tx } from '@hydro/kernel'
+import type { Recovery } from '@hydro/work'
 import { load, pinned } from './version.ts'
 
 // Verify the active definition and every action revision, including code

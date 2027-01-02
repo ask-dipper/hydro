@@ -9,7 +9,7 @@ import {
   uuid,
   type Call,
   type Static,
-} from '@dipper/kernel'
+} from '@hydro/kernel'
 import { seesSource } from './record-source.ts'
 import { canRead, runRef, visible } from './requests.ts'
 import { actionState, maybeId, maybeText, runState, owner } from './store.ts'

@@ -9,7 +9,7 @@ import {
   mayCall,
   delegate,
   type Call,
-} from '@dipper/kernel'
+} from '@hydro/kernel'
 
 // A plan is a request for a person to open a fixed comparison in a private
 // terminal. It neither chooses the connection nor runs a query. The only

@@ -1,6 +1,6 @@
 import { isMap, isScalar, isSeq, LineCounter, parseDocument } from 'yaml'
-import { checked, matches, Refusal, shapeProblem, Workspace, type Check } from '@dipper/kernel'
-import { checkRoutines } from '@dipper/work'
+import { checked, matches, Refusal, shapeProblem, Workspace, type Check } from '@hydro/kernel'
+import { checkRoutines } from '@hydro/work'
 import { address, compile, files, headCommit, identified, SourceError } from './version.ts'
 
 type Found = Awaited<ReturnType<typeof files>>

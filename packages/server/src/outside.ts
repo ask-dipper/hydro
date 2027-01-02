@@ -11,7 +11,7 @@ import {
   type Operation,
   type Pool,
   type registry,
-} from '@dipper/kernel'
+} from '@hydro/kernel'
 import { randomUUID } from 'node:crypto'
 import type { devices } from './device.ts'
 import { externalInput } from './tools.ts'
@@ -97,7 +97,7 @@ export function outside(
       }
     })
     if (!available) return denied()
-    const { serveMcp } = await import('@dipper/mcp')
+    const { serveMcp } = await import('@hydro/mcp')
     return serveMcp(
       c.req.raw,
       available.tools,

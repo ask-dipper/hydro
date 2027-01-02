@@ -1,4 +1,4 @@
-import { name, object, Type, uuid, type Static, type Workspace } from '@dipper/kernel'
+import { name, object, Type, uuid, type Static, type Workspace } from '@hydro/kernel'
 import { mark, markOf } from './editable.ts'
 import { datasetDefinition } from './pipeline.ts'
 import { version } from './record-edit.ts'

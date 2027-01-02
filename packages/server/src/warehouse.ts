@@ -1,6 +1,6 @@
 import { text } from 'node:stream/consumers'
-import { checked, name, object, Type, uuid } from '@dipper/kernel'
-import { recordCopy } from '@dipper/work'
+import { checked, name, object, Type, uuid } from '@hydro/kernel'
+import { recordCopy } from '@hydro/work'
 
 const identifier = Type.String({ minLength: 1, maxLength: 255 })
 const part = Type.String({ pattern: '^[A-Z_][A-Z0-9_]{0,127}$' })
@@ -64,7 +64,7 @@ if (import.meta.main) {
       JSON.parse(await text(process.stdin)),
     )
     const { openWarehouse, preflightWarehouse, warehouseSummary, warehouseRecordTotal } =
-      await import('@dipper/data')
+      await import('@hydro/data')
     const options = { ...identity, deadlineMs: 8500 }
     if (records) {
       if (probe || comparison || !process.send) throw new Error('Expected a private record channel')

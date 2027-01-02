@@ -18,8 +18,8 @@ import {
   type Workspace,
   type Tx,
   type Tool,
-} from '@dipper/kernel'
-import type { Model } from '@dipper/model'
+} from '@hydro/kernel'
+import type { Model } from '@hydro/model'
 import { findRoom, type Room } from './store.ts'
 
 const apiModel = object({
@@ -40,7 +40,7 @@ export function models(settings: string | undefined): Models {
     Object.entries(entries).map(([key, config]) => {
       let generate: Model | undefined
       const call: Model = async (...args) => {
-        const { provider } = await import('@dipper/model')
+        const { provider } = await import('@hydro/model')
         generate ??= provider(config)
         return generate(...args)
       }

@@ -7,7 +7,7 @@ import {
   requireAccess,
   type Call,
   type Static,
-} from '@dipper/kernel'
+} from '@hydro/kernel'
 import { inputStep, invocation, plan, values } from './definition.ts'
 import { resolveStart, startInput } from './record-source.ts'
 import { rowPin } from './record-contract.ts'

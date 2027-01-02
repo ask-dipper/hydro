@@ -1,4 +1,4 @@
-import { standardActions, standardConnectors, orderStream } from '@dipper/connectors'
+import { standardActions, standardConnectors, orderStream } from '@hydro/connectors'
 import {
   Type,
   agentDefinition,
@@ -18,9 +18,9 @@ import {
   type Tx,
   type Static,
   type TSchema,
-} from '@dipper/kernel'
+} from '@hydro/kernel'
 
-import { isDay, reportingWindow } from '@dipper/calendar'
+import { isDay, reportingWindow } from '@hydro/calendar'
 import { dataset, datasetDefinition, datasetFor, pipeline } from './pipeline.ts'
 import { actsOn, checkBinding } from './record-contract.ts'
 import { validateEditable } from './editable.ts'

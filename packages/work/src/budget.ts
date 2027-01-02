@@ -10,7 +10,7 @@ import {
   type Subject,
   type Tx,
   type Workspace,
-} from '@dipper/kernel'
+} from '@hydro/kernel'
 import type { Run } from './store.ts'
 
 const usageRow = object({

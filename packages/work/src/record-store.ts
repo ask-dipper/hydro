@@ -10,7 +10,7 @@ import {
   type Call,
   type Snapshot,
   type Tx,
-} from '@dipper/kernel'
+} from '@hydro/kernel'
 import type { Editable, Fields } from './editable.ts'
 import { state, version, type RecordState } from './record-edit.ts'
 

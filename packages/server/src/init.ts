@@ -1,7 +1,7 @@
 import { lstat, mkdir, realpath, writeFile } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import { stringify } from 'yaml'
-import { matches, name } from '@dipper/kernel'
+import { matches, name } from '@hydro/kernel'
 import { validate, type Validation } from './validate.ts'
 import { git } from './version.ts'
 
