@@ -182,3 +182,25 @@ test('model loops, malformed calls, duplicate IDs, provider failures and oversiz
   assert.equal((await f.app.pool.query('select 1 from run')).rowCount, 0)
   assert.deepEqual(f.receiver.attempts, [])
 })
+
+test('three consecutive permission denials stop a turn early with denial_limit', async (t) => {
+  const f = await chat()
+  t.after(f.close)
+  const { model } = f
+  // Calling an operation outside the agent's permitted tool set returns `forbidden`.
+  for (let i = 0; i < 4; i++)
+    model.next({
+      text: 'Trying again.',
+      calls: [{ ...tool('context_show', { name: 'nonexistent_restricted' }), id: 'deny' + i }],
+    })
+  const ref = await f.start('Try restricted reads.')
+  const view = await until(
+    () => f.view(ref.conversation),
+    (v) => field(v, 'state') !== 'running',
+  )
+  assert.equal(field(view, 'state'), 'failed')
+  assert.equal(field(view, 'reason'), 'denial_limit')
+  const trace = await f.get('maya', 'turn.trace', { turn: ref.turn })
+  assert.equal(list(trace, 'tools').length, 3)
+  assert.equal(model.requests.length, 3)
+})

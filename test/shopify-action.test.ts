@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { fixture, field, id, until } from './support/flow.ts'
 import { refused, result } from './support/headless.ts'
+import { enroll } from './support/mcp.ts'
 import { shopify } from './support/shopify.ts'
 import { workspace } from './support/workspace.ts'
 
@@ -682,4 +683,113 @@ test('budget require_approval allows one approved overage, holds unknown reserva
     await f.get('maya', 'budget.show', { budget: 'workspace_refund_stop' }),
     { charged: 500, reserved: 0, remaining: 500 },
   )
+})
+
+test('group patterns, title, owner and can_undo: true allow reversible shopify.add_tag while refusing shopify.refund', async (t) => {
+  const shop = await shopify({ write: true })
+  t.after(shop.close)
+  shop.tags.set(orderId, [])
+  shop.refunds.set(orderId, [])
+  const base = refundPolicyFiles()
+  const { confirm_irreversible: _, tag_policy: __, ...rest } = base
+  const files = {
+    ...rest,
+    support: {
+      kind: 'group',
+      name: 'support',
+      title: 'Support Team',
+      owner: 'person/maya',
+      members: ['person/maya'],
+      allows: [
+        { may: ['run.start'], on: ['function/*'] },
+        { may: ['shopify.*'], on: ['connection/*'], can_undo: true },
+      ],
+    },
+  }
+  const f = await fixture(false, files, undefined, shop.preload)
+  t.after(f.close)
+
+  // Reversible shopify.add_tag matches `shopify.*` + `can_undo: true` on `connection/*`.
+  const tagRun = id(
+    await f.get('maya', 'run.start', {
+      function: 'tag_order',
+      input: { order_id: orderId, tag: 'reversible-ok' },
+    }),
+  )
+  await until(
+    () => f.show(tagRun),
+    (r) => field(r, 'state') === 'succeeded',
+  )
+  assert.deepEqual(shop.tags.get(orderId), ['reversible-ok'])
+
+  // Irreversible shopify.refund is refused even though `shopify.*` matches its name.
+  refused(
+    await f.call('maya', 'run.start', {
+      function: 'shopify_refund',
+      input: { order_id: orderId, amount_cents: 500 },
+    }),
+    'forbidden',
+  )
+})
+
+test('policy when: { caller: agent } gates MCP agent calls on Shopify while direct human calls pass', async (t) => {
+  const shop = await shopify({ write: true })
+  t.after(shop.close)
+  shop.tags.set(orderId, [])
+  const base = refundPolicyFiles()
+  const { confirm_irreversible: _, ...rest } = base
+  const files = {
+    ...rest,
+    support: {
+      ...rest.support,
+      allows: [...rest.support.allows, { may: ['agent.use'], on: ['agent/helper'] }],
+    },
+    helper: {
+      kind: 'agent',
+      name: 'helper',
+      instructions: 'Tag orders on request.',
+      model: 'default',
+      tools: { operations: ['run.start', 'run.show'], functions: ['tag_order'] },
+    },
+    tag_policy: {
+      kind: 'policy',
+      name: 'agent_tag_approval',
+      applies_to: ['shopify.add_tag'],
+      on: ['connection/shopify_store'],
+      when: { caller: 'agent' },
+      rule: { require_approval: 'group/finance' },
+    },
+  }
+  const f = await fixture(false, files, undefined, shop.preload)
+  t.after(f.close)
+
+  // Direct human call does NOT match `caller: 'agent'` -> succeeds immediately.
+  const humanRun = id(
+    await f.get('maya', 'run.start', {
+      function: 'tag_order',
+      input: { order_id: orderId, tag: 'human-direct' },
+    }),
+  )
+  await until(
+    () => f.show(humanRun),
+    (r) => field(r, 'state') === 'succeeded',
+  )
+
+  // Outside MCP agent call matches `caller: 'agent'` -> requires owner confirmation + finance approval.
+  const { outside } = await enroll(f, ['run.start', 'run.show'], '2026', ['tag_order'])
+  t.after(() => outside.close())
+  const reply = await outside.callTool('run_start', {
+    function: 'tag_order',
+    input: { order_id: orderId, tag: 'agent-mcp' },
+    request_key: 'mcp-shopify-tag-1',
+  })
+  assert.ok(reply.ok, JSON.stringify(reply.value))
+  const agentRun = id(field(reply.value, 'result'))
+  await f.decide(await f.pending(agentRun, 'maya'), 'maya')
+  await f.decide(await f.pending(agentRun, 'sam'), 'sam')
+  await until(
+    () => f.show(agentRun),
+    (r) => field(r, 'state') === 'succeeded',
+  )
+  assert.deepEqual(shop.tags.get(orderId), ['agent-mcp', 'human-direct'])
 })

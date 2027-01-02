@@ -26,7 +26,7 @@ Counts are rows by highest evidenced level. Open an area to see its spec links, 
 | [Routines](routines.md) | 2 | 12 | 1 | 4 | 0 | 0 | 0 | Manual service routines work. BI scheduled comparisons moved to Dipper. |
 | [Context and learning](context.md) | 1 | 10 | 0 | 8 | 0 | 0 | 1 | Function guidance is tested. Close the correction-to-reviewed-knowledge loop. |
 | [Records and inbox](records.md) | 0 | 4 | 0 | 3 | 6 | 0 | 0 | A reviewed plan reaches a test receiver. Live erasure and automatic sync remain open. |
-| [Governance](governance.md) | 1 | 7 | 0 | 13 | 9 | 0 | 0 | Conditional policy guards, approvals, drift-checked `action.undo` and cumulative budgets work live on Shopify. |
+| [Governance](governance.md) | 1 | 7 | 0 | 12 | 10 | 0 | 0 | Group patterns/`can_undo`, conditional policies (including MCP `caller: agent`), approvals, drift-checked undo and cumulative budgets work on Shopify. |
 | [Execution](execution.md) | 1 | 7 | 0 | 4 | 8 | 0 | 0 | Live Shopify `add_tag`, `refund`, external overlap, `eligible_when` and `action.undo` work. Isolate workspace code before multistep work. |
 | [Data and publication](data.md) | 0 | 5 | 0 | 11 | 0 | 0 | 0 | Connect local publication guarantees to the warehouse and reconcile after interruption. |
 | [Analytics](analytics.md) | 0 | 5 | 0 | 0 | 0 | 0 | 0 | Semantic modeling (Cube), dbt, and BI metrics moved to Dipper. |

@@ -77,7 +77,9 @@ async function eligible(call: Call, decision: Decision, run: Run | Build) {
       run.owner === person &&
       decision.recipient === 'person/' + person &&
       workspace.allows(person, 'run.start', 'function/' + run.intent.function) &&
-      workspace.allows(person, run.intent.action, run.intent.connection) &&
+      workspace.allows(person, run.intent.action, run.intent.connection, {
+        canUndo: 'undo_action' in run && run.undo_action !== null,
+      }) &&
       (!('plan' in run) || workspace.allows(person, 'dataset.build', 'dataset/' + run.plan.dataset))
     )
   if (
