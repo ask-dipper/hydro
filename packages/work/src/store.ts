@@ -118,17 +118,26 @@ const record = object({
   last_known: Type.Union([actionState, Type.Null()]),
   first_sent: maybeInt,
 })
+export const egressAttempt = object({
+  host: Type.String(),
+  method: Type.String(),
+  status: Type.Union([Type.Integer(), Type.Null()]),
+  outcome: Type.String(),
+  durationMs: Type.Integer(),
+})
 export const codeStepRow = object({
   step_id: name,
   state: Type.Union([Type.Literal('succeeded'), Type.Literal('failed')]),
   limit_hit: maybeText,
   output: Type.Union([Type.Null(), values]),
   duration_ms: Type.Integer(),
+  egress: Type.Array(egressAttempt),
 })
 export type CodeStepRow = Static<typeof codeStepRow>
 export type Run = Static<typeof record> & {
   information?: InputRow
   code_step?: CodeStepRow
+  code_step_attempted?: boolean
   original_input?: Intent['input']
 }
 
@@ -157,17 +166,20 @@ export async function findRun(tx: Tx, id: string, lock = false): Promise<Run | u
     const [step] = await rows(
       tx,
       codeStepRow,
-      'select step_id,state,limit_hit,output,duration_ms from code_step where run=$1',
+      'select step_id,state,limit_hit,output,duration_ms,egress from code_step where run=$1',
       [id],
     )
-    if (!step) return run
+    if (!step) {
+      const attempted = await tx.query('select 1 from code_step_attempt where run=$1', [id])
+      return { ...run, code_step_attempted: Boolean(attempted.rowCount) }
+    }
     const original_input = run.intent.input
     if (step.state === 'succeeded') {
       if (!step.output) throw new Error('Missing code step output')
       validateInput(code.output, step.output)
       run.intent.input = { ...original_input, ...step.output }
     }
-    return { ...run, code_step: step, original_input }
+    return { ...run, code_step: step, code_step_attempted: true, original_input }
   }
   if (!prompt) return run
   const [information] = await rows(tx, inputRow, inputsSQL + ' where run=$1', [id])

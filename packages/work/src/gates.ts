@@ -35,6 +35,7 @@ export function requestsApproval(
 ) {
   const policies = [
     ...workspace.policies('run.start', 'function/' + intent.function),
+    ...workspace.policies('network.egress', 'function/' + intent.function),
     ...workspace.policies(intent.action, intent.connection),
     ...(dataset ? workspace.policies('dataset.build', 'dataset/' + dataset) : []),
   ]

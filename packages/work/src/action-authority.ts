@@ -61,6 +61,7 @@ export async function authorizeAction(
       canUndo: run.undo_action !== null,
       input: intent.input,
     },
+    Boolean(intent.code?.network?.length),
   )
   const caller = { tx, workspace, person: owner, trace, ...(agent && { agent }) }
   if (intent.row) {

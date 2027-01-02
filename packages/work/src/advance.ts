@@ -75,7 +75,7 @@ export async function saveOutcome(
 ) {
   const { state } = answer
   const status =
-    state === 'unknown' || reason === 'overlap'
+    state === 'unknown' || reason === 'overlap' || reason === 'code_unknown'
       ? 'needs_review'
       : run.canceled
         ? 'canceled'
@@ -159,6 +159,11 @@ async function reserve(
   }
   if (run.intent.code && !run.code_step) {
     if (retry) return stop('step_missing')
+    if (run.code_step_attempted)
+      return stop(
+        'code_unknown',
+        'Networked code step was interrupted and will not be retried automatically.',
+      )
     return { kind: 'code', run, revision }
   }
   if (run.intent.code && run.code_step?.state === 'failed') {
@@ -296,14 +301,20 @@ async function runCodeStep(
 ): Promise<boolean> {
   const step = run.intent.code
   if (!step) return false
-  const fail = (limitHit: string, durationMs: number, reason: string, detail?: string) =>
+  const fail = (
+    limitHit: string,
+    durationMs: number,
+    reason: string,
+    detail?: string,
+    egress: unknown[] = [],
+  ) =>
     transaction(pool, async (tx) => {
       const current = await findRun(tx, run.id, true)
       if (!current || current.action_state !== 'ready' || current.code_step) return false
       await tx.query(
-        `insert into code_step(run,step_id,state,limit_hit,duration_ms)
-        values ($1,$2,'failed',$3,$4) on conflict (run) do nothing`,
-        [run.id, step.id, limitHit, durationMs],
+        `insert into code_step(run,step_id,state,limit_hit,duration_ms,egress)
+        values ($1,$2,'failed',$3,$4,$5) on conflict (run) do nothing`,
+        [run.id, step.id, limitHit, durationMs, JSON.stringify(egress)],
       )
       await finish(tx, current, trace, revision, { state: 'did_not_happen' }, reason, detail)
       return false
@@ -312,9 +323,17 @@ async function runCodeStep(
   if (!sandbox) {
     return fail('runtime_missing', 0, 'code_runtime_missing', 'Sandbox driver is not configured.')
   }
+  if (step.network?.length) {
+    await transaction(pool, async (tx) => {
+      await tx.query('insert into code_step_attempt(run) values ($1) on conflict do nothing', [
+        run.id,
+      ])
+    })
+  }
   const res = await sandbox.run({
     code: step.code,
     input: run.intent.input,
+    ...(step.network && { network: step.network }),
     limits: sandboxLimitsFor(step.limits),
   })
   if (!res.ok) {
@@ -323,6 +342,7 @@ async function runCodeStep(
       res.durationMs,
       'code_' + res.limit,
       res.stderr.trim().slice(0, 512) || `Code step stopped by limit: ${res.limit}`,
+      res.egress,
     )
   }
   let parsed: Record<string, string | number>
@@ -335,15 +355,16 @@ async function runCodeStep(
       res.durationMs,
       'invalid_step_output',
       'Code step output did not match its declared schema.',
+      res.egress,
     )
   }
   return transaction(pool, async (tx) => {
     const current = await findRun(tx, run.id, true)
     if (!current || current.action_state !== 'ready' || current.code_step) return false
     await tx.query(
-      `insert into code_step(run,step_id,state,output,duration_ms)
-      values ($1,$2,'succeeded',$3,$4) on conflict (run) do nothing`,
-      [run.id, step.id, parsed, res.durationMs],
+      `insert into code_step(run,step_id,state,output,duration_ms,egress)
+      values ($1,$2,'succeeded',$3,$4,$5) on conflict (run) do nothing`,
+      [run.id, step.id, parsed, res.durationMs, JSON.stringify(res.egress)],
     )
     await recordEvent(tx, current, trace, revision, 'code_succeeded', 'step/' + step.id)
     return true
