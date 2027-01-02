@@ -57,7 +57,7 @@ limits:
 
 ### Initial conversation limits
 
-- Allow two active turns per person, including waits, and four simultaneous steps on the server. A turn has at most 12 model attempts and 24 tool calls. A single reply can request at most eight tools. Count interrupted attempts.
+- Allow two active turns per person, including waits, and four simultaneous steps on the server. A turn has at most 12 model attempts, 24 tool calls, and stops early (`denial_limit`) after 3 consecutive or 6 total permission denials (`forbidden` / `blocked`). A single reply can request at most eight tools. Count interrupted attempts.
 - Allow 90 seconds per model call, up to 256 KiB of serialized model input and 128 KiB per saved reply. Shorten tool results over 16 KiB before saving. Limit a conversation to 64 messages from the person and each message to 8,192 characters.
 - These are execution limits, not a cumulative budget or a guarantee of price. The first host does not enforce monthly spend.
 

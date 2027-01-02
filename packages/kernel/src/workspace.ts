@@ -5,15 +5,22 @@ import { Type, name, checked, object, type Static, type TSchema } from './schema
 
 const list = <S extends TSchema>(item: S) => Type.Array(item, { minItems: 1, uniqueItems: true })
 const address = (kind: string) => Type.String({ pattern: '^' + kind + '/[a-z][a-z0-9_]{0,62}$' })
-const permission = Type.String({ pattern: '^[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*$' })
+const permission = Type.String({ pattern: '^[a-z][a-z0-9_]*\\.([a-z][a-z0-9_]*|\\*)$' })
 const targets = Type.Array(
   Type.String({
-    pattern: '^([a-z][a-z0-9_]*/[a-z][a-z0-9_]*|metric/[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*)$',
+    pattern: '^([a-z][a-z0-9_]*/([a-z][a-z0-9_]*|\\*)|metric/[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*)$',
   }),
   {
     minItems: 1,
   },
 )
+
+function matchesPattern(pattern: string, value: string): boolean {
+  if (pattern === value) return true
+  if (pattern.endsWith('.*')) return value.startsWith(pattern.slice(0, -1))
+  if (pattern.endsWith('/*')) return value.startsWith(pattern.slice(0, -1))
+  return false
+}
 
 export const service = object({
   kind: Type.Literal('service'),
@@ -25,8 +32,16 @@ export type Subject = string | { service: string }
 const group = object({
   kind: Type.Literal('group'),
   name,
+  title: Type.Optional(Type.String({ minLength: 1, maxLength: 160 })),
+  owner: Type.Optional(Type.Union([address('person'), address('group')])),
   members: Type.Array(Type.Union([address('person'), address('service')]), { uniqueItems: true }),
-  allows: Type.Array(object({ may: Type.Array(permission, { minItems: 1 }), on: targets })),
+  allows: Type.Array(
+    object({
+      may: Type.Array(permission, { minItems: 1 }),
+      on: targets,
+      can_undo: Type.Optional(Type.Literal(true)),
+    }),
+  ),
 })
 const groups = list(address('group'))
 const datasetShape = Type.Object({ columns: Type.Object({}) })
@@ -215,12 +230,22 @@ export class Workspace {
       )
     )
   }
-  allows(subject: Subject, operation: string, target: string): boolean {
+  allows(
+    subject: Subject,
+    operation: string,
+    target: string,
+    context?: { canUndo?: boolean | undefined },
+  ): boolean {
     if (typeof subject === 'string' && this.inGroup(subject, 'group/admins')) return true
-    return this.explicit(subject, operation, target)
+    return this.explicit(subject, operation, target, context)
   }
   // Reading outside the dataset rules requires an actual named grant.
-  explicit(subject: Subject, operation: string, target: string): boolean {
+  explicit(
+    subject: Subject,
+    operation: string,
+    target: string,
+    context?: { canUndo?: boolean | undefined },
+  ): boolean {
     if (typeof subject !== 'string' && !this.#objects.has('service/' + subject.service))
       return false
     return this.#groups.some((g) => {
@@ -231,7 +256,13 @@ export class Workspace {
             g.name !== 'everyone' &&
             g.members.includes('service/' + subject.service)
       return (
-        member && g.allows.some((rule) => rule.may.includes(operation) && rule.on.includes(target))
+        member &&
+        g.allows.some(
+          (rule) =>
+            (!rule.can_undo || context?.canUndo === true) &&
+            rule.may.some((m) => matchesPattern(m, operation)) &&
+            rule.on.some((o) => matchesPattern(o, target)),
+        )
       )
     })
   }

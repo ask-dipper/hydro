@@ -346,13 +346,14 @@ export function plan(
   requireAccess(definition !== undefined && definition.name === request.function)
   const step = stepFor(definition)
   const link = 'connection/' + step.connection
-  requireAccess(workspace.allows(person, step.action, link))
+  const declaration = declaredAction(workspace, step)
+  const canUndo = declaration.undo !== 'none'
+  requireAccess(workspace.allows(person, step.action, link, { canUndo }))
   const binding = actionBinding(workspace, link, step.action)
   if (!binding) throw new Refusal('blocked')
   if (definition.acts_on?.dataset !== rowDataset) throw new Refusal('blocked')
   validateInput(definition.input, request.input)
   const prompt = promptFor(definition)
-  const declaration = declaredAction(workspace, step)
   const { approvals, confirm } = requirements(
     workspace,
     person,
@@ -363,7 +364,7 @@ export function plan(
     {
       subject: person,
       caller,
-      canUndo: declaration.undo !== 'none',
+      canUndo,
       input: request.input,
     },
   )
@@ -393,7 +394,8 @@ export function requirements(
   context?: PolicyContext,
 ) {
   requireAccess(
-    workspace.allows(person, 'run.start', target) && workspace.allows(person, action, link),
+    workspace.allows(person, 'run.start', target) &&
+      workspace.allows(person, action, link, { canUndo: context?.canUndo }),
   )
   const current = actionBinding(workspace, link, action)
   if (!current || current.account !== account) throw new Refusal('blocked')

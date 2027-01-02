@@ -227,6 +227,7 @@ export function canRead(
   action: string,
   connection: string,
   dataset?: string | null,
+  canUndo?: boolean,
 ) {
   return (
     (!agent || agent.tools.functions.some((fn) => target === 'function/' + fn)) &&
@@ -234,7 +235,7 @@ export function canRead(
     (workspace.allows(person, 'run.read', target) ||
       (owner === person &&
         workspace.allows(person, 'run.start', target) &&
-        workspace.allows(person, action, connection) &&
+        workspace.allows(person, action, connection, { canUndo }) &&
         (!dataset || workspace.allows(person, 'dataset.build', 'dataset/' + dataset))))
   )
 }
@@ -284,6 +285,7 @@ export async function visible(call: Call, id: string, lock = false) {
         run.intent.action,
         run.intent.connection,
         'plan' in run ? run.plan.dataset : null,
+        'undo_action' in run ? run.undo_action !== null : undefined,
       ),
   )
   return { target, run: id, record: run }

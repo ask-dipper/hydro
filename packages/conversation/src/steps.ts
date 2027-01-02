@@ -87,6 +87,10 @@ const runResult = object({ run: uuid })
 const modelRef = object({ id: uuid })
 const plannedTools = object({ tools: Type.Integer() })
 const stats = object({ calls: Type.Integer(), tools: Type.Integer() })
+const outcomeRow = object({ outcome: Type.String() })
+const denialCodes = new Set(['forbidden', 'blocked'])
+const maxConsecutiveDenials = 3
+const maxTotalDenials = 6
 async function begin(
   tx: Tx,
   workspace: Workspace,
@@ -102,6 +106,24 @@ async function begin(
     [turn],
   )
   if (calls >= 12 || tools >= 24) return finish(tx, turn, 'failed', 'limit_reached')
+  // Bound recovery after repeated permission denials so an agent cannot loop
+  // indefinitely trying to talk its way around a policy or missing grant.
+  const outcomes = await rows(
+    tx,
+    outcomeRow,
+    'select outcome from conversation_tool where turn=$1 and outcome is not null order by position',
+    [turn],
+  )
+  let consecutive = 0
+  let totalDenials = 0
+  for (const row of outcomes) {
+    if (denialCodes.has(row.outcome)) {
+      consecutive++
+      totalDenials++
+    } else consecutive = 0
+  }
+  if (consecutive >= maxConsecutiveDenials || totalDenials >= maxTotalDenials)
+    return finish(tx, turn, 'failed', 'denial_limit')
   const { current, spec } = currentModel(workspace, room, available)
   if (spec.instructions !== room.instructions) {
     // Keep the initial system prompt fixed. Append the change at a clean
