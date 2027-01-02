@@ -1,7 +1,8 @@
-import { standardConnectors, orderStream } from '@dipper/connectors'
+import { standardActions, standardConnectors, orderStream } from '@dipper/connectors'
 import {
   Type,
   agentDefinition,
+  approvalGroups,
   contextDefinition,
   checked,
   name,
@@ -11,6 +12,7 @@ import {
   validateSnapshot,
   Workspace,
   type Observe,
+  type PolicyContext,
   type Snapshot,
   type Subject,
   type Tx,
@@ -53,9 +55,15 @@ export const inputStep = object({
     schema: form,
   }),
 })
+const standardActionMap = new Map<string, (typeof standardActions)[number]>(
+  standardActions.map((item) => [item.action, item]),
+)
 const stepSchema = object({
   id: name,
-  action: Type.String({ pattern: '^test\\.[a-z][a-z0-9_]{0,62}$' }),
+  action: Type.Union([
+    Type.String({ pattern: '^test\\.[a-z][a-z0-9_]{0,62}$' }),
+    ...standardActions.map(({ action }) => Type.Literal(action)),
+  ]),
   connection: name,
 })
 export const fn = object({
@@ -93,6 +101,13 @@ export const connection = Type.Union([
 export function testBinding(workspace: Workspace, target: string) {
   const binding = workspace.get(target, connection)
   return binding?.connector === 'test' ? binding : undefined
+}
+export function actionBinding(workspace: Workspace, target: string, actionName: string) {
+  const binding = workspace.get(target, connection)
+  if (!binding) return undefined
+  if (actionName.startsWith('test.')) return binding.connector === 'test' ? binding : undefined
+  const standard = standardActionMap.get(actionName)
+  return standard && binding.connector === standard.connector ? binding : undefined
 }
 
 const action = object({
@@ -189,9 +204,17 @@ export function validateInput(
 }
 
 function declaredAction(workspace: Workspace, step: Static<typeof stepSchema>) {
+  const standard = standardActionMap.get(step.action)
+  if (standard) {
+    return {
+      overlap: [...standard.overlap],
+      remembered_seconds: standard.rememberedSeconds,
+      undo: standard.undo,
+    }
+  }
   const declaration = workspace.get('test_action/' + step.action.slice('test.'.length), action)
   if (!declaration) throw new Error('Missing action')
-  return declaration
+  return { ...declaration, undo: 'none' as const }
 }
 
 // Compile only the small supported subset. A workspace cannot inject executable schema
@@ -229,6 +252,17 @@ export function definitions(raw: unknown, observe?: Observe) {
     const { properties, required } = definition.input
     const spec = declaredAction(workspace, step)
     validateForm(definition.input)
+    if (step.action === 'shopify.add_tag') {
+      const orderField = properties['order_id']
+      const tagField = properties['tag']
+      if (orderField?.type !== 'string' || tagField?.type !== 'string')
+        throw new Error('Invalid standard action input')
+    } else if (step.action === 'shopify.refund') {
+      const orderField = properties['order_id']
+      const amountField = properties['amount_cents']
+      if (orderField?.type !== 'string' || amountField?.type !== 'integer')
+        throw new Error('Invalid standard action input')
+    }
     if (definition.acts_on)
       checkBinding(
         workspace,
@@ -297,6 +331,7 @@ export function plan(
   request: Static<typeof invocation>,
   pinned?: Static<typeof fn>,
   rowDataset?: string,
+  caller: 'person' | 'agent' | 'service' = typeof person === 'string' ? 'person' : 'service',
 ) {
   const target = 'function/' + request.function
   requireAccess(workspace.allows(person, 'run.start', target))
@@ -305,19 +340,36 @@ export function plan(
   const step = stepFor(definition)
   const link = 'connection/' + step.connection
   requireAccess(workspace.allows(person, step.action, link))
-  const binding = testBinding(workspace, link)
+  const binding = actionBinding(workspace, link, step.action)
   if (!binding) throw new Refusal('blocked')
   if (definition.acts_on?.dataset !== rowDataset) throw new Refusal('blocked')
   validateInput(definition.input, request.input)
   const prompt = promptFor(definition)
-  const approvals = requirements(workspace, person, target, step.action, link, binding.account)
+  const declaration = declaredAction(workspace, step)
+  const { approvals, confirm } = requirements(
+    workspace,
+    person,
+    target,
+    step.action,
+    link,
+    binding.account,
+    {
+      subject: person,
+      caller,
+      canUndo: declaration.undo !== 'none',
+      input: request.input,
+    },
+  )
   return {
     target,
     action: step.action,
     connection: link,
+    connector: binding.connector,
     account: binding.account,
     approvals,
-    declaration: declaredAction(workspace, step),
+    confirm,
+    declaration,
+    undo: declaration.undo,
     ...(prompt && { prompt }),
   }
 }
@@ -330,17 +382,28 @@ export function requirements(
   action: string,
   link: string,
   account: string,
+  context?: PolicyContext,
 ) {
   requireAccess(
     workspace.allows(person, 'run.start', target) && workspace.allows(person, action, link),
   )
-  const current = testBinding(workspace, link)
+  const current = actionBinding(workspace, link, action)
   if (!current || current.account !== account) throw new Refusal('blocked')
-  const policies = [...workspace.policies('run.start', target), ...workspace.policies(action, link)]
+  const ctx: PolicyContext = {
+    subject: person,
+    caller: typeof person === 'string' ? 'person' : 'service',
+    ...context,
+  }
+  const policies = [
+    ...workspace.policies('run.start', target, ctx),
+    ...workspace.policies(action, link, ctx),
+  ]
   const approvals = new Set<string>()
+  let confirm = false
   for (const { rule } of policies) {
     if ('block' in rule) throw new Refusal('blocked')
-    approvals.add(rule.require_approval)
+    if ('require_confirmation' in rule) confirm = true
+    for (const g of approvalGroups(rule)) approvals.add(g)
   }
-  return [...approvals].sort()
+  return { approvals: [...approvals].sort(), confirm }
 }

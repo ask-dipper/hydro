@@ -3,19 +3,48 @@ import { matches, object, Type, uuid } from '@dipper/kernel'
 import type { Intent } from './store.ts'
 
 export type Answer =
-  | { state: 'happened'; id: string }
+  | { state: 'happened'; id: string; snapshot?: Record<string, unknown> }
   | { state: 'did_not_happen' }
   | { state: 'unknown' }
+export type ActionLookupResult = {
+  found: boolean
+  order_id: string
+  tags?: string[]
+  tag_present?: boolean
+  total_refunded?: string | null
+  refund_count?: number
+  matched_refund_id?: string | null
+  updated_at: string | null
+}
+export type UndoResult =
+  | { state: 'happened'; id: string }
+  | { state: 'drifted'; expected: string[]; actual: string[]; reason: string }
+  | { state: 'did_not_happen' }
+  | { state: 'unknown' }
+
 export const timeoutMs = 3000
 const accepted = object({ id: uuid })
 const refused = object({ refused: Type.Literal(true) })
 
-// The installer, not the function definition, binds test accounts to a specific
-// loopback receiver. Credentials can rotate without changing the outside account.
-export type Accounts = ReadonlyMap<
-  string,
-  { origin: string; token: string; rememberedSeconds: number | null }
->
+// The installer, not the function definition, binds accounts to a specific
+// receiver or provider host. Credentials can rotate without changing the outside account.
+export type TestAccount = {
+  connector?: 'test'
+  origin: string
+  token: string
+  rememberedSeconds: number | null
+}
+export type ConnectorAccount = {
+  connector: 'shopify'
+  origin: string
+  token?: string
+  rememberedSeconds: null
+  send(intent: Intent, key: string, attempt: number): Promise<Answer>
+  lookup(intent: Intent, key: string): Promise<ActionLookupResult>
+  undo(intent: Intent, snapshot: Record<string, unknown>): Promise<UndoResult>
+}
+export type Account = TestAccount | ConnectorAccount
+export type Accounts = ReadonlyMap<string, Account>
 
 export function fingerprint(origin: string) {
   return createHash('sha256').update(origin).digest('hex')
@@ -60,6 +89,7 @@ export async function send(
 ): Promise<Answer> {
   const account = accounts.get(intent.account)
   if (!account || fingerprint(account.origin) !== endpoint) throw new Error('Account unavailable')
+  if ('send' in account) return account.send(intent, key, attempt)
   const action = /^test\.([a-z][a-z0-9_]{0,62})$/.exec(intent.action)?.[1]
   if (!action) throw new Error('Not a declared action')
   try {
@@ -98,4 +128,28 @@ export async function send(
       return { state: 'did_not_happen' }
   }
   return { state: 'unknown' }
+}
+
+export function lookupAction(
+  accounts: Accounts,
+  intent: Intent,
+  endpoint: string,
+  key: string,
+): Promise<ActionLookupResult> {
+  const account = accounts.get(intent.account)
+  if (!account || fingerprint(account.origin) !== endpoint || !('lookup' in account))
+    throw new Error('Lookup unavailable')
+  return account.lookup(intent, key)
+}
+
+export function undoAction(
+  accounts: Accounts,
+  intent: Intent,
+  endpoint: string,
+  snapshot: Record<string, unknown>,
+): Promise<UndoResult> {
+  const account = accounts.get(intent.account)
+  if (!account || fingerprint(account.origin) !== endpoint || !('undo' in account))
+    throw new Error('Undo unavailable')
+  return account.undo(intent, snapshot)
 }

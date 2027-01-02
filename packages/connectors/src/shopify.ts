@@ -140,6 +140,134 @@ function timezone(value: unknown): string {
 const currency = (value: unknown) => text(value, /^[A-Z]{3}$/)
 const shopGid = /^gid:\/\/shopify\/Shop\/[1-9]\d{0,19}$/
 const orderGid = /^gid:\/\/shopify\/Order\/[1-9]\d{0,19}$/
+const tagText = /^[^\x00-\x1f,]{1,40}$/
+
+const orderTagsQuery = `query DipperOrderTags($id: ID!) {
+  ${shopFields}
+  order(id: $id) {
+    id
+    tags
+    updatedAt
+  }
+}`
+const addTagMutation = `mutation DipperAddOrderTag($id: ID!, $tags: [String!]!) {
+  tagsAdd(id: $id, tags: $tags) {
+    node {
+      ... on Order {
+        id
+        tags
+        updatedAt
+      }
+    }
+    userErrors { field message }
+  }
+}`
+const removeTagMutation = `mutation DipperRemoveOrderTag($id: ID!, $tags: [String!]!) {
+  tagsRemove(id: $id, tags: $tags) {
+    node {
+      ... on Order {
+        id
+        tags
+        updatedAt
+      }
+    }
+    userErrors { field message }
+  }
+}`
+const orderRefundsQuery = `query DipperOrderRefunds($id: ID!) {
+  ${shopFields}
+  order(id: $id) {
+    id
+    updatedAt
+    currencyCode
+    totalRefundedSet { shopMoney { amount currencyCode } }
+    refunds(first: 20) {
+      id
+      createdAt
+      note
+      totalRefundedSet { shopMoney { amount currencyCode } }
+    }
+    transactions(first: 20) {
+      id
+      kind
+      status
+      gateway
+      amountSet { shopMoney { amount currencyCode } }
+    }
+  }
+}`
+const refundOrderMutation = `mutation DipperRefundOrder($input: RefundInput!, $key: String!) {
+  refundCreate(input: $input) @idempotent(key: $key) {
+    refund {
+      id
+      createdAt
+      note
+      totalRefundedSet { shopMoney { amount currencyCode } }
+    }
+    userErrors { field message }
+  }
+}`
+
+export type OrderTagsState = {
+  id: string
+  tags: string[]
+  updatedAt: string
+}
+export type OrderTagsLookup = {
+  shop: Shop
+  order: OrderTagsState | null
+}
+export type RefundEntry = {
+  id: string
+  createdAt: string
+  note: string | null
+  amount: string
+  currency: string
+}
+export type OrderRefundsState = {
+  id: string
+  updatedAt: string
+  currency: string
+  totalRefunded: string
+  refunds: RefundEntry[]
+  saleTransaction: { id: string; gateway: string; amount: string } | null
+}
+export type OrderRefundsLookup = {
+  shop: Shop
+  order: OrderRefundsState | null
+}
+export type ShopAuth = { token: string } | { clientId: string; clientSecret: string }
+export type ShopActions = {
+  identity(): Promise<Shop>
+  orderTags(orderId: string): Promise<OrderTagsLookup>
+  addOrderTag(input: { orderId: string; tag: string }): Promise<OrderTagsState>
+  removeOrderTag(input: { orderId: string; tag: string }): Promise<OrderTagsState>
+  orderRefunds(orderId: string): Promise<OrderRefundsLookup>
+  refundOrder(input: {
+    orderId: string
+    amountCents: number
+    note: string
+    idempotencyKey: string
+  }): Promise<RefundEntry>
+}
+
+export const shopifyAddTag = Object.freeze({
+  connector: 'shopify',
+  action: 'shopify.add_tag',
+  undo: 'shopify.remove_tag',
+  overlap: ['order_id', 'tag'] as const,
+  rememberedSeconds: null,
+  open: openShopActions,
+} as const)
+
+export const shopifyRefund = Object.freeze({
+  connector: 'shopify',
+  action: 'shopify.refund',
+  undo: 'none',
+  overlap: ['order_id'] as const,
+  rememberedSeconds: null,
+  open: openShopActions,
+} as const)
 
 function toOrder(value: unknown): Order {
   const node = json(value)
@@ -339,6 +467,266 @@ export function openShop(options: {
         after = text(info['endCursor'], /^[\x21-\x7e]{1,2048}$/)
       }
       throw new ShopifyError('too_many')
+    },
+  }
+}
+
+const refundGid = /^gid:\/\/shopify\/Refund\/[1-9]\d{0,19}$/
+const txGid = /^gid:\/\/shopify\/OrderTransaction\/[1-9]\d{0,19}$/
+
+function toRefundEntry(value: unknown): RefundEntry {
+  const node = json(value)
+  const money = json(json(node['totalRefundedSet'])['shopMoney'])
+  return {
+    id: text(node['id'], refundGid),
+    createdAt: instant(node['createdAt']),
+    note: node['note'] === null || node['note'] === undefined ? null : String(node['note']),
+    amount: text(money['amount'], /^-?\d{1,20}(\.\d{1,10})?$/),
+    currency: currency(money['currencyCode']),
+  }
+}
+
+function toOrderRefunds(value: unknown, expectedId: string): OrderRefundsState {
+  const node = json(value)
+  const id = text(node['id'], orderGid)
+  if (id !== expectedId) throw new ShopifyError('invalid')
+  const totalMoney = json(json(node['totalRefundedSet'])['shopMoney'])
+  const refunds = list(node['refunds'] ?? []).map(toRefundEntry)
+  let saleTransaction: OrderRefundsState['saleTransaction'] = null
+  for (const rawTx of list(node['transactions'] ?? [])) {
+    const entry = json(rawTx)
+    const kind = entry['kind']
+    const status = entry['status']
+    if ((kind === 'SALE' || kind === 'CAPTURE') && status === 'SUCCESS') {
+      const txMoney = json(json(entry['amountSet'])['shopMoney'])
+      saleTransaction = {
+        id: text(entry['id'], txGid),
+        gateway: text(entry['gateway'], /^[^\x00-\x1f]{1,80}$/),
+        amount: text(txMoney['amount'], /^-?\d{1,20}(\.\d{1,10})?$/),
+      }
+      break
+    }
+  }
+  return {
+    id,
+    updatedAt: instant(node['updatedAt']),
+    currency: currency(node['currencyCode']),
+    totalRefunded: text(totalMoney['amount'], /^-?\d{1,20}(\.\d{1,10})?$/),
+    refunds,
+    saleTransaction,
+  }
+}
+
+function toOrderTags(value: unknown, expectedId: string): OrderTagsState {
+  const node = json(value)
+  const id = text(node['id'], orderGid)
+  if (id !== expectedId) throw new ShopifyError('invalid')
+  const rawTags = list(node['tags'])
+  const tags = [...new Set(rawTags.map((entry) => text(entry, /^[^\x00-\x1f]{1,255}$/)))].sort()
+  return { id, tags, updatedAt: instant(node['updatedAt']) }
+}
+
+/**
+ * Explicit write-capable Shopify adapter bound to one shop. Supports either a static Admin API
+ * token or Shopify Dev Dashboard client-credentials exchange. Never leaks credentials or raw replies.
+ */
+export function openShopActions(
+  options: {
+    host: string
+    shopId: string
+    deadlineMs: number
+    signal?: AbortSignal
+  } & ShopAuth,
+): ShopActions {
+  const { host, shopId, deadlineMs, signal: caller } = options
+  const hasStatic = 'token' in options
+  if (
+    !/^[a-z0-9][a-z0-9-]{0,62}\.myshopify\.com$/.test(host) ||
+    !shopGid.test(shopId) ||
+    !Number.isInteger(deadlineMs) ||
+    deadlineMs < 1 ||
+    deadlineMs > 120_000 ||
+    (hasStatic
+      ? !/^[\x21-\x7e]{1,512}$/.test(options.token)
+      : !/^[\x21-\x7e]{1,512}$/.test(options.clientId) ||
+        !/^[\x21-\x7e]{1,512}$/.test(options.clientSecret))
+  )
+    throw new ShopifyError('configuration')
+
+  const endpoint = `https://${host}/admin/api/${version}/graphql.json`
+  const tokenEndpoint = `https://${host}/admin/oauth/access_token`
+  let cached: { token: string; expiresAt: number } | undefined
+
+  const start = () => {
+    const deadline = AbortSignal.timeout(deadlineMs)
+    return caller ? AbortSignal.any([caller, deadline]) : deadline
+  }
+
+  async function resolveToken(signal: AbortSignal): Promise<string> {
+    if (hasStatic) return options.token
+    if (cached && Date.now() < cached.expiresAt) return cached.token
+    try {
+      const response = await fetch(tokenEndpoint, {
+        method: 'POST',
+        redirect: 'error',
+        signal,
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          grant_type: 'client_credentials',
+          client_id: options.clientId,
+          client_secret: options.clientSecret,
+        }),
+      })
+      if (response.status !== 200) {
+        await response.body?.cancel()
+        if (response.status === 400 || response.status === 401 || response.status === 403)
+          throw new ShopifyError('denied')
+        throw new ShopifyError(response.status === 429 ? 'throttled' : 'unavailable')
+      }
+      const parsed = json(JSON.parse(await readText(response)))
+      const access = text(parsed['access_token'], /^[\x21-\x7e]{1,512}$/)
+      const expiresIn =
+        typeof parsed['expires_in'] === 'number' && Number.isFinite(parsed['expires_in'])
+          ? Math.max(60, Math.floor(parsed['expires_in']))
+          : 3600
+      cached = { token: access, expiresAt: Date.now() + Math.max(0, expiresIn - 60) * 1000 }
+      return access
+    } catch (error) {
+      if (error instanceof ShopifyError) throw error
+      if (caller?.aborted) throw new ShopifyError('cancelled')
+      throw new ShopifyError(signal.aborted ? 'timeout' : 'unavailable')
+    }
+  }
+
+  async function ask(query: string, variables: Json, signal: AbortSignal): Promise<Json> {
+    const accessToken = await resolveToken(signal)
+    try {
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        redirect: 'error',
+        signal,
+        headers: { 'Content-Type': 'application/json', 'X-Shopify-Access-Token': accessToken },
+        body: JSON.stringify({ query, variables }),
+      })
+      const { status } = response
+      if (status !== 200) {
+        await response.body?.cancel()
+        if (status === 401 || status === 403) {
+          cached = undefined
+          throw new ShopifyError('denied')
+        }
+        throw new ShopifyError(status === 429 ? 'throttled' : 'unavailable')
+      }
+      if (response.headers.get('X-Shopify-API-Version') !== version) {
+        await response.body?.cancel()
+        throw new ShopifyError('version')
+      }
+      return dataOf(await readText(response))
+    } catch (error) {
+      if (error instanceof ShopifyError) throw error
+      if (caller?.aborted) throw new ShopifyError('cancelled')
+      throw new ShopifyError(signal.aborted ? 'timeout' : 'unavailable')
+    }
+  }
+
+  function toShop(data: Json): Shop {
+    const shop = json(data['shop'])
+    if (text(shop['id'], shopGid) !== shopId) throw new ShopifyError('wrong_shop')
+    return {
+      id: shopId,
+      timezone: timezone(shop['ianaTimezone']),
+      currency: currency(shop['currencyCode']),
+      development: flag(json(shop['plan'])['partnerDevelopment']),
+    }
+  }
+
+  async function mutateTags(
+    field: 'tagsAdd' | 'tagsRemove',
+    mutation: string,
+    input: { orderId: string; tag: string },
+  ): Promise<OrderTagsState> {
+    const trimmed = input.tag.trim()
+    if (!orderGid.test(input.orderId) || !tagText.test(trimmed) || trimmed !== input.tag)
+      throw new ShopifyError('input')
+    const signal = start()
+    // Verify shop identity before sending a mutation.
+    toShop(await ask(shopQuery, {}, signal))
+    const data = await ask(mutation, { id: input.orderId, tags: [input.tag] }, signal)
+    const result = json(data[field])
+    if (list(result['userErrors'] ?? []).length > 0) throw new ShopifyError('rejected')
+    if (result['node'] === null || result['node'] === undefined) throw new ShopifyError('rejected')
+    return toOrderTags(result['node'], input.orderId)
+  }
+
+  return {
+    async identity() {
+      return toShop(await ask(shopQuery, {}, start()))
+    },
+    async orderTags(orderId: string) {
+      if (!orderGid.test(orderId)) throw new ShopifyError('input')
+      const data = await ask(orderTagsQuery, { id: orderId }, start())
+      const shop = toShop(data)
+      const order = data['order'] === null ? null : toOrderTags(data['order'], orderId)
+      return { shop, order }
+    },
+    addOrderTag(input) {
+      return mutateTags('tagsAdd', addTagMutation, input)
+    },
+    removeOrderTag(input) {
+      return mutateTags('tagsRemove', removeTagMutation, input)
+    },
+    async orderRefunds(orderId: string) {
+      if (!orderGid.test(orderId)) throw new ShopifyError('input')
+      const data = await ask(orderRefundsQuery, { id: orderId }, start())
+      const shop = toShop(data)
+      const order = data['order'] === null ? null : toOrderRefunds(data['order'], orderId)
+      return { shop, order }
+    },
+    async refundOrder({ orderId, amountCents, note, idempotencyKey }) {
+      if (
+        !orderGid.test(orderId) ||
+        !Number.isInteger(amountCents) ||
+        amountCents < 1 ||
+        amountCents > 100_000_000 ||
+        typeof note !== 'string' ||
+        note.length > 255 ||
+        !/^[a-zA-Z0-9-]{8,64}$/.test(idempotencyKey)
+      )
+        throw new ShopifyError('input')
+      const signal = start()
+      const current = await ask(orderRefundsQuery, { id: orderId }, signal)
+      toShop(current)
+      if (current['order'] === null) throw new ShopifyError('rejected')
+      const order = toOrderRefunds(current['order'], orderId)
+      const sale = order.saleTransaction
+      if (!sale) throw new ShopifyError('rejected')
+      const amount = (amountCents / 100).toFixed(2)
+      const data = await ask(
+        refundOrderMutation,
+        {
+          key: idempotencyKey,
+          input: {
+            orderId,
+            note,
+            notify: false,
+            transactions: [
+              {
+                orderId,
+                amount,
+                kind: 'REFUND',
+                gateway: sale.gateway,
+                parentId: sale.id,
+              },
+            ],
+          },
+        },
+        signal,
+      )
+      const result = json(data['refundCreate'])
+      if (list(result['userErrors'] ?? []).length > 0) throw new ShopifyError('rejected')
+      if (result['refund'] === null || result['refund'] === undefined)
+        throw new ShopifyError('rejected')
+      return toRefundEntry(result['refund'])
     },
   }
 }

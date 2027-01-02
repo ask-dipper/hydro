@@ -11,23 +11,47 @@ type Account = { host: string; token: string; shopId: string }
  * - `pass`: normally.
  * - `hold`: normally, with the data as it is now, but not until `release`.
  * - `drop`: cuts the connection without a reply (`unavailable`).
+ * - `drop_after_write`: applies a tag mutation, then cuts the connection without a reply.
  * - `wrong_shop`: normally, but from another shop (`wrong_shop`).
  * - `error`: a GraphQL error (`rejected`).
  * - `warning`: normally, with a warning that the search was not understood (`rejected`).
  * - `repeat`: the first page of orders, whatever the cursor, and a cursor that leads back to it
  *   (`changed`, once an order is seen twice). An identity request is answered normally.
  */
-export type Mode = 'hold' | 'drop' | 'wrong_shop' | 'error' | 'repeat' | 'pass' | 'warning'
+export type Mode =
+  | 'hold'
+  | 'drop'
+  | 'drop_after_write'
+  | 'wrong_shop'
+  | 'error'
+  | 'repeat'
+  | 'pass'
+  | 'warning'
 
-/** Change `orders`, `development` and `pageSize` on this object itself. A copy has no effect. */
+/** Change `orders`, `tags`, `development` and `pageSize` on this object itself. A copy has no effect. */
 export type Shopify = {
   /** For `node --import`. Use it only with this fixture's test server, and before `close`. */
   preload: string
   account: Account
-  /** Every identity or orders request, in order. A paused one is here once it can be released. */
-  attempts: { kind: 'identity' | 'orders'; after: string | null; authorized: boolean }[]
+  /** Every request, in order. A paused one is here once it can be released. */
+  attempts: {
+    kind:
+      | 'identity'
+      | 'orders'
+      | 'order_tags'
+      | 'tags_add'
+      | 'tags_remove'
+      | 'order_refunds'
+      | 'refund_create'
+    after: string | null
+    authorized: boolean
+  }[]
   /** Everything in the shop. Each request gets only those in the interval it asks for. */
   orders: Order[]
+  /** Order tags keyed by Shopify order GID. */
+  tags: Map<string, string[]>
+  /** Refunds created per Shopify order GID. */
+  refunds: Map<string, { id: string; amount: string; note: string | null }[]>
   development: boolean
   /** The most orders in one page, if the request allows that many. */
   pageSize: number
@@ -56,15 +80,20 @@ export function order(id: number, processedAt: string, amount: string): Order {
   }
 }
 
-// The only two reads that are answered. Any change to what Dipper asks for must be made here too.
+// The fixed reads and mutations that are answered. Any change to what Dipper asks for must be made here too.
 const shopFields = 'shop { id ianaTimezone currencyCode plan { partnerDevelopment } }'
 const reads = {
   identity: `query DipperShop { ${shopFields} }`,
   orders: `query DipperOrders($first: Int!, $after: String, $query: String!) { ${shopFields} orders(first: $first, after: $after, query: $query, sortKey: ID) { nodes { id processedAt updatedAt cancelledAt attribution { handle } test currentSubtotalPriceSet { shopMoney { amount currencyCode } } } pageInfo { hasNextPage endCursor } } }`,
+  orderTags: `query DipperOrderTags($id: ID!) { ${shopFields} order(id: $id) { id tags updatedAt } }`,
+  tagsAdd: `mutation DipperAddOrderTag($id: ID!, $tags: [String!]!) { tagsAdd(id: $id, tags: $tags) { node { ... on Order { id tags updatedAt } } userErrors { field message } } }`,
+  tagsRemove: `mutation DipperRemoveOrderTag($id: ID!, $tags: [String!]!) { tagsRemove(id: $id, tags: $tags) { node { ... on Order { id tags updatedAt } } userErrors { field message } } }`,
+  orderRefunds: `query DipperOrderRefunds($id: ID!) { ${shopFields} order(id: $id) { id updatedAt currencyCode totalRefundedSet { shopMoney { amount currencyCode } } refunds(first: 20) { id createdAt note totalRefundedSet { shopMoney { amount currencyCode } } } transactions(first: 20) { id kind status gateway amountSet { shopMoney { amount currencyCode } } } } }`,
+  refundCreate: `mutation DipperRefundOrder($input: RefundInput!, $key: String!) { refundCreate(input: $input) @idempotent(key: $key) { refund { id createdAt note totalRefundedSet { shopMoney { amount currencyCode } } } userErrors { field message } } }`,
 }
 
 /** Starts a fake Shopify with one shop, reachable only from this machine. */
-export async function shopify(): Promise<Shopify> {
+export async function shopify(options: { write?: boolean } = {}): Promise<Shopify> {
   const account: Account = {
     host: 'fixture.myshopify.com',
     token: `shpat_fixture-${randomBytes(16).toString('hex')}`,
@@ -89,7 +118,7 @@ export async function shopify(): Promise<Shopify> {
     }
     // `intercept-shopify.ts` collects the account here as it loads.
     if (request.method === 'GET') {
-      send(200, account)
+      send(200, { ...account, ...(options.write && { write: true }) })
       return
     }
     let body: unknown
@@ -118,6 +147,10 @@ export async function shopify(): Promise<Shopify> {
     }
     // Written out now, so later changes to the shop can't reach a paused answer.
     const reply = JSON.stringify(mode === 'error' ? refusal : answer(fixture, asked, mode))
+    if (mode === 'drop_after_write') {
+      response.destroy()
+      return
+    }
     const finish = () => {
       send(200, JSON.parse(reply))
     }
@@ -155,6 +188,8 @@ export async function shopify(): Promise<Shopify> {
     account,
     attempts: [],
     orders: [],
+    tags: new Map(),
+    refunds: new Map(),
     development: true,
     pageSize: 100,
     next(mode) {
@@ -174,6 +209,17 @@ export async function shopify(): Promise<Shopify> {
 type Asked =
   | { kind: 'identity'; after: null }
   | { kind: 'orders'; after: string | null; past: bigint; first: number; from: number; to: number }
+  | { kind: 'order_tags'; after: null; id: string }
+  | { kind: 'tags_add'; after: null; id: string; tags: string[] }
+  | { kind: 'tags_remove'; after: null; id: string; tags: string[] }
+  | { kind: 'order_refunds'; after: null; id: string }
+  | {
+      kind: 'refund_create'
+      after: null
+      orderId: string
+      amount: string
+      note: string | null
+    }
 
 const refusal = {
   errors: [{ message: providerText, extensions: { code: 'INTERNAL_SERVER_ERROR' } }],
@@ -182,16 +228,60 @@ const refusal = {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null
 
-/** Undefined for anything but the two known reads with sensible variables. */
+/** Undefined for anything but the known reads and tag mutations with sensible variables. */
 function read(body: unknown): Asked | undefined {
   if (!isRecord(body) || typeof body['query'] !== 'string' || !isRecord(body['variables'])) return
   const query = body['query'].replaceAll(/\s+/g, ' ').trim()
-  const { first, after, query: search, ...others } = body['variables']
-  if (Object.keys(others).length > 0) return
   if (query === reads.identity)
     return Object.keys(body['variables']).length === 0
       ? { kind: 'identity', after: null }
       : undefined
+  if (query === reads.orderTags || query === reads.orderRefunds) {
+    const { id, ...rest } = body['variables']
+    return Object.keys(rest).length === 0 && typeof id === 'string'
+      ? { kind: query === reads.orderTags ? 'order_tags' : 'order_refunds', after: null, id }
+      : undefined
+  }
+  if (query === reads.refundCreate) {
+    const { input, key, ...rest } = body['variables']
+    if (
+      Object.keys(rest).length === 0 &&
+      typeof key === 'string' &&
+      isRecord(input) &&
+      typeof input['orderId'] === 'string'
+    ) {
+      const txs = Array.isArray(input['transactions']) ? input['transactions'] : []
+      const firstTx = isRecord(txs[0]) ? txs[0] : undefined
+      if (firstTx && typeof firstTx['amount'] === 'string') {
+        return {
+          kind: 'refund_create',
+          after: null,
+          orderId: input['orderId'],
+          amount: firstTx['amount'],
+          note: typeof input['note'] === 'string' ? input['note'] : null,
+        }
+      }
+    }
+    return
+  }
+  if (query === reads.tagsAdd || query === reads.tagsRemove) {
+    const { id, tags, ...rest } = body['variables']
+    if (
+      Object.keys(rest).length === 0 &&
+      typeof id === 'string' &&
+      Array.isArray(tags) &&
+      tags.every((entry): entry is string => typeof entry === 'string')
+    )
+      return {
+        kind: query === reads.tagsAdd ? 'tags_add' : 'tags_remove',
+        after: null,
+        id,
+        tags,
+      }
+    return
+  }
+  const { first, after, query: search, ...others } = body['variables']
+  if (Object.keys(others).length > 0) return
   if (query !== reads.orders || typeof search !== 'string') return
   if (typeof first !== 'number' || !Number.isInteger(first) || first < 1 || first > 250) return
   if (after !== null && typeof after !== 'string') return
@@ -211,7 +301,11 @@ function position(value: string): bigint | undefined {
 }
 const number = ({ id }: Order) => BigInt(id.slice(id.lastIndexOf('/') + 1))
 
-function answer({ account, development, orders, pageSize }: Shopify, asked: Asked, mode: Mode) {
+function answer(
+  { account, development, orders, tags, refunds, pageSize }: Shopify,
+  asked: Asked,
+  mode: Mode,
+) {
   const shop = {
     id: mode === 'wrong_shop' ? 'gid://shopify/Shop/202' : account.shopId,
     ianaTimezone: 'America/Denver',
@@ -223,6 +317,110 @@ function answer({ account, development, orders, pageSize }: Shopify, asked: Aske
       ? { search: [{ path: ['orders'], warnings: [{ message: providerText }] }] }
       : {}
   if (asked.kind === 'identity') return { data: { shop }, extensions }
+  if (asked.kind === 'order_refunds') {
+    const list = refunds.get(asked.id)
+    if (!list) return { data: { shop, order: null }, extensions }
+    const total = list.reduce((sum, item) => sum + Number(item.amount), 0).toFixed(2)
+    return {
+      data: {
+        shop,
+        order: {
+          id: asked.id,
+          updatedAt: '2027-01-02T03:00:00Z',
+          currencyCode: 'USD',
+          totalRefundedSet: { shopMoney: { amount: total, currencyCode: 'USD' } },
+          refunds: list.map((item) => ({
+            id: item.id,
+            createdAt: '2027-01-02T03:05:00Z',
+            note: item.note,
+            totalRefundedSet: { shopMoney: { amount: item.amount, currencyCode: 'USD' } },
+          })),
+          transactions: [
+            {
+              id: 'gid://shopify/OrderTransaction/9001',
+              kind: 'SALE',
+              status: 'SUCCESS',
+              gateway: 'manual',
+              amountSet: { shopMoney: { amount: '500.00', currencyCode: 'USD' } },
+            },
+          ],
+        },
+      },
+      extensions,
+    }
+  }
+  if (asked.kind === 'refund_create') {
+    const list = refunds.get(asked.orderId)
+    if (!list) {
+      return {
+        data: {
+          refundCreate: {
+            refund: null,
+            userErrors: [{ field: ['orderId'], message: providerText }],
+          },
+        },
+        extensions,
+      }
+    }
+    const created = {
+      id: `gid://shopify/Refund/${7000 + list.length + 1}`,
+      amount: asked.amount,
+      note: asked.note,
+    }
+    list.push(created)
+    return {
+      data: {
+        refundCreate: {
+          refund: {
+            id: created.id,
+            createdAt: '2027-01-02T03:05:00Z',
+            note: created.note,
+            totalRefundedSet: { shopMoney: { amount: created.amount, currencyCode: 'USD' } },
+          },
+          userErrors: [],
+        },
+      },
+      extensions,
+    }
+  }
+  if (asked.kind === 'order_tags') {
+    const existing = tags.get(asked.id)
+    return {
+      data: {
+        shop,
+        order: existing
+          ? { id: asked.id, tags: [...existing].sort(), updatedAt: '2027-01-02T03:00:00Z' }
+          : null,
+      },
+      extensions,
+    }
+  }
+  if (asked.kind === 'tags_add' || asked.kind === 'tags_remove') {
+    const existing = tags.get(asked.id)
+    const field = asked.kind === 'tags_add' ? 'tagsAdd' : 'tagsRemove'
+    if (!existing) {
+      return {
+        data: { [field]: { node: null, userErrors: [{ field: ['id'], message: providerText }] } },
+        extensions,
+      }
+    }
+    const next = new Set(existing)
+    for (const tag of asked.tags) {
+      if (asked.kind === 'tags_add') next.add(tag)
+      else next.delete(tag)
+    }
+    const updated = [...next].sort()
+    tags.set(asked.id, updated)
+    return {
+      data: {
+        [field]: {
+          node: { id: asked.id, tags: updated, updatedAt: '2027-01-02T03:05:00Z' },
+          userErrors: [],
+        },
+      },
+      extensions,
+    }
+  }
 
   const past = mode === 'repeat' ? 0n : asked.past
   const rest = orders

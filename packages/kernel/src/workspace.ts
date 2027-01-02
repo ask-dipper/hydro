@@ -43,16 +43,49 @@ const hide = Type.Union([
   }),
   object({ ...visibility, hide: list(address('dataset')), rows: object({ channel: name }) }),
 ])
+const numberBound = object({
+  gt: Type.Optional(Type.Number()),
+  gte: Type.Optional(Type.Number()),
+  lt: Type.Optional(Type.Number()),
+  lte: Type.Optional(Type.Number()),
+})
+const guardWhen = object({
+  can_undo: Type.Optional(Type.Boolean()),
+  caller: Type.Optional(
+    Type.Union([Type.Literal('person'), Type.Literal('agent'), Type.Literal('service')]),
+  ),
+  input: Type.Optional(
+    Type.Record(name, Type.Union([Type.Number(), Type.String(), numberBound]), {
+      additionalProperties: false,
+      minProperties: 1,
+      maxProperties: 8,
+    }),
+  ),
+})
 const guard = object({
   kind: Type.Literal('policy'),
   name,
   applies_to: Type.Array(permission, { minItems: 1 }),
   on: targets,
+  who: Type.Optional(groups),
+  except: Type.Optional(groups),
+  when: Type.Optional(guardWhen),
   rule: Type.Union([
     object({ block: Type.Literal(true) }),
-    object({ require_approval: address('group') }),
+    object({ require_approval: Type.Union([address('group'), groups]) }),
+    object({ require_confirmation: Type.Literal(true) }),
   ]),
 })
+export type PolicyContext = {
+  subject?: Subject
+  caller?: 'person' | 'agent' | 'service'
+  canUndo?: boolean
+  input?: Record<string, string | number>
+}
+export function approvalGroups(rule: Static<typeof guard>['rule']): string[] {
+  if (!('require_approval' in rule)) return []
+  return Array.isArray(rule.require_approval) ? rule.require_approval : [rule.require_approval]
+}
 export const policyDefinition = Type.Union([guard, hide])
 const base = Type.Object({ kind: name, name })
 const snapshot = object({
@@ -179,19 +212,20 @@ export class Workspace {
       )
     })
   }
+  #member(subject: Subject, group: string) {
+    if (group === 'group/everyone') return true
+    if (typeof subject === 'string') return this.inGroup(subject, group)
+    return this.#groups.some(
+      (g) =>
+        g.name !== 'admins' &&
+        'group/' + g.name === group &&
+        g.members.includes('service/' + subject.service),
+    )
+  }
   // Resolve all restrictions together, including for administrators.
   // A second group membership is not a second, unrestricted view.
   dataLimits(subject: Subject, target: string) {
-    const member = (group: string) => {
-      if (group === 'group/everyone') return true
-      if (typeof subject === 'string') return this.inGroup(subject, group)
-      return this.#groups.some(
-        (g) =>
-          g.name !== 'admins' &&
-          'group/' + g.name === group &&
-          g.members.includes('service/' + subject.service),
-      )
-    }
+    const member = (group: string) => this.#member(subject, group)
     const columns = new Set<string>()
     const hidden = new Set<string>()
     for (const p of this.#limits) {
@@ -205,8 +239,35 @@ export class Workspace {
     }
     return { columns: [...columns].sort(), hiddenChannels: [...hidden].sort() }
   }
-  policies(operation: string, target: string) {
-    return this.#policies.filter((p) => p.applies_to.includes(operation) && p.on.includes(target))
+  policies(operation: string, target: string, context?: PolicyContext) {
+    return this.#policies.filter((p) => {
+      if (!p.applies_to.includes(operation) || !p.on.includes(target)) return false
+      if (context?.subject !== undefined) {
+        const { subject } = context
+        const member = (g: string) => this.#member(subject, g)
+        if ((p.who && !p.who.some(member)) || p.except?.some(member)) return false
+      }
+      if (p.when && context) {
+        const { when } = p
+        if (when.can_undo !== undefined && context.canUndo !== when.can_undo) return false
+        if (when.caller !== undefined && context.caller !== when.caller) return false
+        if (when.input) {
+          for (const [field, cond] of Object.entries(when.input)) {
+            const value = context.input?.[field]
+            if (typeof cond === 'string' || typeof cond === 'number') {
+              if (value !== cond) return false
+            } else {
+              if (typeof value !== 'number') return false
+              if (cond.gt !== undefined && !(value > cond.gt)) return false
+              if (cond.gte !== undefined && !(value >= cond.gte)) return false
+              if (cond.lt !== undefined && !(value < cond.lt)) return false
+              if (cond.lte !== undefined && !(value <= cond.lte)) return false
+            }
+          }
+        }
+      }
+      return true
+    })
   }
 }
 
@@ -274,9 +335,11 @@ export function validateSnapshot(
         }
         continue
       }
-      const { rule } = policy
-      if ('require_approval' in rule && !workspace.get(rule.require_approval, group))
-        throw new Error('Missing approval group')
+      for (const id of [...(policy.who ?? []), ...(policy.except ?? [])])
+        if (id !== 'group/everyone' && !workspace.get(id, group))
+          throw new Error('Missing policy group')
+      for (const g of approvalGroups(policy.rule))
+        if (!workspace.get(g, group)) throw new Error('Missing approval group')
     }
   }
   return data

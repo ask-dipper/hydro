@@ -37,8 +37,15 @@ const ownership = object({ acquired: Type.Boolean() })
 // Do not even construct the network clients or launch DBOS on a restored
 // installation. Launch can execute pending work before it returns.
 async function startWorkers(pool: Pool, url: string, repository: string | undefined) {
-  const accounts = testAccounts(process.env['DIPPER_TEST_ACCOUNTS'])
-  const { probes, sources } = readers(process.env['DIPPER_SHOPS'], process.env['DIPPER_WAREHOUSES'])
+  const accounts = new Map(testAccounts(process.env['DIPPER_TEST_ACCOUNTS']))
+  const { probes, sources, writeAccounts } = readers(
+    process.env['DIPPER_SHOPS'],
+    process.env['DIPPER_WAREHOUSES'],
+  )
+  for (const [account, binding] of writeAccounts) {
+    if (accounts.has(account)) throw new Error('Duplicate account binding')
+    accounts.set(account, binding)
+  }
   delete process.env['DIPPER_SHOPS']
   delete process.env['DIPPER_WAREHOUSES']
   delete process.env['DIPPER_TEST_ACCOUNTS']

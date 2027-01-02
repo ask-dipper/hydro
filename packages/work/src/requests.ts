@@ -28,6 +28,7 @@ import {
   inputRow,
   intent,
   maybeId,
+  maybeOutsideId,
   maybeText,
   runState,
   wake,
@@ -51,7 +52,7 @@ const view = object({
   intent,
   action: actionState,
   attempts: Type.Integer(),
-  outside_id: maybeId,
+  outside_id: maybeOutsideId,
   held_by: maybeId,
   rerun_of: maybeId,
   cancel_requested: Type.Boolean(),
@@ -69,7 +70,15 @@ export function prepare(
 ) {
   const { workspace, person } = call
   if (call.agent) requireAccess(call.agent.tools.functions.includes(request.function))
-  return forActor(accounts, workspace, pin ? { service: pin.principal } : person, request, pin, row)
+  return forActor(
+    accounts,
+    workspace,
+    pin ? { service: pin.principal } : person,
+    request,
+    pin,
+    row,
+    pin ? 'service' : call.agent ? 'agent' : 'person',
+  )
 }
 function forActor(
   accounts: Accounts,
@@ -78,18 +87,20 @@ function forActor(
   request: Static<typeof invocation>,
   pin?: Authorized,
   row?: RowPin,
+  caller: 'person' | 'agent' | 'service' = typeof actor === 'string' ? 'person' : 'service',
 ) {
-  const { target, action, connection, account, declaration, prompt } = plan(
+  const { target, action, connection, connector, account, declaration, undo, prompt } = plan(
     workspace,
     actor,
     request,
     pin?.definition,
     row?.dataset,
+    caller,
   )
   if (pin && (connection !== 'connection/' + pin.binding.name || account !== pin.binding.account))
     throw new Refusal('blocked')
   const receiver = accounts.get(account)
-  if (!receiver) throw new Refusal('blocked')
+  if (!receiver || (receiver.connector ?? 'test') !== connector) throw new Refusal('blocked')
   const intent = {
     ...request,
     action,
@@ -105,6 +116,7 @@ function forActor(
     endpoint: fingerprint(receiver.origin),
     scope: overlapKey(intent, declaration.overlap),
     remembered: retention(declaration.remembered_seconds, receiver.rememberedSeconds),
+    undo: undo === 'none' ? null : undo,
   }
 }
 
@@ -161,16 +173,16 @@ export async function enqueueScheduled(
 
 async function stage(
   tx: Tx,
-  { run, intent, endpoint, scope, remembered }: ReturnType<typeof prepare>,
+  { run, intent, endpoint, scope, remembered, undo }: ReturnType<typeof prepare>,
 ) {
   // Order admission against a manual finding of absence. This must be
   // separate from the send lock: a row request already owns the dataset
   // lock, while dispatch takes the send lock before checking its row.
   await tx.query('select pg_advisory_xact_lock_shared(hashtextextended($1,4))', [scope])
   await tx.query(
-    `insert into action_record(run,intent,endpoint,overlap_key,outside_key,remembered_seconds)
-    values ($1,$2,$3,$4,$5,$6)`,
-    [run, intent, endpoint, scope, randomUUID(), remembered],
+    `insert into action_record(run,intent,endpoint,overlap_key,outside_key,remembered_seconds,undo_action)
+    values ($1,$2,$3,$4,$5,$6,$7)`,
+    [run, intent, endpoint, scope, randomUUID(), remembered, undo],
   )
   await tx.query("insert into outbox(run,kind) values ($1,'start')", [run])
   return { run }

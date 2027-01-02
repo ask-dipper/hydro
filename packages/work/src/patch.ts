@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from 'node:util'
 import {
+  approvalGroups,
   name,
   object,
   Refusal,
@@ -95,7 +96,7 @@ export function required(workspace: Workspace, edits: Edit[]) {
   for (const target of [root, ...edits.map((e) => e.target)]) {
     for (const { rule } of workspace.policies('change.publish', target)) {
       if ('block' in rule) throw new Refusal('blocked')
-      recipients.add(rule.require_approval)
+      for (const g of approvalGroups(rule)) recipients.add(g)
     }
   }
   return [...recipients].sort()

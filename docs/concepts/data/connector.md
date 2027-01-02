@@ -73,6 +73,15 @@ The [built-in reader](../../../packages/connectors/src/shopify.ts) sends two fix
 
 The stream covers a half-open processing interval in whole seconds, at most 14 completed days within the last 60 days and no more than 1,000 orders. A repeated order, a search warning, a changed shop or a truncated page sequence fails the whole read. A success is not a point-in-time snapshot. Re-read overlapping intervals to pick up changes. `currentSubtotalPriceSet.shopMoney` is the current subtotal after returns, refunds and discounts. Do not call it pre-tax net revenue.
 
+### Shopify order tag and refund actions
+
+The built-in connector declares two operational actions behind an explicit operator write opt-in (`write: true`):
+
+- `shopify.add_tag` (undo: `shopify.remove_tag`, overlap: `[order_id, tag]`, `remembered_seconds: null`). Before adding a tag, the adapter reads the order's current tags so `action.undo` never removes a tag that already existed and stops with a diff if the order's tag set changed outside Hydro.
+- `shopify.refund` (undo: `none`, overlap: `[order_id]`, `remembered_seconds: null`). Refunds a paid order's `SALE` or `CAPTURE` transaction and embeds `hydro:<outside_key>` in the refund note so `action.lookup` can identify whether a specific interrupted run landed in Shopify.
+
+Every lookup and mutation verifies the configured shop ID and API version, refuses redirects and never exposes credentials or raw provider responses.
+
 ## Trusted connectors
 
 When an ordinary client library must construct its own requests, a connector can set `trusted: true`. This authorizes reviewed code, not a privileged plugin.

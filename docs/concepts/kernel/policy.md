@@ -78,6 +78,7 @@ except: [group/finance]
 - The kernel enforces policies. Prompts are never a security control.
 - Any decision can be explained: which policies matched, and why.
 - Only a [workspace administrator](group.md#gaining-access) can publish policy changes. Evaluate publication under the existing policies, including any required independent approval.
+- Guard policies accept `who`, `except` and `when` (`can_undo`, `caller`, and exact or bounded numeric `input` conditions), with `rule` set to `block: true`, `require_confirmation: true`, or `require_approval` naming one group or a list of groups.
 
 ## Terminal restrictions
 

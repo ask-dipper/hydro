@@ -36,6 +36,12 @@ export const intent = object({
 })
 export type Intent = Static<typeof intent>
 export const maybeId = Type.Union([uuid, Type.Null()])
+export const outsideId = Type.String({
+  minLength: 1,
+  maxLength: 160,
+  pattern: '^[a-zA-Z0-9][a-zA-Z0-9._:/-]*$',
+})
+export const maybeOutsideId = Type.Union([outsideId, Type.Null()])
 export const maybeText = Type.Union([Type.String(), Type.Null()])
 const maybeInt = Type.Union([Type.Integer(), Type.Null()])
 export const runState = Type.Union([
@@ -101,7 +107,9 @@ const record = object({
   remembered: maybeInt,
   action_state: actionState,
   attempts: Type.Integer(),
-  outside_id: maybeId,
+  outside_id: maybeOutsideId,
+  undo_action: maybeText,
+  undo_snapshot: Type.Union([Type.Record(Type.String(), Type.Unknown()), Type.Null()]),
   recovery: maybeId,
   last_known: Type.Union([actionState, Type.Null()]),
   first_sent: maybeInt,
@@ -122,7 +130,7 @@ export async function findRun(tx: Tx, id: string, lock = false): Promise<Run | u
       a.outside_key as key,a.remembered_seconds as remembered,
       case when gap.run is not null and a.state in ('ready','sending') then 'unknown' else a.state end as action_state,
       gap.recovery,gap.last_known,
-      a.attempts,a.outside_id,floor(extract(epoch from a.first_sent_at)*1000)::float8 as first_sent
+      a.attempts,a.outside_id,a.undo_action,a.undo_snapshot,floor(extract(epoch from a.first_sent_at)*1000)::float8 as first_sent
     from run r join action_record a on a.run=r.id left join recovery_action gap on gap.run=r.id where r.id=$1 ` +
       // A concurrent holder may need a foreign-key reference to this run while it
       // owns the overlap lock. Don't block KEY SHARE: these IDs never change.
@@ -185,7 +193,9 @@ export function overlaps(tx: Tx, ids: string[]) {
     `select r.id as run,coalesce('service/'||r.service,r.owner) as owner,(a.intent->'input')||coalesce(i.answer,'{}'::jsonb) as input,
     a.intent->'row'->>'dataset' as source,a.intent->>'function' as fn,a.intent->>'connection' as connection,a.intent->>'action' as action
     from run r join action_record a on a.run=r.id left join input_request i on i.run=r.id
-    where r.id=any($1) and a.state='happened' order by r.created_at,r.id`,
+    where r.id=any($1) and a.state='happened'
+      and not exists (select 1 from action_undo u where u.original_run=r.id and u.state='happened')
+    order by r.created_at,r.id`,
     [ids],
   )
 }

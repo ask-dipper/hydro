@@ -87,12 +87,13 @@ A short retry window must leave time for the request itself. For the test connec
 ### Undoing
 
 - The record keeps what the action changed, so [undo](../data/connector.md#undo) reverses that and nothing else.
-- An undo has its own action record, linked to the original. If the outside system has changed since, it stops and shows what differs.
+- `action.undo` requires current permission for the declared undo action on the connection and fresh human proof. It records each attempt (including `drifted` refusals with the expected vs. actual diff) in an append-only `action_undo` record linked to the original run. If the outside system has changed since, it stops without mutating the provider and shows what differs.
 - An `unknown` action must be settled before it can be undone.
+- Actions that were successfully undone no longer trigger overlap holds or confirmations on later requests.
 
 ### Settling the unknown
 
-- The connector may offer a way to look the action up. Otherwise a person checks the outside system and records what they found, with evidence.
+- The connector may offer a way to look the action up (`action.lookup`, authorized under the same settlement permission as `action.show` and `action.settle`). Lookup returns structured provider state without modifying the outside system or settling the action automatically; a person still records the settlement decision with evidence.
 - Settling needs its own permission. An agent can gather evidence and cannot settle.
 - Canceling a run does not settle or hide its unknown actions.
 - An authorized reviewer uses `action.show` to check the outside key, exact request and result. Read the result and any settlement together. An `unknown` result cannot include a later finding. `action.settle` requires its own grant on the connection and fresh proof. Record an evidence reference, not the evidence payload or a credential. A finding of `happened` also requires the receiver's result ID. Only an unknown answer can be settled. Save the finding, responder, audit event and wake-ups together.

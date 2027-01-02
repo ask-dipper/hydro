@@ -47,18 +47,30 @@ export async function authorizeAction(
       run.allowance ===
         (await matchAllowance({ tx, workspace, person: owner, agent }, intent, run.endpoint))
   }
-  const groups = requirements(
+  const subject = run.service ? { service: run.service } : owner
+  const { approvals: groups, confirm } = requirements(
     workspace,
-    run.service ? { service: run.service } : owner,
+    subject,
     'function/' + intent.function,
     intent.action,
     intent.connection,
     intent.account,
+    {
+      subject,
+      caller: run.service ? 'service' : run.agent ? 'agent' : 'person',
+      canUndo: run.undo_action !== null,
+      input: intent.input,
+    },
   )
   const caller = { tx, workspace, person: owner, trace, ...(agent && { agent }) }
   if (intent.row) {
     if (run.service) throw new Refusal('blocked')
     await recheckRow(caller, intent.row, lockRecord)
   }
-  return { groups, covered, remembered: retention(run.remembered, account.rememberedSeconds) }
+  return {
+    groups,
+    confirm,
+    covered,
+    remembered: retention(run.remembered, account.rememberedSeconds),
+  }
 }
