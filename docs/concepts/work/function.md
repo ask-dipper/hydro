@@ -177,7 +177,7 @@ At publication, check that the preview accepts the target's input, has a typed r
 
 ## Eligibility
 
-A function may name a read-only function that checks current business conditions. For example, a person may have permission to refund orders even when a particular order has no refundable balance.
+A function may declare an eligibility check that verifies current business conditions—either a built-in connector check (such as `shopify.refundable_balance` for `shopify.refund`) or, once general read-only functions exist, a read-only function. For example, a person may have permission to refund orders even when a particular order has no refundable balance.
 
 ```yaml
 kind: function

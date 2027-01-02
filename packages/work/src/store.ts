@@ -14,7 +14,7 @@ import {
   type Tx,
 } from '@dipper/kernel'
 import { rowPin } from './record-contract.ts'
-import { inputStep, validateInput, values } from './definition.ts'
+import { eligibilityCheck, inputStep, validateInput, values } from './definition.ts'
 import { migratePublications } from '@dipper/publication'
 
 export async function migrateWork(pool: Pool) {
@@ -29,6 +29,7 @@ export const intent = object({
   function: name,
   prompt: Type.Optional(inputStep),
   row: Type.Optional(rowPin),
+  eligible_when: Type.Optional(eligibilityCheck),
   action: Type.String(),
   connection: Type.String(),
   account: name,
@@ -89,12 +90,14 @@ const record = object({
   routine: maybeText,
   started_by: maybeText,
   review_prior: Type.Array(uuid),
+  external_prior: Type.Array(Type.String()),
   agent: maybeText,
   agent_grant: maybeId,
   allowance: maybeId,
   revision: Type.String(),
   state: runState,
   reason: maybeText,
+  detail: maybeText,
   canceled: Type.Boolean(),
   authority_lost: Type.Boolean(),
   access_ended: maybeText,
@@ -125,7 +128,7 @@ export async function findRun(tx: Tx, id: string, lock = false): Promise<Run | u
     record,
     `
     select r.id,coalesce('service/'||r.service,r.owner) as owner,r.service,r.routine,r.started_by,r.review_prior,
-      r.agent,r.agent_grant,r.allowance,r.work_revision as revision,r.state,r.reason,r.cancel_requested as canceled,
+      r.external_prior,r.agent,r.agent_grant,r.allowance,r.work_revision as revision,r.state,r.reason,r.detail,r.cancel_requested as canceled,
       r.authority_lost,r.access_ended,r.held_by as held,r.rerun_of as parent,a.intent,a.endpoint,a.overlap_key as scope,
       a.outside_key as key,a.remembered_seconds as remembered,
       case when gap.run is not null and a.state in ('ready','sending') then 'unknown' else a.state end as action_state,
@@ -160,6 +163,7 @@ export const decisionRow = object({
   run: uuid,
   recipient: Type.String(),
   prior: Type.Array(uuid),
+  external_prior: Type.Array(Type.String()),
   state: Type.Union([
     Type.Literal('pending'),
     Type.Literal('approved'),
@@ -172,7 +176,7 @@ export const decisionRow = object({
 })
 export type Decision = Static<typeof decisionRow>
 
-export const decisionsSQL = `select id,kind,run,recipient,prior,state,responder,
+export const decisionsSQL = `select id,kind,run,recipient,prior,external_prior,state,responder,
   floor(extract(epoch from expires_at)*1000)::float8 as expires from decision`
 export function history(tx: Tx, run: string) {
   return rows(tx, decisionRow, decisionsSQL + ' where run=$1 order by created_at,id', [run])

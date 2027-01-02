@@ -48,6 +48,8 @@ const view = object({
   settled_absent: Type.Optional(Type.Array(uuid)),
   revision: Type.String(),
   reason: maybeText,
+  detail: Type.Optional(maybeText),
+  external_prior: Type.Optional(Type.Array(Type.String())),
   access_ended: Type.Optional(Type.String()),
   intent,
   action: actionState,
@@ -89,14 +91,17 @@ function forActor(
   row?: RowPin,
   caller: 'person' | 'agent' | 'service' = typeof actor === 'string' ? 'person' : 'service',
 ) {
-  const { target, action, connection, connector, account, declaration, undo, prompt } = plan(
-    workspace,
-    actor,
-    request,
-    pin?.definition,
-    row?.dataset,
-    caller,
-  )
+  const {
+    target,
+    action,
+    connection,
+    connector,
+    account,
+    declaration,
+    undo,
+    eligible_when,
+    prompt,
+  } = plan(workspace, actor, request, pin?.definition, row?.dataset, caller)
   if (pin && (connection !== 'connection/' + pin.binding.name || account !== pin.binding.account))
     throw new Refusal('blocked')
   const receiver = accounts.get(account)
@@ -106,6 +111,7 @@ function forActor(
     action,
     connection,
     account,
+    ...(eligible_when && { eligible_when }),
     ...(prompt && { prompt }),
     ...(row && { row }),
   }
@@ -364,6 +370,8 @@ function publicRun(run: Run) {
     started_by: run.started_by,
     revision: run.revision,
     reason: run.reason,
+    ...(run.detail !== null && { detail: run.detail }),
+    ...(run.external_prior.length > 0 && { external_prior: run.external_prior }),
     ...(run.access_ended && { access_ended: run.access_ended }),
     intent: run.intent,
     ...(run.information && { information: run.information }),

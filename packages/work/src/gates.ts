@@ -11,7 +11,7 @@ export type Gate =
   | { kind: 'send' }
   | { kind: 'stop'; reason: 'rejected' | 'expired' }
   | { kind: 'wait'; decision: Decision }
-  | { kind: 'ask'; question: Question; prior: string[] }
+  | { kind: 'ask'; question: Question; prior: string[]; externalPrior: string[] }
 
 const active = object({ active: Type.Boolean() })
 export async function isActive(tx: Tx, person: string) {
@@ -38,9 +38,14 @@ export function requestsApproval(
     ...workspace.policies(intent.action, intent.connection),
     ...(dataset ? workspace.policies('dataset.build', 'dataset/' + dataset) : []),
   ]
+  const budgetApproves = workspace
+    .budgets(undefined, intent.action)
+    .some((b) =>
+      b.thresholds.some((t) => 'require_approval' in t && t.require_approval === recipient),
+    )
   return (
     !policies.some((p) => 'block' in p.rule) &&
-    policies.some((p) => approvalGroups(p.rule).includes(recipient))
+    (policies.some((p) => approvalGroups(p.rule).includes(recipient)) || budgetApproves)
   )
 }
 
@@ -54,6 +59,7 @@ export async function gate(
   prior: string[],
   covered: boolean,
   requireConfirmation = false,
+  externalPrior: string[] = [],
 ): Promise<Gate> {
   const decisions = await history(tx, run.id)
   if (decisions.some((d) => d.state === 'rejected')) return { kind: 'stop', reason: 'rejected' }
@@ -63,7 +69,12 @@ export async function gate(
     return { kind: 'stop', reason: 'expired' }
   }
   const required: Question[] = groups.map((recipient) => ({ kind: 'approval', recipient }))
-  if (prior.length || requireConfirmation || (run.agent !== null && !covered))
+  if (
+    prior.length ||
+    externalPrior.length ||
+    requireConfirmation ||
+    (run.agent !== null && !covered)
+  )
     required.unshift({ kind: 'confirmation', recipient: 'person/' + run.owner })
   const answered = new Set<string>()
   for (const decision of decisions) {
@@ -72,7 +83,9 @@ export async function gate(
     if (
       required.some((q) => q.kind === kind && q.recipient === recipient) &&
       prior.length === decision.prior.length &&
-      prior.every((id, i) => id === decision.prior[i])
+      prior.every((id, i) => id === decision.prior[i]) &&
+      externalPrior.length === decision.external_prior.length &&
+      externalPrior.every((id, i) => id === decision.external_prior[i])
     ) {
       if (decision.state === 'pending') continue
       if (
@@ -96,7 +109,7 @@ export async function gate(
       return { kind: 'wait', decision: pending }
     await tx.query("update decision set state='withdrawn' where id=$1", [pending.id])
   }
-  return question ? { kind: 'ask', question, prior } : { kind: 'send' }
+  return question ? { kind: 'ask', question, prior, externalPrior } : { kind: 'send' }
 }
 
 const deadline = object({ wakeAt: Type.Integer() })
@@ -112,11 +125,11 @@ export async function ask(
     tx,
     deadline,
     `
-    insert into decision(id,run,kind,recipient,prior,requested_revision,expires_at)
-    values ($1,$2,$3,$4,$5,$6,least(clock_timestamp()+interval '24 hours',
-      (select expires_at from agent_grant where id=$7)))
+    insert into decision(id,run,kind,recipient,prior,external_prior,requested_revision,expires_at)
+    values ($1,$2,$3,$4,$5,$6,$7,least(clock_timestamp()+interval '24 hours',
+      (select expires_at from agent_grant where id=$8)))
     returning floor(extract(epoch from expires_at)*1000)::float8 as "wakeAt"`,
-    [id, run.id, kind, recipient, gate.prior, revision, run.agent_grant],
+    [id, run.id, kind, recipient, gate.prior, gate.externalPrior, revision, run.agent_grant],
   )
   return { id, wakeAt }
 }

@@ -13,6 +13,7 @@ export type { Sources } from './pipeline.ts'
 import { testConnection, verifyConnection, type Probes } from './connection.ts'
 import { propose, showChange, publish, decideChange } from './changes.ts'
 import { listAllowances, revokeAllowance } from './allowance.ts'
+import { showBudget } from './budget.ts'
 import { answerInput } from './input.ts'
 import { inbox, decide } from './inbox.ts'
 import { start, show, cancel, rerun } from './requests.ts'
@@ -83,5 +84,6 @@ export function operations(
     decide('confirmation'),
     listAllowances,
     revokeAllowance,
+    showBudget,
   ]
 }

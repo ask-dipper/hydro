@@ -3,7 +3,7 @@ import { matches, object, Type, uuid } from '@dipper/kernel'
 import type { Intent } from './store.ts'
 
 export type Answer =
-  | { state: 'happened'; id: string; snapshot?: Record<string, unknown> }
+  | { state: 'happened'; id: string; snapshot?: Record<string, unknown>; charged?: number }
   | { state: 'did_not_happen' }
   | { state: 'unknown' }
 export type ActionLookupResult = {
@@ -16,6 +16,14 @@ export type ActionLookupResult = {
   matched_refund_id?: string | null
   updated_at: string | null
 }
+export type PreflightResult = {
+  provider_ids: string[]
+  eligibility?: {
+    eligible: boolean
+    reason?: string
+    maximum_amount_cents?: number
+  }
+}
 export type UndoResult =
   | { state: 'happened'; id: string }
   | { state: 'drifted'; expected: string[]; actual: string[]; reason: string }
@@ -23,7 +31,10 @@ export type UndoResult =
   | { state: 'unknown' }
 
 export const timeoutMs = 3000
-const accepted = object({ id: uuid })
+const accepted = object({
+  id: uuid,
+  charged: Type.Optional(Type.Integer({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER })),
+})
 const refused = object({ refused: Type.Literal(true) })
 
 // The installer, not the function definition, binds accounts to a specific
@@ -42,6 +53,7 @@ export type ConnectorAccount = {
   send(intent: Intent, key: string, attempt: number): Promise<Answer>
   lookup(intent: Intent, key: string): Promise<ActionLookupResult>
   undo(intent: Intent, snapshot: Record<string, unknown>): Promise<UndoResult>
+  preflight?(intent: Intent, key: string): Promise<PreflightResult>
 }
 export type Account = TestAccount | ConnectorAccount
 export type Accounts = ReadonlyMap<string, Account>
@@ -110,7 +122,11 @@ export async function send(
     }
     const answer = await smallReply(response)
     if (response.status === 200 && matches(accepted, answer))
-      return { state: 'happened', id: answer.id }
+      return {
+        state: 'happened',
+        id: answer.id,
+        ...(answer.charged !== undefined && { charged: answer.charged }),
+      }
     if (attempt === 1 && response.status === 422 && matches(refused, answer))
       return { state: 'did_not_happen' }
   } catch (error) {
@@ -152,4 +168,31 @@ export function undoAction(
   if (!account || fingerprint(account.origin) !== endpoint || !('undo' in account))
     throw new Error('Undo unavailable')
   return account.undo(intent, snapshot)
+}
+
+export function canPreflight(accounts: Accounts, intent: Intent, endpoint: string): boolean {
+  const account = accounts.get(intent.account)
+  return Boolean(
+    account &&
+    fingerprint(account.origin) === endpoint &&
+    'preflight' in account &&
+    account.preflight,
+  )
+}
+
+export function preflightAction(
+  accounts: Accounts,
+  intent: Intent,
+  endpoint: string,
+  key: string,
+): Promise<PreflightResult> {
+  const account = accounts.get(intent.account)
+  if (
+    !account ||
+    fingerprint(account.origin) !== endpoint ||
+    !('preflight' in account) ||
+    !account.preflight
+  )
+    throw new Error('Preflight unavailable')
+  return account.preflight(intent, key)
 }

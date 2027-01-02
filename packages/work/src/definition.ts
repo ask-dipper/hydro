@@ -66,11 +66,13 @@ const stepSchema = object({
   ]),
   connection: name,
 })
+export const eligibilityCheck = Type.Literal('shopify.refundable_balance')
 export const fn = object({
   kind: Type.Literal('function'),
   name,
   effect: Type.Literal('external'),
   acts_on: Type.Optional(actsOn),
+  eligible_when: Type.Optional(eligibilityCheck),
   input: form,
   steps: Type.Union([Type.Tuple([stepSchema]), Type.Tuple([inputStep, stepSchema])]),
 })
@@ -263,6 +265,11 @@ export function definitions(raw: unknown, observe?: Observe) {
       if (orderField?.type !== 'string' || amountField?.type !== 'integer')
         throw new Error('Invalid standard action input')
     }
+    if (
+      definition.eligible_when === 'shopify.refundable_balance' &&
+      step.action !== 'shopify.refund'
+    )
+      throw new Error('Eligibility check does not match step action')
     if (definition.acts_on)
       checkBinding(
         workspace,
@@ -370,6 +377,7 @@ export function plan(
     confirm,
     declaration,
     undo: declaration.undo,
+    ...(definition.eligible_when && { eligible_when: definition.eligible_when }),
     ...(prompt && { prompt }),
   }
 }

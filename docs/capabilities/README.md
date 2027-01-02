@@ -26,8 +26,8 @@ Counts are rows by highest evidenced level. Open an area to see its spec links, 
 | [Routines](routines.md) | 2 | 12 | 1 | 4 | 0 | 0 | 0 | Manual service routines work. BI scheduled comparisons moved to Dipper. |
 | [Context and learning](context.md) | 1 | 10 | 0 | 8 | 0 | 0 | 1 | Function guidance is tested. Close the correction-to-reviewed-knowledge loop. |
 | [Records and inbox](records.md) | 0 | 4 | 0 | 3 | 6 | 0 | 0 | A reviewed plan reaches a test receiver. Live erasure and automatic sync remain open. |
-| [Governance](governance.md) | 1 | 8 | 0 | 13 | 8 | 0 | 0 | Conditional policy guards (`when`/`who`/`except`/multi-group), approvals and drift-checked `action.undo` work live on Shopify. |
-| [Execution](execution.md) | 1 | 8 | 0 | 5 | 6 | 0 | 0 | Live Shopify `add_tag`, `refund`, `action.lookup` and drift-checked `action.undo` work. Isolate workspace code before enabling multistep work. |
+| [Governance](governance.md) | 1 | 7 | 0 | 13 | 9 | 0 | 0 | Conditional policy guards, approvals, drift-checked `action.undo` and cumulative budgets work live on Shopify. |
+| [Execution](execution.md) | 1 | 7 | 0 | 4 | 8 | 0 | 0 | Live Shopify `add_tag`, `refund`, external overlap, `eligible_when` and `action.undo` work. Isolate workspace code before multistep work. |
 | [Data and publication](data.md) | 0 | 5 | 0 | 11 | 0 | 0 | 0 | Connect local publication guarantees to the warehouse and reconcile after interruption. |
 | [Analytics](analytics.md) | 0 | 5 | 0 | 0 | 0 | 0 | 0 | Semantic modeling (Cube), dbt, and BI metrics moved to Dipper. |
 | [Integrations](integrations.md) | 0 | 9 | 0 | 3 | 4 | 0 | 0 | Bulk raw ELT loaders moved to Dipper; Hydro keeps operational connectors. |

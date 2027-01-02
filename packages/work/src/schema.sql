@@ -490,3 +490,25 @@ create unique index if not exists one_completed_undo on action_undo(original_run
   where state = 'happened';
 create or replace trigger immutable_action_undo before update or delete or truncate on action_undo
 for each statement execute function refuse_audit_change();
+
+-- External overlap IDs (provider-side effects not sent through Hydro) and
+-- human-readable stop details (e.g. eligibility refusal reasons).
+alter table decision add column if not exists external_prior text[] not null default '{}';
+alter table run add column if not exists external_prior text[] not null default '{}';
+alter table run add column if not exists detail text;
+
+-- Cumulative budget reservations with stable (run, budget) identity so retries
+-- and restarts never double-reserve or double-charge.
+create table if not exists budget_reservation (
+  run uuid not null references run,
+  budget text not null,
+  period_key text not null,
+  reserved bigint not null check (reserved > 0),
+  charged bigint check (charged >= 0 and charged <= reserved),
+  state text not null default 'reserved' check (state in ('reserved','charged','released')),
+  created_at timestamptz not null default clock_timestamp(),
+  settled_at timestamptz,
+  primary key (run, budget)
+);
+create index if not exists active_budget_usage
+  on budget_reservation(budget, period_key) where state in ('reserved', 'charged');

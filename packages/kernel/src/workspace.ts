@@ -87,6 +87,24 @@ export function approvalGroups(rule: Static<typeof guard>['rule']): string[] {
   return Array.isArray(rule.require_approval) ? rule.require_approval : [rule.require_approval]
 }
 export const policyDefinition = Type.Union([guard, hide])
+const budgetThreshold = Type.Union([
+  object({ at: Type.Integer({ minimum: 1, maximum: 100 }), notify: address('group') }),
+  object({ at: Type.Integer({ minimum: 1, maximum: 100 }), require_approval: address('group') }),
+  object({ at: Type.Integer({ minimum: 1, maximum: 100 }), stop: Type.Literal(true) }),
+])
+export const budgetDefinition = object({
+  kind: Type.Literal('budget'),
+  name,
+  applies_to: list(Type.Union([address('group'), address('person'), address('service')])),
+  action: permission,
+  field: name,
+  period: Type.Union([Type.Literal('daily'), Type.Literal('monthly')]),
+  timezone: Type.String({ pattern: '^[A-Za-z][\\w+/-]*$' }),
+  amount: Type.Integer({ minimum: 1, maximum: Number.MAX_SAFE_INTEGER }),
+  currency: Type.Optional(Type.String({ pattern: '^[A-Z]{3}$' })),
+  thresholds: Type.Array(budgetThreshold, { minItems: 1, maxItems: 8 }),
+})
+export type Budget = Static<typeof budgetDefinition>
 const base = Type.Object({ kind: name, name })
 const snapshot = object({
   revision: Type.String({ pattern: '^[a-f0-9]{40}([a-f0-9]{24})?$' }),
@@ -145,6 +163,7 @@ export class Workspace {
   readonly #groups: Static<typeof group>[] = []
   readonly #policies: Static<typeof guard>[] = []
   readonly #limits: Static<typeof hide>[] = []
+  readonly #budgets: Budget[] = []
 
   constructor(data: Snapshot, observe?: Observe) {
     this.snapshot = data
@@ -163,6 +182,10 @@ export class Workspace {
         const rule = checked(policyDefinition, item)
         if ('hide' in rule) this.#limits.push(rule)
         else this.#policies.push(rule)
+      }
+      if (kind === 'budget') {
+        observe?.({ index, schema: budgetDefinition })
+        this.#budgets.push(checked(budgetDefinition, item))
       }
     }
   }
@@ -269,6 +292,18 @@ export class Workspace {
       return true
     })
   }
+  budgets(subject?: Subject, action?: string): Budget[] {
+    return this.#budgets.filter((b) => {
+      if (action !== undefined && b.action !== action) return false
+      if (subject === undefined) return true
+      return b.applies_to.some((target) => {
+        if (target.startsWith('group/')) return this.#member(subject, target)
+        if (target.startsWith('person/'))
+          return typeof subject === 'string' && target === 'person/' + subject
+        return typeof subject !== 'string' && target === 'service/' + subject.service
+      })
+    })
+  }
 }
 
 export async function activeAdmins(tx: Tx, workspace: Workspace) {
@@ -297,7 +332,7 @@ export function validateSnapshot(
   // Check each shape before looking up any references. Otherwise a
   // malformed service can make a perfectly valid group look broken.
   for (const [index, item] of data.definitions.entries()) {
-    if (item.kind === 'group' || item.kind === 'policy') continue
+    if (item.kind === 'group' || item.kind === 'policy' || item.kind === 'budget') continue
     observe?.({ index })
     const schema = item.kind === 'service' ? service : kinds.get(item.kind)
     if (!schema) throw new Error('Unsupported definition kind')
@@ -340,6 +375,26 @@ export function validateSnapshot(
           throw new Error('Missing policy group')
       for (const g of approvalGroups(policy.rule))
         if (!workspace.get(g, group)) throw new Error('Missing approval group')
+    } else if (kind === 'budget') {
+      const b = checked(budgetDefinition, item)
+      try {
+        new Intl.DateTimeFormat('en', { timeZone: b.timezone })
+      } catch {
+        throw new Error('Invalid budget timezone')
+      }
+      for (const target of b.applies_to) {
+        if (target.startsWith('group/') && target !== 'group/everyone') {
+          if (!workspace.get(target, group)) throw new Error('Missing budget group')
+        } else if (target.startsWith('service/')) {
+          if (!workspace.get(target, service)) throw new Error('Missing budget service')
+        }
+      }
+      for (const t of b.thresholds) {
+        if ('notify' in t && !workspace.get(t.notify, group))
+          throw new Error('Missing budget notify group')
+        if ('require_approval' in t && !workspace.get(t.require_approval, group))
+          throw new Error('Missing budget approval group')
+      }
     }
   }
   return data
