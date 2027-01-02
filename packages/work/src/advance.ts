@@ -66,9 +66,15 @@ export async function saveOutcome(tx: Tx, run: Run, answer: Answer, reason: stri
   await withdraw(tx, run.id)
   await tx.query(
     `update action_record set state=$2,outside_id=$3,
+      undo_snapshot=coalesce($4,undo_snapshot),
       recovered_run=case when $2='happened' and attempts=0 then run end
       where run=$1`,
-    [run.id, state, state === 'happened' ? answer.id : null],
+    [
+      run.id,
+      state,
+      state === 'happened' ? answer.id : null,
+      state === 'happened' && answer.snapshot ? answer.snapshot : null,
+    ],
   )
   await tx.query('update run set state=$2,reason=$3,held_by=null where id=$1', [
     run.id,
@@ -140,6 +146,7 @@ async function reserve(
     ref,
     `select run from action_record
     where overlap_key=$1 and state='happened'
+      and not exists (select 1 from action_undo u where u.original_run=action_record.run and u.state='happened')
     union select blocker as run from cleared_hold where held=$2 order by run`,
     [run.scope, id],
   )
@@ -147,6 +154,7 @@ async function reserve(
     await tx.query('update run set review_prior=$2 where id=$1', [id, prior.map((p) => p.run)])
     return stop('overlap')
   }
+  if (run.routine && authority.confirm) return stop('blocked')
   const next = await gate(
     tx,
     workspace,
@@ -154,6 +162,7 @@ async function reserve(
     authority.groups,
     prior.map((p) => p.run),
     authority.covered,
+    authority.confirm,
   )
   if (retry && next.kind !== 'send') return stop('decision_changed')
   switch (next.kind) {

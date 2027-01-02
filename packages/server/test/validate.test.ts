@@ -156,7 +156,7 @@ test('each kind of mistake names its file, line and rule but no workspace value'
       {
         code: 'shape',
         file: 'definitions/refund_order.yaml',
-        message: "Expected string to match '^test\\.[a-z][a-z0-9_]{0,62}$'",
+        message: 'This matches none of the allowed forms',
       },
     ],
     [

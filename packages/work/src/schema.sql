@@ -455,3 +455,38 @@ create table if not exists app_request (
 );
 create or replace trigger immutable_app_request before update or delete or truncate on app_request
 for each statement execute function refuse_audit_change();
+
+-- Allow non-UUID provider receipts (such as Shopify GIDs) in outside_id while keeping
+-- the recovered_receipt foreign key intact, and store reversible undo metadata.
+do $$ begin
+  if exists (
+    select 1 from information_schema.columns
+    where table_schema = current_schema() and table_name = 'action_record'
+      and column_name = 'outside_id' and data_type = 'uuid'
+  ) then
+    alter table action_record drop constraint if exists recovered_receipt;
+    alter table action_record alter column outside_id type text using outside_id::text;
+    alter table settlement alter column outside_id type text using outside_id::text;
+    alter table action_record add constraint recovered_receipt
+      foreign key(recovered_run,outside_id) references settlement(run,outside_id);
+  end if;
+end $$;
+
+alter table action_record add column if not exists undo_action text;
+alter table action_record add column if not exists undo_snapshot jsonb;
+
+create table if not exists action_undo (
+  id uuid primary key,
+  original_run uuid not null references action_record(run),
+  trace uuid not null,
+  responder text not null references person,
+  undo_action text not null,
+  state text not null check (state in ('happened','did_not_happen','unknown','drifted')),
+  outside_id text,
+  diff jsonb,
+  decided_at timestamptz not null default clock_timestamp()
+);
+create unique index if not exists one_completed_undo on action_undo(original_run)
+  where state = 'happened';
+create or replace trigger immutable_action_undo before update or delete or truncate on action_undo
+for each statement execute function refuse_audit_change();

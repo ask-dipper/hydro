@@ -1,31 +1,227 @@
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { checked, name, object, Type, type Static } from '@dipper/kernel'
-import { orderStream, warehouseConnector, type OrderReader } from '@dipper/connectors'
-import { recordCopy, type Probe, type WarehouseState } from '@dipper/work'
+import {
+  orderStream,
+  ShopifyError,
+  shopifyOrderRefund,
+  shopifyOrderTag,
+  warehouseConnector,
+  type OrderReader,
+  type ShopActions,
+} from '@dipper/connectors'
+import { recordCopy, type ConnectorAccount, type Probe, type WarehouseState } from '@dipper/work'
 
 import { exits, warehouse, request, totals } from './warehouse.ts'
-const shop = object({ host: Type.String(), token: Type.String(), shopId: Type.String() })
+const shopToken = object({
+  host: Type.String(),
+  token: Type.String(),
+  shopId: Type.String(),
+  write: Type.Optional(Type.Boolean()),
+})
+const shopClient = object({
+  host: Type.String(),
+  clientId: Type.String(),
+  clientSecret: Type.String(),
+  shopId: Type.String(),
+  write: Type.Optional(Type.Boolean()),
+})
+const shop = Type.Union([shopToken, shopClient])
 const shops = Type.Record(name, shop, { additionalProperties: false, maxProperties: 32 })
 const warehouses = Type.Record(name, warehouse, { additionalProperties: false, maxProperties: 1 })
+
+const definiteRefusal = new Set(['input', 'rejected', 'denied', 'wrong_shop'])
+
+function sameTags(a: string[], b: string[]) {
+  return a.length === b.length && a.every((value, index) => value === b[index])
+}
+
+function shopifyActionAccount(host: string, client: ShopActions): ConnectorAccount {
+  return {
+    connector: 'shopify',
+    origin: `https://${host}`,
+    rememberedSeconds: null,
+    async send(intent, key, attempt) {
+      if (intent.action === shopifyOrderRefund.action) {
+        const orderId = intent.input['order_id']
+        const amountCents = intent.input['amount_cents']
+        if (typeof orderId !== 'string' || typeof amountCents !== 'number')
+          return { state: 'did_not_happen' }
+        try {
+          const refund = await client.refundOrder({
+            orderId,
+            amountCents,
+            note: `hydro:${key}`,
+            idempotencyKey: key,
+          })
+          return { state: 'happened', id: refund.id }
+        } catch (error) {
+          if (attempt === 1 && error instanceof ShopifyError && definiteRefusal.has(error.code))
+            return { state: 'did_not_happen' }
+          return { state: 'unknown' }
+        }
+      }
+      if (intent.action !== shopifyOrderTag.action) throw new Error('Not a declared action')
+      const orderId = intent.input['order_id']
+      const tag = intent.input['tag']
+      if (typeof orderId !== 'string' || typeof tag !== 'string') return { state: 'did_not_happen' }
+      try {
+        const before = await client.orderTags(orderId)
+        if (!before.order) return attempt === 1 ? { state: 'did_not_happen' } : { state: 'unknown' }
+        const beforeTags = before.order.tags
+        if (beforeTags.includes(tag)) {
+          return {
+            state: 'happened',
+            id: before.order.id,
+            snapshot: {
+              order_id: orderId,
+              tag,
+              added: false,
+              before_tags: beforeTags,
+              after_tags: beforeTags,
+              updated_at: before.order.updatedAt,
+            },
+          }
+        }
+        const after = await client.addOrderTag({ orderId, tag })
+        return {
+          state: 'happened',
+          id: after.id,
+          snapshot: {
+            order_id: orderId,
+            tag,
+            added: true,
+            before_tags: beforeTags,
+            after_tags: after.tags,
+            updated_at: after.updatedAt,
+          },
+        }
+      } catch (error) {
+        if (attempt === 1 && error instanceof ShopifyError && definiteRefusal.has(error.code))
+          return { state: 'did_not_happen' }
+        return { state: 'unknown' }
+      }
+    },
+    async lookup(intent, key) {
+      const orderId = intent.input['order_id']
+      if (typeof orderId !== 'string') throw new Error('Invalid lookup input')
+      if (intent.action === shopifyOrderRefund.action) {
+        const { order } = await client.orderRefunds(orderId)
+        const expectedNote = `hydro:${key}`
+        const matched = order?.refunds.find((r) => r.note === expectedNote) ?? null
+        return {
+          found: order !== null,
+          order_id: orderId,
+          total_refunded: order?.totalRefunded ?? null,
+          refund_count: order?.refunds.length ?? 0,
+          matched_refund_id: matched?.id ?? null,
+          updated_at: order?.updatedAt ?? null,
+        }
+      }
+      const tag = intent.input['tag']
+      if (typeof tag !== 'string') throw new Error('Invalid lookup input')
+      const { order } = await client.orderTags(orderId)
+      return {
+        found: order !== null,
+        order_id: orderId,
+        tags: order?.tags ?? [],
+        tag_present: order?.tags.includes(tag) ?? false,
+        updated_at: order?.updatedAt ?? null,
+      }
+    },
+    async undo(intent, snapshot) {
+      const orderId = intent.input['order_id']
+      const tag = intent.input['tag']
+      const expected = Array.isArray(snapshot['after_tags'])
+        ? snapshot['after_tags'].filter((v): v is string => typeof v === 'string').toSorted()
+        : null
+      if (typeof orderId !== 'string' || typeof tag !== 'string' || !expected)
+        return { state: 'did_not_happen' }
+      if (snapshot['added'] === false) {
+        return {
+          state: 'drifted',
+          expected,
+          actual: expected,
+          reason: 'tag_preexisted',
+        }
+      }
+      try {
+        const current = await client.orderTags(orderId)
+        if (!current.order) {
+          return { state: 'drifted', expected, actual: [], reason: 'order_missing' }
+        }
+        if (!sameTags(current.order.tags, expected)) {
+          return {
+            state: 'drifted',
+            expected,
+            actual: current.order.tags,
+            reason: 'tags_changed',
+          }
+        }
+        const removed = await client.removeOrderTag({ orderId, tag })
+        return { state: 'happened', id: removed.id }
+      } catch (error) {
+        if (error instanceof ShopifyError && definiteRefusal.has(error.code))
+          return { state: 'did_not_happen' }
+        return { state: 'unknown' }
+      }
+    },
+  }
+}
 
 // Hosts and credentials come from the operator, never a workspace or operation input.
 export function readers(shopConfig?: string, warehouseConfig?: string) {
   const probes = new Map<string, Probe>()
   const sources = new Map<string, { reader: OrderReader; shopId: string }>()
+  const writeAccounts = new Map<string, ConnectorAccount>()
   for (const [account, options] of Object.entries(checked(shops, JSON.parse(shopConfig ?? '{}')))) {
-    const reader = orderStream.open({ ...options, deadlineMs: 8000 })
-    sources.set(account, { reader, shopId: options.shopId })
-    probes.set(orderStream.connector + '/' + account, {
-      async check() {
-        try {
-          const { development, timezone, currency } = await reader.identity()
-          return { ready: true, shop: { development, timezone, currency } }
-        } catch {
-          return { ready: false }
-        }
-      },
-    })
+    if ('token' in options) {
+      const reader = orderStream.open({
+        host: options.host,
+        token: options.token,
+        shopId: options.shopId,
+        deadlineMs: 8000,
+      })
+      sources.set(account, { reader, shopId: options.shopId })
+      probes.set(orderStream.connector + '/' + account, {
+        async check() {
+          try {
+            const { development, timezone, currency } = await reader.identity()
+            return { ready: true, shop: { development, timezone, currency } }
+          } catch {
+            return { ready: false }
+          }
+        },
+      })
+      if (options.write) {
+        const client = shopifyOrderTag.open({
+          host: options.host,
+          token: options.token,
+          shopId: options.shopId,
+          deadlineMs: 10_000,
+        })
+        writeAccounts.set(account, shopifyActionAccount(options.host, client))
+      }
+    } else {
+      const client = shopifyOrderTag.open({
+        host: options.host,
+        clientId: options.clientId,
+        clientSecret: options.clientSecret,
+        shopId: options.shopId,
+        deadlineMs: 10_000,
+      })
+      probes.set(orderStream.connector + '/' + account, {
+        async check() {
+          try {
+            const { development, timezone, currency } = await client.identity()
+            return { ready: true, shop: { development, timezone, currency } }
+          } catch {
+            return { ready: false }
+          }
+        },
+      })
+      if (options.write) writeAccounts.set(account, shopifyActionAccount(options.host, client))
+    }
   }
   for (const [account, { probe, comparison, records, ...options }] of Object.entries(
     checked(warehouses, JSON.parse(warehouseConfig ?? '{}')),
@@ -57,7 +253,7 @@ export function readers(shopConfig?: string, warehouseConfig?: string) {
         records && recordReader(options, records),
       ),
     )
-  return { probes, sources }
+  return { probes, sources, writeAccounts }
 }
 
 function recordReader(

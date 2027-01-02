@@ -16,7 +16,7 @@ import { listAllowances, revokeAllowance } from './allowance.ts'
 import { answerInput } from './input.ts'
 import { inbox, decide } from './inbox.ts'
 import { start, show, cancel, rerun } from './requests.ts'
-import { action, settle } from './settlement.ts'
+import { action, lookup, settle, undo } from './settlement.ts'
 import { listRoutines, fireRoutine, authorizeRoutine } from './routine.ts'
 import { listRuns, listEvents, trace } from './history.ts'
 
@@ -26,7 +26,7 @@ export { quarantine, pendingRecovery, recoveryOperations, type Recovery } from '
 export { advance } from './advance.ts'
 export { suspendWork } from './suspend.ts'
 export { publishNext } from './publication.ts'
-export { type Accounts } from './connector.ts'
+export { type Account, type Accounts, type ConnectorAccount } from './connector.ts'
 export {
   type Probes,
   type Probe,
@@ -74,7 +74,9 @@ export function operations(
     cancel,
     rerun(accounts),
     action,
+    lookup(accounts),
     settle,
+    undo(accounts),
     inbox({ accounts, sources }),
     answerInput({ accounts, sources }),
     decide('approval'),

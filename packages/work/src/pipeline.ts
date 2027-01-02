@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { reportingWindow } from '@dipper/calendar'
 import {
+  approvalGroups,
   name,
   object,
   Type,
@@ -123,7 +124,7 @@ export function buildAccess(
     requireAccess(workspace.allows(principal, operation, target))
     for (const { rule } of workspace.policies(operation, target)) {
       if ('block' in rule) throw new Refusal('blocked')
-      approvals.add(rule.require_approval)
+      for (const g of approvalGroups(rule)) approvals.add(g)
     }
   }
   return [...approvals].sort()

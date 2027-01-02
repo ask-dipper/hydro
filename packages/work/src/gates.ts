@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { one, object, Type, type Tx, type Workspace } from '@dipper/kernel'
+import { approvalGroups, one, object, Type, type Tx, type Workspace } from '@dipper/kernel'
 import { history, now, type Decision, type Run } from './store.ts'
 
 type Waiting = Pick<Run, 'id' | 'owner' | 'agent' | 'agent_grant' | 'information'>
@@ -40,7 +40,7 @@ export function requestsApproval(
   ]
   return (
     !policies.some((p) => 'block' in p.rule) &&
-    policies.some((p) => 'require_approval' in p.rule && p.rule.require_approval === recipient)
+    policies.some((p) => approvalGroups(p.rule).includes(recipient))
   )
 }
 
@@ -53,6 +53,7 @@ export async function gate(
   groups: string[],
   prior: string[],
   covered: boolean,
+  requireConfirmation = false,
 ): Promise<Gate> {
   const decisions = await history(tx, run.id)
   if (decisions.some((d) => d.state === 'rejected')) return { kind: 'stop', reason: 'rejected' }
@@ -62,7 +63,7 @@ export async function gate(
     return { kind: 'stop', reason: 'expired' }
   }
   const required: Question[] = groups.map((recipient) => ({ kind: 'approval', recipient }))
-  if (prior.length || (run.agent !== null && !covered))
+  if (prior.length || requireConfirmation || (run.agent !== null && !covered))
     required.unshift({ kind: 'confirmation', recipient: 'person/' + run.owner })
   const answered = new Set<string>()
   for (const decision of decisions) {

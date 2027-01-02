@@ -20,7 +20,7 @@ export const previewed = object({
   connection: Type.String(),
   account: name,
   effect: Type.Literal('external'),
-  undo: Type.Literal('none'),
+  undo: Type.String(),
   delivery: Type.Literal('unknown'),
   approvals: Type.Array(Type.String()),
   input: values,
@@ -38,8 +38,9 @@ export function describePlan(
     connection,
     account,
     approvals,
+    undo,
     prompt,
-  }: Omit<ReturnType<typeof plan>, 'declaration'>,
+  }: Omit<ReturnType<typeof plan>, 'declaration' | 'connector'>,
 ): Static<typeof previewed> {
   return {
     ...guidanceFor(call, { function: input.function, connection }),
@@ -51,7 +52,7 @@ export function describePlan(
     input: input.input,
     ...(prompt && { prompt }),
     effect: 'external',
-    undo: 'none',
+    undo,
     delivery: 'unknown',
     revision: call.workspace.revision,
   }
@@ -69,7 +70,11 @@ export const preview = operation({
     const { workspace, person, agent } = call
     if (agent) requireAccess(agent.tools.functions.includes(input.function))
     const { request, row } = await resolveStart(call, input, false)
-    return { ...plan(workspace, person, request, undefined, row?.dataset), request, row }
+    return {
+      ...plan(workspace, person, request, undefined, row?.dataset, agent ? 'agent' : 'person'),
+      request,
+      row,
+    }
   },
   execute: (call, _, resolved) => ({
     ...describePlan(call, resolved.request, resolved),

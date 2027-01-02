@@ -108,7 +108,7 @@ export function testConnection(accounts: Accounts, probes: Probes) {
       const { revision } = workspace
       if (connector === 'test') {
         const receiver = accounts.get(account)
-        if (!receiver) throw new Refusal('blocked')
+        if (!receiver || 'send' in receiver) throw new Refusal('blocked')
         return { target, account, check: async () => ({ ready: await ready(receiver) }) }
       }
       const probe = probes.get(connector + '/' + account)
