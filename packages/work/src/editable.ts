@@ -1,5 +1,5 @@
-import { isDay } from '@dipper/calendar'
-import { Type, matches, name, object, type Static } from '@dipper/kernel'
+import { isDay } from '@hydro/calendar'
+import { Type, matches, name, object, type Static } from '@hydro/kernel'
 
 const required = Type.Literal(true)
 const safe = { minimum: Number.MIN_SAFE_INTEGER, maximum: Number.MAX_SAFE_INTEGER }

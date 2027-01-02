@@ -1,4 +1,4 @@
-import { orderStream } from '@dipper/connectors'
+import { orderStream } from '@hydro/connectors'
 import {
   checked,
   contextDefinition,
@@ -12,7 +12,7 @@ import {
   requireAccess,
   type Call,
   type ContextRequest,
-} from '@dipper/kernel'
+} from '@hydro/kernel'
 import { connection, functionDefinition, stepFor } from './definition.ts'
 import type { Intent } from './store.ts'
 import { mayBind } from './record-source.ts'

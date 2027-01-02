@@ -1,6 +1,6 @@
-import { reportingWindow } from '@dipper/calendar'
+import { reportingWindow } from '@hydro/calendar'
 import { createHash } from 'node:crypto'
-import { matches, name, object, Type, uuid, type Static } from '@dipper/kernel'
+import { matches, name, object, Type, uuid, type Static } from '@hydro/kernel'
 import { PublicationError } from './error.ts'
 
 const maxOrders = 1000

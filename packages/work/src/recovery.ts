@@ -15,7 +15,7 @@ import {
   type Static,
   type Tx,
   type Workspace,
-} from '@dipper/kernel'
+} from '@hydro/kernel'
 import { action, settle, evidence } from './settlement.ts'
 import { listEvents } from './history.ts'
 import { inbox } from './inbox.ts'

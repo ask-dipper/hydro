@@ -11,7 +11,7 @@ import {
   uuid,
   type Pool,
   type Tx,
-} from '@dipper/kernel'
+} from '@hydro/kernel'
 import {
   canPreflight,
   preflightAction,

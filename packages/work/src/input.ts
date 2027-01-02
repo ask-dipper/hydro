@@ -12,7 +12,7 @@ import {
   type Call,
   type Static,
   type Tx,
-} from '@dipper/kernel'
+} from '@hydro/kernel'
 import { inputStep, lifetime, validateInput, values } from './definition.ts'
 import { seesSource } from './record-source.ts'
 import { authorizeAction, type Resources } from './action-authority.ts'

@@ -27,7 +27,7 @@ import {
   type ToolScope,
   type Tx,
   type Workspace,
-} from '@dipper/kernel'
+} from '@hydro/kernel'
 
 const clientId = 'dipper-mcp'
 const grantType = 'urn:ietf:params:oauth:grant-type:device_code'

@@ -1,5 +1,5 @@
 {
-  "name": "@dipper/calendar",
+  "name": "@hydro/calendar",
   "private": true,
   "type": "module",
   "exports": "./src/index.ts"

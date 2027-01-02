@@ -1,4 +1,4 @@
-import { orderStream } from '@dipper/connectors'
+import { orderStream } from '@hydro/connectors'
 import { randomUUID } from 'node:crypto'
 import {
   checked,
@@ -14,8 +14,8 @@ import {
   type Static,
   type Tx,
   type Workspace,
-} from '@dipper/kernel'
-import { plan, planSchema, current } from '@dipper/publication'
+} from '@hydro/kernel'
+import { plan, planSchema, current } from '@hydro/publication'
 import { connection, functionDefinition } from './definition.ts'
 import {
   buildAccess,

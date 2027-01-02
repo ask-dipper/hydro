@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
-import { warehouseStatus, type Probes } from '@dipper/work'
+import { warehouseStatus, type Probes } from '@hydro/work'
 import { bodyLimit } from 'hono/body-limit'
-import { currentSession, type Identity } from '@dipper/identity'
+import { currentSession, type Identity } from '@hydro/identity'
 import { limiter } from './limiter.ts'
 import { outside } from './outside.ts'
 import { devices } from './device.ts'
@@ -22,7 +22,7 @@ import {
   type RequestOptions,
   type Operation,
   type Pool,
-} from '@dipper/kernel'
+} from '@hydro/kernel'
 
 const login = object({
   email: Type.String({ maxLength: 256 }),

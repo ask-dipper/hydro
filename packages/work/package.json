@@ -1,12 +1,12 @@
 {
-  "name": "@dipper/work",
+  "name": "@hydro/work",
   "private": true,
   "type": "module",
   "exports": "./src/index.ts",
   "dependencies": {
-    "@dipper/calendar": "workspace:*",
-    "@dipper/connectors": "workspace:*",
-    "@dipper/kernel": "workspace:*",
-    "@dipper/publication": "workspace:*"
+    "@hydro/calendar": "workspace:*",
+    "@hydro/connectors": "workspace:*",
+    "@hydro/kernel": "workspace:*",
+    "@hydro/publication": "workspace:*"
   }
 }

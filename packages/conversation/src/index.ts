@@ -1,4 +1,4 @@
-import { checked, object, Type, uuid, type Operation, type Pool } from '@dipper/kernel'
+import { checked, object, Type, uuid, type Operation, type Pool } from '@hydro/kernel'
 import { chatOperations } from './operations.ts'
 import { planner, complete, reader, type Generation, type Answer } from './steps.ts'
 import type { Models } from './access.ts'
@@ -76,7 +76,7 @@ async function generate(pool: Pool, task: Generation, stop: AbortSignal): Promis
     })
     return { reply }
   } catch (error) {
-    const { ModelError } = await import('@dipper/model')
+    const { ModelError } = await import('@hydro/model')
     return error instanceof ModelError
       ? { error: error.code, usage: error.usage }
       : { error: 'unavailable', usage: null }

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { matches, object, Type, uuid } from '@dipper/kernel'
+import { matches, object, Type, uuid } from '@hydro/kernel'
 import type { Intent } from './store.ts'
 
 export type Answer =

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { Identity } from '@dipper/identity'
+import type { Identity } from '@hydro/identity'
 import {
   audit,
   checked,
@@ -9,8 +9,8 @@ import {
   Type,
   Workspace,
   type Pool,
-} from '@dipper/kernel'
-import { installRoutines } from '@dipper/work'
+} from '@hydro/kernel'
+import { installRoutines } from '@hydro/work'
 import { keep, load } from './version.ts'
 
 const accounts = Type.Array(

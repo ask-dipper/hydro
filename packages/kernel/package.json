@@ -1,5 +1,5 @@
 {
-  "name": "@dipper/kernel",
+  "name": "@hydro/kernel",
   "private": true,
   "type": "module",
   "exports": "./src/index.ts",

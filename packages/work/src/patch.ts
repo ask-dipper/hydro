@@ -8,7 +8,7 @@ import {
   type Snapshot,
   type Static,
   type Workspace,
-} from '@dipper/kernel'
+} from '@hydro/kernel'
 import { definitions } from './definition.ts'
 
 export const version = Type.String({ pattern: '^[a-f0-9]{40}([a-f0-9]{24})?$' })

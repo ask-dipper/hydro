@@ -15,7 +15,7 @@ import {
   type Snapshot,
   type Static,
   type Tx,
-} from '@dipper/kernel'
+} from '@hydro/kernel'
 import { type Accounts } from './connector.ts'
 import {
   testConnectionDefinition as connection,

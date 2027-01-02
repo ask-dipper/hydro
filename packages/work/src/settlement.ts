@@ -9,7 +9,7 @@ import {
   Type,
   uuid,
   type Call,
-} from '@dipper/kernel'
+} from '@hydro/kernel'
 import { fingerprint, lookupAction, undoAction, type Accounts } from './connector.ts'
 import { seesSource } from './record-source.ts'
 import { lockScope, saveOutcome } from './advance.ts'

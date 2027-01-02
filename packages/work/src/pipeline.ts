@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { reportingWindow } from '@dipper/calendar'
+import { reportingWindow } from '@hydro/calendar'
 import {
   approvalGroups,
   name,
@@ -10,9 +10,9 @@ import {
   type Static,
   type Workspace,
   type Subject,
-} from '@dipper/kernel'
+} from '@hydro/kernel'
 import { editable } from './editable.ts'
-import { orderStream, type OrderReader } from '@dipper/connectors'
+import { orderStream, type OrderReader } from '@hydro/connectors'
 
 // The only supported stream fixes the columns and their meaning. A workspace
 // cannot alter a query, map a new field, change a key, or select an arbitrary URL.

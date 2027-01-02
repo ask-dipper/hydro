@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { approvalGroups, one, object, Type, type Tx, type Workspace } from '@dipper/kernel'
+import { approvalGroups, one, object, Type, type Tx, type Workspace } from '@hydro/kernel'
 import { history, now, type Decision, type Run } from './store.ts'
 
 type Waiting = Pick<Run, 'id' | 'owner' | 'agent' | 'agent_grant' | 'information'>

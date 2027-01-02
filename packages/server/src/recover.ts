@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { endSessions } from '@dipper/identity'
+import { endSessions } from '@hydro/identity'
 import {
   activeAdmins,
   audit,
@@ -15,9 +15,9 @@ import {
   type Pool,
   type Tx,
   type Workspace,
-} from '@dipper/kernel'
-import { closeRestricted } from '@dipper/conversation'
-import { definitions, suspendWork } from '@dipper/work'
+} from '@hydro/kernel'
+import { closeRestricted } from '@hydro/conversation'
+import { definitions, suspendWork } from '@hydro/work'
 import { commitVersion } from './version.ts'
 
 const membership = Type.Object({ members: Type.Array(Type.String()) })

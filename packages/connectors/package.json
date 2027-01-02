@@ -1,5 +1,5 @@
 {
-  "name": "@dipper/connectors",
+  "name": "@hydro/connectors",
   "private": true,
   "type": "module",
   "exports": {

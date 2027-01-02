@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { checked, name, object, Type, type Static } from '@dipper/kernel'
+import { checked, name, object, Type, type Static } from '@hydro/kernel'
 import {
   orderStream,
   ShopifyError,
@@ -9,8 +9,8 @@ import {
   warehouseConnector,
   type OrderReader,
   type ShopActions,
-} from '@dipper/connectors'
-import { recordCopy, type ConnectorAccount, type Probe, type WarehouseState } from '@dipper/work'
+} from '@hydro/connectors'
+import { recordCopy, type ConnectorAccount, type Probe, type WarehouseState } from '@hydro/work'
 
 import { exits, warehouse, request, totals } from './warehouse.ts'
 const shopToken = object({

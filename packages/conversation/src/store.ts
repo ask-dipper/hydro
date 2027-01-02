@@ -11,8 +11,8 @@ import {
   type Pool,
   type Static,
   type Tx,
-} from '@dipper/kernel'
-import type { Message, ModelReply } from '@dipper/model'
+} from '@hydro/kernel'
+import type { Message, ModelReply } from '@hydro/model'
 
 export async function migrateConversations(pool: Pool) {
   const sql = await readFile(new URL('./schema.sql', import.meta.url), 'utf8')

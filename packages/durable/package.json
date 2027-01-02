@@ -1,5 +1,5 @@
 {
-  "name": "@dipper/durable",
+  "name": "@hydro/durable",
   "version": "0.0.0",
   "private": true,
   "type": "module",

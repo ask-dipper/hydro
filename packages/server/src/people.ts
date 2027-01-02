@@ -1,4 +1,4 @@
-import { endSessions } from '@dipper/identity'
+import { endSessions } from '@hydro/identity'
 import {
   name,
   object,
@@ -8,9 +8,9 @@ import {
   rows,
   Type,
   activeAdmins,
-} from '@dipper/kernel'
-import { closeRestricted } from '@dipper/conversation'
-import { suspendWork } from '@dipper/work'
+} from '@hydro/kernel'
+import { closeRestricted } from '@hydro/conversation'
+import { suspendWork } from '@hydro/work'
 
 const person = object({ person: name })
 const subject = object({ name, identity_id: Type.String(), active: Type.Boolean() })

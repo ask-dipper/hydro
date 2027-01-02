@@ -11,9 +11,9 @@ import {
   type Pool,
   type Tx,
   type Workspace,
-} from '@dipper/kernel'
-import { PublicationError, publish, type Order } from '@dipper/publication'
-import { orderStream } from '@dipper/connectors'
+} from '@hydro/kernel'
+import { PublicationError, publish, type Order } from '@hydro/publication'
+import { orderStream } from '@hydro/connectors'
 import { ask, gate, isActive } from './gates.ts'
 import { findBuild, resolvePipeline, type Build } from './build.ts'
 import { buildAccess, window, type Source, type Sources } from './pipeline.ts'

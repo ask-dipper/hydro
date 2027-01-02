@@ -73,7 +73,7 @@ Every request takes the same path, whether it comes from the CLI, the HTTP API o
 | [`connectors`](packages/connectors), [`data`](packages/data) | Limited reads from outside systems and Snowflake |
 | [`publication`](packages/publication), [`calendar`](packages/calendar) | Test dataset publishing, and dates in a named timezone |
 
-**Names:** Hydro was split out of a project called Dipper. The command is still `dipper`, packages are still `@dipper/*` and settings still start with `DIPPER_`. In this repository those names mean Hydro.
+**Names:** Hydro was split out of a project called Dipper. Packages use the `@hydro/*` scope; the command is still `dipper` and settings still start with `DIPPER_`. In this repository those names mean Hydro.
 
 ## Work on Hydro
 

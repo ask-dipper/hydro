@@ -7,7 +7,7 @@ import {
   type Tx,
   type Workspace,
   type Subject,
-} from '@dipper/kernel'
+} from '@hydro/kernel'
 import { requestsApproval } from './gates.ts'
 
 // `r` is the run and `a` its action, if any. A load has none. An outside action

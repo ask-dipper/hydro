@@ -1,4 +1,4 @@
-import { warehouseConnector } from '@dipper/connectors'
+import { warehouseConnector } from '@hydro/connectors'
 import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import {
@@ -19,7 +19,7 @@ import {
   type Subject,
   type Tx,
   type Workspace,
-} from '@dipper/kernel'
+} from '@hydro/kernel'
 import type { Probes } from './connection.ts'
 import { connection } from './definition.ts'
 import { version as revision } from './patch.ts'

@@ -10,7 +10,7 @@ import {
   type Pool,
   type Snapshot,
   type Tx,
-} from '@dipper/kernel'
+} from '@hydro/kernel'
 import { authorizePublication, findDraft, type Draft } from './changes.ts'
 import { publishRoutines } from './routine.ts'
 import { checkContracts } from './definition.ts'

@@ -1,8 +1,8 @@
 import { execFile } from 'node:child_process'
 import { isDeepStrictEqual, promisify } from 'node:util'
 import { isMap, LineCounter, parseDocument, stringify } from 'yaml'
-import { checked, name, Type, uuid, type Check, type Snapshot } from '@dipper/kernel'
-import { definitions as validated } from '@dipper/work'
+import { checked, name, Type, uuid, type Check, type Snapshot } from '@hydro/kernel'
+import { definitions as validated } from '@hydro/work'
 
 const run = promisify(execFile)
 const MAX_FILES = 256

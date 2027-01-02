@@ -13,7 +13,7 @@ import {
   type Call,
   type Operation,
   type Tx,
-} from '@dipper/kernel'
+} from '@hydro/kernel'
 import { currentModel, instructions, open, setup, type Models } from './access.ts'
 import {
   active,

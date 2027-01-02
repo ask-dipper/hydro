@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { after, before, test } from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
-import { Pool, transaction, type Tx } from '@dipper/kernel'
+import { Pool, transaction, type Tx } from '@hydro/kernel'
 import { postgres } from '../../../test/support/postgres.ts'
 import {
   current,

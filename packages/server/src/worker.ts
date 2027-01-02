@@ -1,8 +1,8 @@
 import { setTimeout as pause } from 'node:timers/promises'
-import { closeRestricted, type Conversations } from '@dipper/conversation'
-import { launch, type Durable } from '@dipper/durable'
-import { checked, name, object, Type, uuid, type Pool } from '@dipper/kernel'
-import { advance, publishNext, type Accounts, type Sources } from '@dipper/work'
+import { closeRestricted, type Conversations } from '@hydro/conversation'
+import { launch, type Durable } from '@hydro/durable'
+import { checked, name, object, Type, uuid, type Pool } from '@hydro/kernel'
+import { advance, publishNext, type Accounts, type Sources } from '@hydro/work'
 import { commitVersion } from './version.ts'
 
 const binding = object({

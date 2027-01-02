@@ -1,8 +1,8 @@
 import { text } from 'node:stream/consumers'
 import { createHmac } from 'node:crypto'
 import { serve } from '@hono/node-server'
-import { identity, endRestoredSessions } from '@dipper/identity'
-import { conversations, models, migrateConversations } from '@dipper/conversation'
+import { identity, endRestoredSessions } from '@hydro/identity'
+import { conversations, models, migrateConversations } from '@hydro/conversation'
 import {
   catalog,
   currentWorkspace,
@@ -12,7 +12,7 @@ import {
   Pool,
   transaction,
   Type,
-} from '@dipper/kernel'
+} from '@hydro/kernel'
 import {
   checkContracts,
   definitions,
@@ -21,7 +21,7 @@ import {
   pendingRecovery,
   quarantine,
   recoveryOperations,
-} from '@dipper/work'
+} from '@hydro/work'
 import { readers } from './connectors.ts'
 import { testAccounts, worker } from './worker.ts'
 import { init } from './init.ts'

@@ -1,4 +1,4 @@
-import { warehouseConnector } from '@dipper/connectors'
+import { warehouseConnector } from '@hydro/connectors'
 import {
   matches,
   name,
@@ -9,7 +9,7 @@ import {
   Type,
   type Workspace,
   type Static,
-} from '@dipper/kernel'
+} from '@hydro/kernel'
 import { smallReply, type Accounts } from './connector.ts'
 import { connection } from './definition.ts'
 import type { RecordCopy } from './record-total.ts'

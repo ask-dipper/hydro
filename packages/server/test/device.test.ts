@@ -11,8 +11,8 @@ import {
   Type,
   type Delegation,
   type Session,
-} from '@dipper/kernel'
-import { migrateWork, operations as workOperations, suspendWork } from '@dipper/work'
+} from '@hydro/kernel'
+import { migrateWork, operations as workOperations, suspendWork } from '@hydro/work'
 import { delegated } from '../../../test/support/agent.ts'
 import { field, id, until } from '../../../test/support/flow.ts'
 import { postgres } from '../../../test/support/postgres.ts'

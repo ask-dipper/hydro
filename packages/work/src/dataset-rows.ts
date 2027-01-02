@@ -1,6 +1,6 @@
-import { orderStream } from '@dipper/connectors'
-import { isDay } from '@dipper/calendar'
-import { current } from '@dipper/publication'
+import { orderStream } from '@hydro/connectors'
+import { isDay } from '@hydro/calendar'
+import { current } from '@hydro/publication'
 import {
   mayCall,
   name,
@@ -13,7 +13,7 @@ import {
   uuid,
   type Subject,
   type Workspace,
-} from '@dipper/kernel'
+} from '@hydro/kernel'
 import { inspection } from './build.ts'
 import { date, type Sources } from './pipeline.ts'
 import { version as revision } from './patch.ts'
