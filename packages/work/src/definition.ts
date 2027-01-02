@@ -55,10 +55,15 @@ export const inputStep = object({
     schema: form,
   }),
 })
+const hostname = Type.String({
+  pattern: '^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$',
+  maxLength: 253,
+})
 export const codeStep = object({
   id: name,
   code: Type.String({ minLength: 1, maxLength: 32768, pattern: '\\S' }),
   output: form,
+  network: Type.Optional(Type.Array(hostname, { minItems: 1, maxItems: 8, uniqueItems: true })),
   limits: Type.Optional(
     object({
       cpu_seconds: Type.Optional(Type.Integer({ minimum: 1, maximum: 60 })),
@@ -392,6 +397,7 @@ export function plan(
   validateInput(definition.input, request.input)
   const prompt = promptFor(definition)
   const code = codeFor(definition)
+  const hasNetwork = Boolean(code?.network?.length)
   const { approvals, confirm } = requirements(
     workspace,
     person,
@@ -405,6 +411,7 @@ export function plan(
       canUndo,
       input: request.input,
     },
+    hasNetwork,
   )
   return {
     target,
@@ -431,10 +438,12 @@ export function requirements(
   link: string,
   account: string,
   context?: PolicyContext,
+  hasNetwork = false,
 ) {
   requireAccess(
     workspace.allows(person, 'run.start', target) &&
-      workspace.allows(person, action, link, { canUndo: context?.canUndo }),
+      workspace.allows(person, action, link, { canUndo: context?.canUndo }) &&
+      (!hasNetwork || workspace.allows(person, 'network.egress', target)),
   )
   const current = actionBinding(workspace, link, action)
   if (!current || current.account !== account) throw new Refusal('blocked')
@@ -446,6 +455,7 @@ export function requirements(
   const policies = [
     ...workspace.policies('run.start', target, ctx),
     ...workspace.policies(action, link, ctx),
+    ...(hasNetwork ? workspace.policies('network.egress', target, ctx) : []),
   ]
   const approvals = new Set<string>()
   let confirm = false

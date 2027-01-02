@@ -23,6 +23,7 @@ export const previewed = object({
   undo: Type.String(),
   delivery: Type.Literal('unknown'),
   approvals: Type.Array(Type.String()),
+  network: Type.Optional(Type.Array(Type.String())),
   input: values,
   prompt: Type.Optional(inputStep),
   row: Type.Optional(rowPin),
@@ -40,6 +41,7 @@ export function describePlan(
     approvals,
     undo,
     prompt,
+    code,
   }: Omit<ReturnType<typeof plan>, 'declaration' | 'connector'>,
 ): Static<typeof previewed> {
   return {
@@ -49,10 +51,11 @@ export function describePlan(
     connection,
     account,
     approvals,
+    ...(code?.network?.length && { network: code.network }),
     input: input.input,
     ...(prompt && { prompt }),
     effect: 'external',
-    undo,
+    undo: code?.network?.length ? 'none' : undo,
     delivery: 'unknown',
     revision: call.workspace.revision,
   }

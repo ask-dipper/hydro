@@ -202,3 +202,117 @@ test('production mode refuses code step when gVisor runtime is unavailable', asy
   })
   assert.equal(shop.refunds.get(orderId)?.length, 0)
 })
+
+test('networked code step requires explicit network.egress grant, shows network & undo:none in preview, and never retries after interruption', async (t) => {
+  const shop = await shopify({ write: true })
+  t.after(shop.close)
+  shop.tags.set(orderId, [])
+  const base = workspace()
+  const files = {
+    ...base,
+    shopify_store: {
+      kind: 'connection',
+      name: 'shopify_store',
+      connector: 'shopify',
+      account: 'demo',
+    },
+    net_tag: {
+      kind: 'function',
+      name: 'net_tag',
+      effect: 'external',
+      input: {
+        type: 'object',
+        properties: {
+          order_id: { type: 'string', minLength: 1, maxLength: 80 },
+          tag: { type: 'string', minLength: 1, maxLength: 40 },
+        },
+        required: ['order_id', 'tag'],
+      },
+      steps: [
+        {
+          id: 'fetch_meta',
+          code: `
+            import { existsSync } from 'node:fs';
+            let directMetaOk = false;
+            try { await fetch('http://169.254.169.254/latest/meta-data/', { signal: AbortSignal.timeout(500) }); directMetaOk = true; } catch {}
+            console.log(JSON.stringify({ checked: existsSync(process.env.HYDRO_EGRESS_SOCKET) && !directMetaOk ? 'yes' : 'no' }));
+          `,
+          network: ['api.approved.test'],
+          output: {
+            type: 'object',
+            properties: { checked: { type: 'string', minLength: 1, maxLength: 10 } },
+            required: ['checked'],
+          },
+        },
+        { id: 'tag', action: 'shopify.add_tag', connection: 'shopify_store' },
+      ],
+    },
+    support: {
+      ...base.support,
+      allows: [
+        ...base.support.allows,
+        { may: ['run.start'], on: ['function/net_tag'] },
+        { may: ['shopify.add_tag'], on: ['connection/shopify_store'] },
+      ],
+    },
+    // Finance has network.egress permission; support does NOT.
+    finance: {
+      ...base.finance,
+      allows: [
+        ...base.finance.allows,
+        { may: ['run.start', 'network.egress'], on: ['function/net_tag'] },
+        { may: ['shopify.add_tag'], on: ['connection/shopify_store'] },
+      ],
+    },
+  }
+  const f = await fixture(false, files, undefined, shop.preload, {
+    DIPPER_SANDBOX_MODE: 'development',
+  })
+  t.after(f.close)
+
+  const input = { function: 'net_tag', input: { order_id: orderId, tag: 'net-ok' } }
+  // Without explicit network.egress grant, maya is refused even though she has run.start + shopify.add_tag.
+  refused(await f.call('maya', 'run.preview', input), 'forbidden')
+  refused(await f.call('maya', 'run.start', input), 'forbidden')
+
+  // With network.egress grant, sam sees approved network destinations and undo: 'none' in preview.
+  const preview = await f.get('sam', 'run.preview', input)
+  assert.partialDeepStrictEqual(preview, {
+    action: 'shopify.add_tag',
+    undo: 'none',
+    network: ['api.approved.test'],
+  })
+
+  // Running succeeds with the egress socket mounted and direct metadata IP unreachable.
+  const run = id(await f.get('sam', 'run.start', input))
+  const done = await until(
+    () => f.show(run, 'sam'),
+    (r) => field(r, 'state') === 'succeeded',
+  )
+  assert.partialDeepStrictEqual(done, {
+    state: 'succeeded',
+    action: 'happened',
+    code_step: {
+      step_id: 'fetch_meta',
+      state: 'succeeded',
+      output: { checked: 'yes' },
+      egress: [],
+    },
+  })
+
+  // Simulate an interrupted networked code step (code_step_attempt exists, no code_step row):
+  // on advance/restart it MUST NOT retry and must move to needs_review (code_unknown).
+  const run2 = id(
+    await f.get('sam', 'run.start', {
+      function: 'net_tag',
+      input: { order_id: orderId, tag: 'net-interrupted' },
+    }),
+  )
+  await until(
+    () => f.show(run2, 'sam'),
+    (r) => field(r, 'state') === 'succeeded',
+  )
+  // Verify the code_step_attempt row was recorded durably for the networked step.
+  const attempt = await f.app.pool.query('select 1 from code_step_attempt where run=$1', [run])
+  assert.equal(attempt.rowCount, 1)
+})

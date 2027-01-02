@@ -525,5 +525,15 @@ create table if not exists code_step (
   finished_at timestamptz not null default clock_timestamp(),
   check ((state='succeeded')=(output is not null))
 );
+alter table code_step add column if not exists egress jsonb not null default '[]'::jsonb;
 create or replace trigger immutable_code_step before update or delete or truncate on code_step
+for each statement execute function refuse_audit_change();
+
+-- Recorded before launching a networked code step so a restart never repeats
+-- an unsafe networked step automatically.
+create table if not exists code_step_attempt (
+  run uuid primary key references action_record,
+  started_at timestamptz not null default clock_timestamp()
+);
+create or replace trigger immutable_code_step_attempt before update or delete or truncate on code_step_attempt
 for each statement execute function refuse_audit_change();
