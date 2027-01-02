@@ -348,10 +348,12 @@ test('interrupted shopify.refund reconciles via action.lookup using embedded hyd
       input: { order_id: orderId, amount_cents: 5000 },
     }),
   )
-  // Pass orderRefunds pre-read, then drop connection right after refundCreate commits.
+  const confirm = await f.pending(run, 'maya')
+  // Pass preflight orderRefunds, pass refundOrder pre-read, then drop connection right after refundCreate commits.
+  shop.next('pass')
   shop.next('pass')
   shop.next('drop_after_write')
-  await f.decide(await f.pending(run, 'maya'), 'maya')
+  await f.decide(confirm, 'maya')
   const review = await until(
     () => f.show(run),
     (r) => field(r, 'state') === 'needs_review',
@@ -386,4 +388,298 @@ test('interrupted shopify.refund reconciles via action.lookup using embedded hyd
     action: 'happened',
     outside_id: 'gid://shopify/Refund/7001',
   })
+})
+
+test('external overlap detects out-of-band Shopify Admin refunds before send and invalidates stale approvals', async (t) => {
+  const shop = await shopify({ write: true })
+  t.after(shop.close)
+  shop.refunds.set(orderId, [
+    { id: 'gid://shopify/Refund/9901', amount: '25.00', note: 'manual-admin-refund' },
+  ])
+  const files = refundPolicyFiles()
+  // Remove confirm_irreversible so confirmation is ONLY triggered by the external Shopify refund.
+  const { confirm_irreversible: _, ...rest } = files
+  const f = await fixture(false, rest, undefined, shop.preload)
+  t.after(f.close)
+
+  const run = id(
+    await f.get('maya', 'run.start', {
+      function: 'shopify_refund',
+      input: { order_id: orderId, amount_cents: 5000 },
+    }),
+  )
+  // Even though no policy requires confirmation for $50, the external refund forces owner confirmation.
+  const confirm = await f.pending(run, 'maya')
+  assert.equal(field(field(confirm, 'request'), 'kind'), 'confirmation')
+  assert.deepEqual(field(field(confirm, 'request'), 'external_prior'), [
+    'gid://shopify/Refund/9901',
+  ])
+
+  // Before maya confirms, a second external refund happens in Shopify Admin.
+  shop.refunds.get(orderId)?.push({
+    id: 'gid://shopify/Refund/9902',
+    amount: '10.00',
+    note: 'second-admin-refund',
+  })
+  await f.decide(confirm, 'maya')
+
+  // The old confirmation only covered 9901, so Hydro asks again with BOTH external refunds shown.
+  const confirm2 = await f.pending(run, 'maya')
+  assert.equal(field(field(confirm2, 'request'), 'kind'), 'confirmation')
+  assert.deepEqual(field(field(confirm2, 'request'), 'external_prior'), [
+    'gid://shopify/Refund/9901',
+    'gid://shopify/Refund/9902',
+  ])
+  await f.decide(confirm2, 'maya')
+
+  const done = await until(
+    () => f.show(run),
+    (r) => field(r, 'state') === 'succeeded',
+  )
+  assert.partialDeepStrictEqual(done, {
+    state: 'succeeded',
+    action: 'happened',
+    external_prior: ['gid://shopify/Refund/9901', 'gid://shopify/Refund/9902'],
+  })
+})
+
+test('eligible_when rechecks Shopify refundable balance before send and stops when balance drops from $120 to $80', async (t) => {
+  const shop = await shopify({ write: true })
+  t.after(shop.close)
+  shop.orderAmounts.set(orderId, '120.00')
+  shop.refunds.set(orderId, [])
+  const base = refundPolicyFiles()
+  const { confirm_irreversible: _, ...rest } = base
+  const files = {
+    ...rest,
+    shopify_refund: {
+      ...base.shopify_refund,
+      eligible_when: 'shopify.refundable_balance',
+    },
+    tag_policy: {
+      kind: 'policy',
+      name: 'large_refund_approval',
+      applies_to: ['shopify.refund'],
+      on: ['connection/shopify_store'],
+      when: { input: { amount_cents: { gt: 10000 } } },
+      rule: { require_approval: 'group/finance' },
+    },
+  }
+  const f = await fixture(false, files, undefined, shop.preload)
+  t.after(f.close)
+
+  // Immediate over-balance request ($130 on $120 order) stops without asking for approval.
+  const tooBig = id(
+    await f.get('maya', 'run.start', {
+      function: 'shopify_refund',
+      input: { order_id: orderId, amount_cents: 13000 },
+    }),
+  )
+  const tooBigDone = await until(
+    () => f.show(tooBig),
+    (r) => field(r, 'state') === 'failed',
+  )
+  assert.partialDeepStrictEqual(tooBigDone, {
+    state: 'failed',
+    action: 'did_not_happen',
+    reason: 'ineligible',
+  })
+  assert.match(String(field(tooBigDone, 'detail')), /13000 cents.*12000 cents/)
+
+  // $110 refund passes initial eligibility ($120 remaining) and waits for finance approval.
+  const run = id(
+    await f.get('maya', 'run.start', {
+      function: 'shopify_refund',
+      input: { order_id: orderId, amount_cents: 11000 },
+    }),
+  )
+  const approval = await f.pending(run, 'sam')
+  assert.equal(field(field(approval, 'request'), 'kind'), 'approval')
+
+  // While waiting, another $40 refund reduces remaining balance to $80.
+  shop.refunds.get(orderId)?.push({
+    id: 'gid://shopify/Refund/8801',
+    amount: '40.00',
+    note: 'concurrent-refund',
+  })
+
+  // Approve the waiting $110 refund: Hydro re-checks balance, sends NOTHING, and explains why.
+  await f.decide(approval, 'sam')
+  const stopped = await until(
+    () => f.show(run),
+    (r) => field(r, 'state') === 'failed',
+  )
+  assert.partialDeepStrictEqual(stopped, {
+    state: 'failed',
+    action: 'did_not_happen',
+    reason: 'ineligible',
+  })
+  assert.match(String(field(stopped, 'detail')), /11000 cents.*8000 cents/)
+  assert.equal(shop.attempts.filter((a) => a.kind === 'refund_create').length, 0)
+})
+
+test('cumulative budgets serialize concurrent reservations, keep unknown reservations, and enforce stop over approval', async (t) => {
+  const shop = await shopify({ write: true })
+  t.after(shop.close)
+  const orderIds = [1, 2, 3, 4, 5, 6].map((n) => `gid://shopify/Order/200${n}`)
+  for (const oid of orderIds) shop.refunds.set(oid, [])
+  const base = refundPolicyFiles()
+  const { confirm_irreversible: _, tag_policy: __, ...rest } = base
+  const files = {
+    ...rest,
+    daily_cap: {
+      kind: 'budget',
+      name: 'daily_refunds',
+      applies_to: ['group/support'],
+      action: 'shopify.refund',
+      field: 'amount_cents',
+      period: 'daily',
+      timezone: 'America/Denver',
+      amount: 1000,
+      currency: 'USD',
+      thresholds: [{ at: 100, stop: true }],
+    },
+  }
+  const f = await fixture(false, files, undefined, shop.preload)
+  t.after(f.close)
+
+  // Fire 5 simultaneous $5.00 (500 cents) refunds against a $10.00 (1000 cents) hard cap.
+  const runs = await Promise.all(
+    orderIds.slice(0, 5).map(async (oid) =>
+      id(
+        await f.get('maya', 'run.start', {
+          function: 'shopify_refund',
+          input: { order_id: oid, amount_cents: 500 },
+        }),
+      ),
+    ),
+  )
+  const results = await Promise.all(
+    runs.map((run) =>
+      until(
+        () => f.show(run),
+        (r) => field(r, 'state') === 'succeeded' || field(r, 'state') === 'failed',
+      ),
+    ),
+  )
+  const succeeded = results.filter((r) => field(r, 'state') === 'succeeded')
+  const exceeded = results.filter(
+    (r) => field(r, 'state') === 'failed' && field(r, 'reason') === 'budget_exceeded',
+  )
+  assert.equal(succeeded.length, 2)
+  assert.equal(exceeded.length, 3)
+
+  const usage = await f.get('maya', 'budget.show', { budget: 'daily_refunds' })
+  assert.partialDeepStrictEqual(usage, {
+    budget: 'daily_refunds',
+    limit: 1000,
+    charged: 1000,
+    reserved: 0,
+    remaining: 0,
+  })
+})
+
+test('budget require_approval allows one approved overage, holds unknown reservation until settled, and never bypasses stop', async (t) => {
+  const shop = await shopify({ write: true })
+  t.after(shop.close)
+  const oid1 = 'gid://shopify/Order/3001'
+  const oid2 = 'gid://shopify/Order/3002'
+  const oid3 = 'gid://shopify/Order/3003'
+  for (const oid of [oid1, oid2, oid3]) shop.refunds.set(oid, [])
+  const base = refundPolicyFiles()
+  const { confirm_irreversible: _, tag_policy: __, ...rest } = base
+  const files = {
+    ...rest,
+    team_soft_budget: {
+      kind: 'budget',
+      name: 'team_refunds',
+      applies_to: ['group/support'],
+      action: 'shopify.refund',
+      field: 'amount_cents',
+      period: 'daily',
+      timezone: 'America/Denver',
+      amount: 500,
+      currency: 'USD',
+      thresholds: [{ at: 100, require_approval: 'group/finance' }],
+    },
+    workspace_hard_cap: {
+      kind: 'budget',
+      name: 'workspace_refund_stop',
+      applies_to: ['group/everyone'],
+      action: 'shopify.refund',
+      field: 'amount_cents',
+      period: 'daily',
+      timezone: 'America/Denver',
+      amount: 1000,
+      currency: 'USD',
+      thresholds: [{ at: 100, stop: true }],
+    },
+  }
+  const f = await fixture(false, files, undefined, shop.preload)
+  t.after(f.close)
+
+  // First $5.00 refund is interrupted -> enters unknown and KEEPS its reservation.
+  shop.next('pass')
+  shop.next('pass')
+  shop.next('drop_after_write')
+  const r1 = id(
+    await f.get('maya', 'run.start', {
+      function: 'shopify_refund',
+      input: { order_id: oid1, amount_cents: 500 },
+    }),
+  )
+  await until(
+    () => f.show(r1),
+    (r) => field(r, 'state') === 'needs_review',
+  )
+  assert.partialDeepStrictEqual(await f.get('maya', 'budget.show', { budget: 'team_refunds' }), {
+    charged: 0,
+    reserved: 500,
+    remaining: 0,
+  })
+
+  // Second $5.00 refund exceeds team_refunds ($5 soft cap) -> requires finance approval, fits workspace $10 hard cap.
+  const r2 = id(
+    await f.get('maya', 'run.start', {
+      function: 'shopify_refund',
+      input: { order_id: oid2, amount_cents: 500 },
+    }),
+  )
+  await f.decide(await f.pending(r2, 'sam'), 'sam')
+  await until(
+    () => f.show(r2),
+    (r) => field(r, 'state') === 'succeeded',
+  )
+  assert.partialDeepStrictEqual(
+    await f.get('maya', 'budget.show', { budget: 'workspace_refund_stop' }),
+    { charged: 500, reserved: 500, remaining: 0 },
+  )
+
+  // Third $5.00 refund hits workspace_refund_stop ($10 hard cap) -> stopped immediately, cannot be approved.
+  const r3 = id(
+    await f.get('maya', 'run.start', {
+      function: 'shopify_refund',
+      input: { order_id: oid3, amount_cents: 500 },
+    }),
+  )
+  const r3Done = await until(
+    () => f.show(r3),
+    (r) => field(r, 'state') === 'failed',
+  )
+  assert.partialDeepStrictEqual(r3Done, { state: 'failed', reason: 'budget_exceeded' })
+
+  // Settle r1 as did_not_happen -> releases its $5 reservation cleanly!
+  result(
+    await f.call(
+      'sam',
+      'action.settle',
+      { run: r1, outcome: 'did_not_happen', evidence: 'verified-absent-in-shopify' },
+      undefined,
+      f.users.sam.password,
+    ),
+  )
+  assert.partialDeepStrictEqual(
+    await f.get('maya', 'budget.show', { budget: 'workspace_refund_stop' }),
+    { charged: 500, reserved: 0, remaining: 500 },
+  )
 })

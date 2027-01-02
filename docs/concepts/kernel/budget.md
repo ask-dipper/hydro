@@ -63,7 +63,7 @@ limits:
 
 ### Concurrent work
 
-- Before starting chargeable work, reserve capacity against all applicable enforced budgets in one atomic decision. For hard ceilings reserve a guaranteed upper bound, not an average estimate. If capacity is temporarily reserved elsewhere, wait or refuse without spending it twice.
+- Before starting chargeable work, reserve capacity against all applicable enforced budgets in one atomic decision. For hard ceilings reserve a guaranteed upper bound, not an average estimate. If capacity is temporarily reserved elsewhere, wait or refuse without spending it twice. Action budgets (`kind: budget` targeting an `action` and integer `field` over a `daily` or `monthly` period in a declared `timezone`) enforce `stop` and `require_approval` thresholds before send and expose live totals via `budget.show`.
 - Give each reservation a stable identity. A restart or retry of the same accounting step must not reserve or charge twice. Account separately for genuinely billable retries. Reconcile against actual usage and release unused capacity. Cancellation or a crash alone does not prove an outside charge was avoided.
 - Keep unresolved reservations across restarts and period boundaries. Reconcile against the original period. Reserve new work in the current period.
 

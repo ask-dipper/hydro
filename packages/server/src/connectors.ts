@@ -36,6 +36,15 @@ function sameTags(a: string[], b: string[]) {
   return a.length === b.length && a.every((value, index) => value === b[index])
 }
 
+function dollarsToCents(amount: string): number {
+  const match = /^(-)?(\d+)(?:\.(\d{1,2})\d*)?$/.exec(amount.trim())
+  if (!match) return 0
+  const sign = match[1] ? -1 : 1
+  const whole = Number(match[2])
+  const frac = Number((match[3] ?? '').padEnd(2, '0'))
+  return sign * (whole * 100 + frac)
+}
+
 function shopifyActionAccount(host: string, client: ShopActions): ConnectorAccount {
   return {
     connector: 'shopify',
@@ -164,6 +173,53 @@ function shopifyActionAccount(host: string, client: ShopActions): ConnectorAccou
         if (error instanceof ShopifyError && definiteRefusal.has(error.code))
           return { state: 'did_not_happen' }
         return { state: 'unknown' }
+      }
+    },
+    async preflight(intent) {
+      if (intent.action !== shopifyOrderRefund.action) return { provider_ids: [] }
+      const orderId = intent.input['order_id']
+      const amountCents = intent.input['amount_cents']
+      if (typeof orderId !== 'string' || typeof amountCents !== 'number')
+        return {
+          provider_ids: [],
+          ...(intent.eligible_when === 'shopify.refundable_balance' && {
+            eligibility: { eligible: false, reason: 'Invalid refund input.' },
+          }),
+        }
+      const { order } = await client.orderRefunds(orderId)
+      const providerIds = order ? order.refunds.map((r) => r.id).toSorted() : []
+      if (intent.eligible_when !== 'shopify.refundable_balance')
+        return { provider_ids: providerIds }
+      if (!order)
+        return {
+          provider_ids: providerIds,
+          eligibility: { eligible: false, reason: 'Order not found in Shopify.' },
+        }
+      if (!order.saleTransaction)
+        return {
+          provider_ids: providerIds,
+          eligibility: {
+            eligible: false,
+            reason: 'Order has no refundable payment transaction.',
+            maximum_amount_cents: 0,
+          },
+        }
+      const saleCents = dollarsToCents(order.saleTransaction.amount)
+      const refundedCents = dollarsToCents(order.totalRefunded)
+      const remaining = Math.max(0, saleCents - refundedCents)
+      if (amountCents > remaining) {
+        return {
+          provider_ids: providerIds,
+          eligibility: {
+            eligible: false,
+            reason: `Requested refund (${amountCents} cents) exceeds remaining refundable balance (${remaining} cents).`,
+            maximum_amount_cents: remaining,
+          },
+        }
+      }
+      return {
+        provider_ids: providerIds,
+        eligibility: { eligible: true, maximum_amount_cents: remaining },
       }
     },
   }

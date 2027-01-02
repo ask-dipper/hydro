@@ -7,13 +7,23 @@ import {
   Refusal,
   rows,
   transaction,
+  Type,
   uuid,
   type Pool,
   type Tx,
 } from '@dipper/kernel'
-import { send, timeoutMs, type Accounts, type Answer } from './connector.ts'
+import {
+  canPreflight,
+  preflightAction,
+  send,
+  timeoutMs,
+  type Accounts,
+  type Answer,
+  type PreflightResult,
+} from './connector.ts'
 import { recordUse } from './allowance.ts'
 import { authorizeAction, type Resources } from './action-authority.ts'
+import { checkBudgets, reconcileBudgets, reserveBudgets } from './budget.ts'
 import { load, reserveBuild } from './load.ts'
 import type { Sources } from './pipeline.ts'
 import { ask, gate } from './gates.ts'
@@ -22,7 +32,9 @@ import { findRun, now, recordEvent, type Run } from './store.ts'
 
 type Progress = { done: true } | { done: false; wakeAt?: number }
 type Dispatch = { run: Run; attempt: number; revision: string }
+type Preflight = { kind: 'preflight'; run: Run }
 const ref = object({ run: uuid })
+const outsideRef = object({ outside_id: Type.String() })
 
 // Order a new reservation against both other sends and the release of a blocker.
 // Never keep a transaction or a worker occupied while somebody decides.
@@ -41,15 +53,22 @@ async function finish(
   revision: string,
   answer: Answer,
   reason: string,
+  detail?: string,
 ): Promise<Progress> {
-  await saveOutcome(tx, run, answer, reason)
+  await saveOutcome(tx, run, answer, reason, detail)
   await recordEvent(tx, run, trace, revision, reason)
   return { done: true }
 }
 
 // Called under the run and overlap locks. A manual settlement releases exactly
 // the same waiters as a definite answer from the receiver.
-export async function saveOutcome(tx: Tx, run: Run, answer: Answer, reason: string) {
+export async function saveOutcome(
+  tx: Tx,
+  run: Run,
+  answer: Answer,
+  reason: string,
+  detail?: string,
+) {
   const { state } = answer
   const status =
     state === 'unknown' || reason === 'overlap'
@@ -76,11 +95,11 @@ export async function saveOutcome(tx: Tx, run: Run, answer: Answer, reason: stri
       state === 'happened' && answer.snapshot ? answer.snapshot : null,
     ],
   )
-  await tx.query('update run set state=$2,reason=$3,held_by=null where id=$1', [
-    run.id,
-    status,
-    reason,
-  ])
+  await reconcileBudgets(tx, run.id, state, state === 'happened' ? answer.charged : undefined)
+  await tx.query(
+    'update run set state=$2,reason=$3,detail=coalesce($4,detail),held_by=null where id=$1',
+    [run.id, status, reason, detail ?? null],
+  )
   if (state !== 'unknown') await wakeHeld(tx, run.id)
 }
 
@@ -97,7 +116,8 @@ async function reserve(
   id: string,
   trace: string,
   resources: Resources,
-): Promise<Progress | Dispatch | Awaited<ReturnType<typeof reserveBuild>>> {
+  preflight?: PreflightResult,
+): Promise<Progress | Dispatch | Preflight | Awaited<ReturnType<typeof reserveBuild>>> {
   const { sources } = resources
   const workspace = await currentWorkspace(tx)
   const { revision } = workspace
@@ -108,8 +128,16 @@ async function reserve(
   const retry = run.action_state === 'sending'
   // A lost permission or cancellation can stop the next send. It cannot establish
   // what happened on a previous send whose reply we never recorded.
-  const stop = (reason: string) =>
-    finish(tx, run, trace, revision, { state: retry ? 'unknown' : 'did_not_happen' }, reason)
+  const stop = (reason: string, detail?: string) =>
+    finish(
+      tx,
+      run,
+      trace,
+      revision,
+      { state: retry ? 'unknown' : 'did_not_happen' },
+      reason,
+      detail,
+    )
   if (run.canceled) return stop('canceled')
   if (run.authority_lost || run.access_ended) return stop('forbidden')
   let authority
@@ -141,6 +169,25 @@ async function reserve(
     await recordEvent(tx, run, trace, revision, 'held', 'run/' + blocker.run)
     return { done: false }
   }
+  if (
+    !retry &&
+    preflight === undefined &&
+    canPreflight(resources.accounts, run.intent, run.endpoint)
+  )
+    return { kind: 'preflight', run }
+  if (preflight?.eligibility && !preflight.eligibility.eligible)
+    return stop('ineligible', preflight.eligibility.reason ?? 'Action is not eligible.')
+  let externalPrior: string[] = []
+  if (preflight && preflight.provider_ids.length > 0) {
+    const known = await rows(
+      tx,
+      outsideRef,
+      'select outside_id from action_record where overlap_key=$1 and outside_id is not null',
+      [run.scope],
+    )
+    const knownSet = new Set(known.map((k) => k.outside_id))
+    externalPrior = preflight.provider_ids.filter((pid) => !knownSet.has(pid))
+  }
   const prior = await rows(
     tx,
     ref,
@@ -150,19 +197,28 @@ async function reserve(
     union select blocker as run from cleared_hold where held=$2 order by run`,
     [run.scope, id],
   )
-  if (run.routine && prior.length) {
-    await tx.query('update run set review_prior=$2 where id=$1', [id, prior.map((p) => p.run)])
+  if (run.routine && (prior.length || externalPrior.length)) {
+    await tx.query('update run set review_prior=$2,external_prior=$3 where id=$1', [
+      id,
+      prior.map((p) => p.run),
+      externalPrior,
+    ])
     return stop('overlap')
   }
   if (run.routine && authority.confirm) return stop('blocked')
+  const subject = run.service ? { service: run.service } : run.owner
+  const budgetCheck = await checkBudgets(tx, workspace, run, subject)
+  if (budgetCheck.kind === 'stop') return stop('budget_exceeded', budgetCheck.detail)
+  const requiredGroups = [...new Set([...authority.groups, ...budgetCheck.approvals])].sort()
   const next = await gate(
     tx,
     workspace,
     run,
-    authority.groups,
+    requiredGroups,
     prior.map((p) => p.run),
     authority.covered,
     authority.confirm,
+    externalPrior,
   )
   if (retry && next.kind !== 'send') return stop('decision_changed')
   switch (next.kind) {
@@ -172,10 +228,10 @@ async function reserve(
       return { done: false, wakeAt: next.decision.expires }
     case 'ask': {
       const decision = await ask(tx, run, revision, next)
-      await tx.query("update run set state='waiting',reason=$2,held_by=null where id=$1", [
-        id,
-        next.question.kind,
-      ])
+      await tx.query(
+        "update run set state='waiting',reason=$2,external_prior=$3,held_by=null where id=$1",
+        [id, next.question.kind, externalPrior],
+      )
       await recordEvent(tx, run, trace, revision, 'pending', next.question.kind + '/' + decision.id)
       return { done: false, wakeAt: decision.wakeAt }
     }
@@ -191,13 +247,18 @@ async function reserve(
     )
       return stop('expired_key')
   }
-  if (authority.covered && !prior.length) await recordUse(tx, run, trace, revision)
+  if (authority.covered && !prior.length && !externalPrior.length)
+    await recordUse(tx, run, trace, revision)
+  if (budgetCheck.reservations.length > 0) await reserveBudgets(tx, id, budgetCheck.reservations)
   await tx.query(
     `update action_record set state='sending',attempts=attempts+1,
     first_sent_at=coalesce(first_sent_at,clock_timestamp()) where run=$1`,
     [id],
   )
-  await tx.query("update run set state='running',reason=null,held_by=null where id=$1", [id])
+  await tx.query(
+    "update run set state='running',reason=null,external_prior=$2,held_by=null where id=$1",
+    [id, externalPrior],
+  )
   await recordEvent(tx, run, trace, revision, retry ? 'retrying' : 'sending')
   return { run, attempt: run.attempts + 1, revision }
 }
@@ -207,10 +268,23 @@ export function advance(pool: Pool, accounts: Accounts, sources: Sources = new M
     const trace = randomUUID()
     const report = observe(pool, trace, 'run.advance', id)
     try {
-      const next = await transaction(pool, (tx) => reserve(tx, id, trace, { accounts, sources }))
+      let next = await transaction(pool, (tx) => reserve(tx, id, trace, { accounts, sources }))
+      if ('kind' in next && next.kind === 'preflight') {
+        const check = await preflightAction(
+          accounts,
+          next.run.intent,
+          next.run.endpoint,
+          next.run.key,
+        )
+        next = await transaction(pool, (tx) => reserve(tx, id, trace, { accounts, sources }, check))
+      }
       if ('done' in next) {
         report(next.done ? 'stopped' : 'waiting')
         return next
+      }
+      if ('kind' in next) {
+        report('retry')
+        return { done: false }
       }
       if ('build' in next) {
         report(await load(pool, next, trace, sources), id, next.attempt)

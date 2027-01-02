@@ -52,6 +52,8 @@ export type Shopify = {
   tags: Map<string, string[]>
   /** Refunds created per Shopify order GID. */
   refunds: Map<string, { id: string; amount: string; note: string | null }[]>
+  /** Sale transaction amount per Shopify order GID (defaults to '500.00'). */
+  orderAmounts: Map<string, string>
   development: boolean
   /** The most orders in one page, if the request allows that many. */
   pageSize: number
@@ -190,6 +192,7 @@ export async function shopify(options: { write?: boolean } = {}): Promise<Shopif
     orders: [],
     tags: new Map(),
     refunds: new Map(),
+    orderAmounts: new Map(),
     development: true,
     pageSize: 100,
     next(mode) {
@@ -302,7 +305,7 @@ function position(value: string): bigint | undefined {
 const number = ({ id }: Order) => BigInt(id.slice(id.lastIndexOf('/') + 1))
 
 function answer(
-  { account, development, orders, tags, refunds, pageSize }: Shopify,
+  { account, development, orders, tags, refunds, orderAmounts, pageSize }: Shopify,
   asked: Asked,
   mode: Mode,
 ) {
@@ -341,7 +344,9 @@ function answer(
               kind: 'SALE',
               status: 'SUCCESS',
               gateway: 'manual',
-              amountSet: { shopMoney: { amount: '500.00', currencyCode: 'USD' } },
+              amountSet: {
+                shopMoney: { amount: orderAmounts.get(asked.id) ?? '500.00', currencyCode: 'USD' },
+              },
             },
           ],
         },

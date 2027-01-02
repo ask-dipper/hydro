@@ -66,7 +66,7 @@ Maya refunds $50 on an order, and an hour later Leo does the same. These are two
 - The answer covers the actions that were shown. If another one happens before sending, it asks again.
 - With nobody to ask, such as in a routine, the run moves to `needs_review`.
 - Actions that were undone do not count.
-- This sees only actions sent through the platform, unless the connector's `look_up` can find others.
+- Connectors that support pre-send `look_up` (such as `shopify.refund`) inspect the outside system before asking and again before sending. Provider-side effects not recorded in Hydro are surfaced as `external_prior` on decisions and runs, trigger owner confirmation (or `needs_review` for routines), and invalidate earlier approvals if a new outside effect appears before send.
 
 ### Reading the answer
 
