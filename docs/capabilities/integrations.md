@@ -20,9 +20,9 @@ Read-only Shopify and Snowflake connections work through the CLI, and governed b
 | [Send to a loopback receiver](../concepts/data/connector.md#overlap) | 4 | [Test connector](../../packages/work/src/connector.ts), [crash tests](../../test/crash.test.ts) and a recorded `pnpm demo`. The receiver is a loopback shop. No real provider has an action, and declared `look_up` and `undo` are absent. | In a provider sandbox, lose the reply to one action, look it up and count one effect at the provider. |
 | [Read a real warehouse table](../concepts/data/connection.md#bounded-warehouse-read) | 4 | [Verified session](../../packages/data/src/session.ts) and [preflight tests](../../test/preflight.test.ts). The roadmap records a bounded check and an [order comparison](../concepts/data/connection.md#external-order-comparison) on a real table. Ungoverned, fixed queries only. | Serve the same total from a checked publication under row and column rules, using a role proven unable to write. |
 | [Share request limits](../concepts/data/connection.md#request-limits) | 1 | `limits` is not in the [connection schema](../../packages/work/src/definition.ts). | Run two functions and an agent on one connection with a limit of 5. The receiver never sees more than 5 at once, retries included. |
-| [Sign in and renew credentials](../concepts/data/connector.md#requests) | 1 | The [server reader](../../packages/connectors/src/shopify.ts) takes an existing token and does not refresh it. OAuth in the server signs agents in to Dipper, not Dipper in to providers. | Connect through a provider sandbox, expire the token mid-load and renew it once without exposing it. |
+| [Sign in and renew credentials](../concepts/data/connector.md#requests) | 1 | The [server reader](../../packages/connectors/src/shopify.ts) takes an existing token and does not refresh it. OAuth in the server signs agents in to Hydro, not Hydro in to providers. | Connect through a provider sandbox, expire the token mid-load and renew it once without exposing it. |
 | [Use a personal connection](../concepts/data/connection.md#personal-connections) | 1 | The [connection schema](../../packages/work/src/definition.ts) has no owner or sharing. | Share one action with a group, then suspend the owner. The next use stops for everyone, and an administrator never sees results. |
-| [Add custom, database or MCP connectors](../concepts/data/connector.md#trusted-connectors) | 1 | The server accepts only its [built-in connectors](../../packages/work/src/definition.ts). [Tests](../../test/dispatch.test.ts) refuse unsupported custom network code. Dipper's own [MCP server](../../packages/mcp/src/index.ts) is the opposite direction. | Install one of each in a test workspace. An unlisted or changed MCP tool stops, and custom code never receives a raw credential. |
+| [Add custom, database or MCP connectors](../concepts/data/connector.md#trusted-connectors) | 1 | The server accepts only its [built-in connectors](../../packages/work/src/definition.ts). [Tests](../../test/dispatch.test.ts) refuse unsupported custom network code. Hydro's own [MCP server](../../packages/mcp/src/index.ts) is the opposite direction. | Install one of each in a test workspace. An unlisted or changed MCP tool stops, and custom code never receives a raw credential. |
 | [Receive provider events](../concepts/work/webhook.md) | 1 | Specified as a connector part. No provider webhook route was found in the [server](../../packages/server/src/http.ts). | Deliver a signed event twice and a forged one once. Exactly one run starts. |
 
 ## Production bar
@@ -39,7 +39,7 @@ Thresholds marked *proposed* are suggestions, not spec.
 Decisions still needed:
 
 - How connectors are [versioned and shared](../concepts/data/connector.md#open-questions) between workspaces, and whether a bulk `sync` belongs in them.
-- How the operator worker moves under Dipper's permissions, audit and checkpoints. *Proposed:* the data runner calls the Python loader for a single bounded candidate and keeps sole control of publication.
+- How the operator worker moves under Hydro's permissions, audit and checkpoints. *Proposed:* the data runner calls the Python loader for a single bounded candidate and keeps sole control of publication.
 - What "supported" means for a provider. *Proposed:* an owner, a live compatibility check on each API version and a documented scope list. Until then, call the other loaders available code.
 - How provider deletions are reconciled. The spec requires a verified complete listing but sets no schedule or threshold.
 
@@ -50,10 +50,6 @@ These commands use fixtures and local receivers. The second needs Docker with `p
 ```sh
 node --test packages/connectors/test/shopify.test.ts packages/data/test/session.test.ts packages/data/test/preflight.test.ts
 node --test test/connection.test.ts test/readers.test.ts test/dispatch.test.ts test/preflight.test.ts
-pnpm demo:raw
-pnpm check:raw
 ```
 
-Expect exit code 0 and no failures. The last two need `uv` and the locked Python environment. `pnpm demo:raw` loads an initial window, applies the next one twice in a temporary DuckDB database and keeps keys and amounts exact.
-
-Do not use `python -m dipper_raw.worker run` or `rehearse` to check this page. Both contact real accounts.
+Expect exit code 0 and no failures.

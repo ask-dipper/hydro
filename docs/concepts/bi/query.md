@@ -41,6 +41,8 @@ raw: ./inspect_imports.sql
 
 ## Terminal comparison
 
+**Removed from Hydro.** Saved queries and metric queries belong in [Dipper](https://github.com/ask-dipper/dipper) per the [Dipper & Hydro architecture boundary](https://github.com/ask-dipper/.github/blob/main/ARCHITECTURE.md). Hydro no longer has `query list`, `metric query`, `query run`, `app run`, `query explain` or `query.propose`. The rest of this section records the contract they met. Hydro's remaining comparison is the ungoverned [`warehouse compare`](../data/connection.md#external-order-comparison).
+
 Start with `dipper query list`. It lists definitions you can run, not results. On the [test installation](../data/pipeline.md#terminal-test-pipeline), compare `orders.subtotal` for yesterday and seven local days earlier:
 
 ```sh
@@ -49,7 +51,7 @@ dipper query run --input '{"query":"sales"}'
 dipper app run --input '{"app":"daily"}'
 ```
 
-The channel is optional. Saved BI queries and Cube comparisons moved to [Dipper](https://github.com/ask-dipper/dipper) per the [Dipper & Hydro architecture boundary](https://github.com/ask-dipper/.github/blob/main/ARCHITECTURE.md).
+The channel is optional.
 
 - Read both days from one compatible [publication](../data/publication.md#disposable-test-contract). Return the workspace revision, exact dates, interval boundaries, timezone, currency, metric definition, filter, partial visibility and each day's source run, revision, observation time and freshness. Record the question and publication with the trace, not the amounts. Discard a result if access, publication, relative day or freshness changes during the read.
 - Before disclosing a subtotal or using it for a scheduled decision, compare each Cube total at full precision with an independent sum over the immutable test publication. Apply cancellation, explicit channel and every hidden channel before summing. The two checks have the same day boundaries. Record `reconciled` with the trace when there was at least one loaded day and every loaded day matched. Older traces remain unchecked. A mismatch, including an omitted nonzero group, means `unavailable`. Never substitute the independent value, save the answer or start a notification. This checks one measure and the rows in this installation. It cannot detect orders the shop omitted.
@@ -61,7 +63,7 @@ The channel is optional. Saved BI queries and Cube comparisons moved to [Dipper]
 Use the trace at the top of a successful `metric.query`, `query.run` or `app.run` reply:
 
 ```sh
-pnpm dipper query explain --input '{"trace":"00000000-0000-0000-0000-000000000000"}' --effect-limit read
+dipper query explain --input '{"trace":"00000000-0000-0000-0000-000000000000"}' --effect-limit read
 ```
 
 - Return the question, its definition and scope, original status and reading time, both reporting intervals and the original publication. Follow each day's `source` and `run` separately. A correction may have replaced one day and carried the other forward. A missing day has no source. `snapshot` says whether this was the current publication when checked, one since replaced or no publication at all. A current snapshot can still be stale.

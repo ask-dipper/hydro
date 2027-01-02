@@ -1,5 +1,7 @@
 # Fulfillment and payments
 
+> **Historical reference.** The commerce models moved out of Hydro to [Dipper](https://github.com/ask-dipper/dipper) per the [Dipper & Hydro architecture boundary](https://github.com/ask-dipper/.github/blob/main/ARCHITECTURE.md). Nothing here runs in this repository.
+
 These facts extend the [Shopify model](shopify-model.md). They cover what shipped, from where, and how money moved. Neither replaces sales.
 
 ## Facts

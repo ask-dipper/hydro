@@ -1,6 +1,6 @@
 ---
 name: optimize
-description: Profile and improve a Dipper performance metric on demand. Use for measured latency, memory, cost, bundle size or CI duration work, not speculative cleanup.
+description: Profile and improve a Hydro performance metric on demand. Use for measured latency, memory, cost, bundle size or CI duration work, not speculative cleanup.
 ---
 
 # Optimize against a target

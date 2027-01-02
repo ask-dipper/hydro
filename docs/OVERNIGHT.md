@@ -6,7 +6,7 @@ This is a playbook, not a scheduled job or a standing instruction to start one. 
 
 ## Example kickoff
 
-> **Build Dipper.** Work autonomously until 08:00 local time tomorrow. Start with Now on the roadmap and progress as far as possible through the headless product. Don't stop at the end of a milestone.
+> **Build Hydro.** Work autonomously until 08:00 local time tomorrow. Start with Now on the roadmap and progress as far as possible through the headless product. Don't stop at the end of a milestone.
 >
 > Prioritize working, verified software over breadth. Make routine implementation decisions independently. You have radical trust within the permissions we've established. Use parallel agents, real integrations, credentials, browser automation and existing tooling where appropriate.
 >
@@ -98,4 +98,4 @@ Before the deadline, stop starting new work, collect results from helpers, stop 
 - **Delivery:** branch, commit IDs, push and CI status, uncommitted work and any resources still running.
 - **Next:** blockers, any decisions requiring the owner, the updated roadmap and the first useful command for continuing.
 
-The handoff is a report of actual work, not a plan written in the past tense. The goal is to spend the morning using Dipper.
+The handoff is a report of actual work, not a plan written in the past tense. The goal is to spend the morning using Hydro.

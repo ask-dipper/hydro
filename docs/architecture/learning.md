@@ -1,4 +1,4 @@
-# How Dipper learns from work
+# How Hydro learns from work
 
 Learning updates retrievable [observations](../concepts/kernel/observation.md), not model weights. Switching AI providers does not discard what the workspace learned. The [inbox](../concepts/kernel/inbox.md) is where the system can ask someone to act on it later.
 

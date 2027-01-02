@@ -1,10 +1,10 @@
 # Commerce starter installation
 
+> **Historical reference.** The installer and its source were removed from Hydro when commerce modeling moved to [Dipper](https://github.com/ask-dipper/dipper) per the [Dipper & Hydro architecture boundary](https://github.com/ask-dipper/.github/blob/main/ARCHITECTURE.md). The commands below no longer run here. The rules remain useful for designing a general [package](../concepts/kernel/package.md) installer.
+
 Copies the [commerce models](shopify-model.md) into a [workspace](../concepts/kernel/workspace.md) as source the business owns and edits. This is the first, offline slice of a [package](../concepts/kernel/package.md). It writes uncommitted files. It does not open a [change](../concepts/kernel/change.md), run dbt, start Cube, read credentials or connect to anything.
 
-## Use it
-
-From the platform repository:
+## How it was used
 
 ```sh
 node packages/metrics/commerce/install.ts install /path/to/workspace
@@ -22,7 +22,7 @@ Add a name after the workspace to use a directory other than `commerce`. `instal
 
 ## Rules
 
-- The file list is explicit (the commerce dbt/Cube starter implementation moved to [Dipper](https://github.com/ask-dipper/dipper) per the [Dipper & Hydro architecture boundary](https://github.com/ask-dipper/.github/blob/main/ARCHITECTURE.md)).
+- The file list is explicit.
 - The workspace must be the physical root of a Git repository. The destination is one new directory inside it. An existing directory, file or link is refused, even if empty. `definitions/` is refused because it accepts [definition files](../concepts/kernel/definition.md) only.
 - All source is read before anything is written. Directories and files are created exclusively and the manifest is written last. An interrupted copy has no manifest, so `status` rejects it. The installer never deletes it. A person inspects and removes it.
 - `status` and `diff` compare the workspace with its own baseline and work without the original package source. They never follow links. Added files are listed by path, and their contents are never printed. dbt output directories are ignored.

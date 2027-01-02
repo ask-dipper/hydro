@@ -6,6 +6,8 @@ All specs are drafts. They describe intended behavior; see the [capability matri
 
 See the [pressure test](../architecture/pressure-test-follow-up.md) for unresolved cases, and the [core tests](../architecture/core-tests.md) for what the first prototypes must pass. [Engineering](../architecture/engineering.md) covers how we build and check the code.
 
+**Two projects share these concepts.** Hydro builds the kernel, work, editable records and agent parts. [Dipper](https://github.com/ask-dipper/dipper) builds [BI](#bi), [apps](#app) and bulk pipelines. Their specs stay here as shared vocabulary and do not describe features of this repository. See the [Dipper & Hydro architecture boundary](https://github.com/ask-dipper/.github/blob/main/ARCHITECTURE.md).
+
 ## A foundation to build on
 
 The platform is the ground a business builds on. It supplies the few things that are hard to get right, so that people and agents can compose everything else freely.
@@ -84,7 +86,7 @@ How data arrives, takes shape and stays trustworthy.
 
 ## BI
 
-What business numbers mean.
+What business numbers mean. Built in [Dipper](https://github.com/ask-dipper/dipper).
 
 - [Query](bi/query.md): A reusable question about data, independent of its presentation and results.
 - [Cube](bi/cube.md): The business meaning of one dataset: its metrics, dimensions and joins, in one file.
@@ -93,7 +95,7 @@ What business numbers mean.
 
 ## App
 
-Where people see data and act on it.
+Where people see data and act on it. Built in [Dipper](https://github.com/ask-dipper/dipper).
 
 - [App](app/app.md): An interface where data comes in, people act on it, and data goes out.
 - [Component](app/component.md): A reusable block that displays data, takes input or starts an action in an app or conversation.

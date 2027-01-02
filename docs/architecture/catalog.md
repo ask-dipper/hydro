@@ -1,5 +1,7 @@
 # Collections and variant options
 
+> **Historical reference.** The commerce models moved out of Hydro to [Dipper](https://github.com/ask-dipper/dipper) per the [Dipper & Hydro architecture boundary](https://github.com/ask-dipper/.github/blob/main/ARCHITECTURE.md). Nothing here runs in this repository.
+
 How overlapping collections and merchant-named options join the [Shopify sales model](shopify-model.md) without changing its grain. Everything here is the current catalog applied to all sales, past ones included. Shopify's product snapshot does not say which collections or options applied when an item sold.
 
 ## Collections

@@ -34,7 +34,7 @@ Report unavailable measurements as unknown, not zero. Calculate cached input sha
 - Use OpenTelemetry for spans and metrics, Pino for structured logs and Postgres for bounded recent summaries. Keep recent correlated diagnostics available locally. Do not require a collector, tracing database or dashboard service.
 - Capture full detail by default within configured time and storage limits. Rotate logs, expire detailed traces before aggregates and bound buffers. Under pressure, favor failures and slow traces over routine successes. Expose dropped records, sampling, oldest available data and export failures. Keep high-cardinality IDs out of metric labels.
 - Offer targeted, time-limited verbose logging for a run or subsystem. Audit who enabled it and when it expires. The same field restrictions apply at every verbosity.
-- Support optional OpenTelemetry export and a protected Prometheus-compatible endpoint for existing monitoring tools such as Grafana. Send nothing to Dipper developers by default. A slow or unavailable exporter must not stall business work or exhaust disk or memory.
+- Support optional OpenTelemetry export and a protected Prometheus-compatible endpoint for existing monitoring tools such as Grafana. Send nothing to Hydro developers by default. A slow or unavailable exporter must not stall business work or exhaust disk or memory.
 
 ## Privacy and access
 

@@ -1,6 +1,6 @@
 ---
 name: code-review
-description: Review a local Dipper diff or PR for regressions, missing tests and unsafe behavior. Use for pre-ship review or requested PR follow-through. Advisory, not a CI gate.
+description: Review a local Hydro diff or PR for regressions, missing tests and unsafe behavior. Use for pre-ship review or requested PR follow-through. Advisory, not a CI gate.
 ---
 
 # Local code review

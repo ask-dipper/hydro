@@ -50,6 +50,8 @@ The [Shopify commerce contract](../../architecture/shopify-model.md) defines pro
 
 ## Test measure
 
+**Removed from Hydro** with `metric.query`. Kept as a record of the contract.
+
 `orders.subtotal` sums the current shop-currency subtotal of non-cancelled test orders by processing day. Discounts and returns are reflected in the source amount. It is not net revenue. Hiding price, currency, cancellation or processing time makes this measure unavailable. An explicit channel filter also needs the channel column. The [comparison](query.md#terminal-comparison) uses exact decimals, not floating-point amounts.
 
 ## Published record sums

@@ -1,6 +1,6 @@
 # Product principles
 
-[Dipper's purpose](vision.md) is to make building and operating software practical for a small business. Use these decisions when a spec leaves room for interpretation. [ROADMAP.md](../ROADMAP.md) decides what to build now.
+[Hydro's purpose](vision.md) is to make building and operating software practical for a small business. Use these decisions when a spec leaves room for interpretation. [ROADMAP.md](../ROADMAP.md) decides what to build now.
 
 - **Prove the workflow, then generalize.** A support refund is a workspace example. The platform supplies typed actions, durable work, permissions and history. If the next business needs a platform fork, revisit the boundary.
 - **Build the whole product headless before the UI.** A person must be able to install, build, run, approve and recover from a terminal. Expose the same capabilities as structured operations, with MCP respecting delegated authority. Browser interfaces come last and never add exclusive business capabilities.

@@ -1,6 +1,6 @@
 ---
 name: verify
-description: Verify a Dipper behavior change through the actual entry point before shipping. Exercise failure paths and report observed effects. Not needed for documentation or tests alone.
+description: Verify a Hydro behavior change through the actual entry point before shipping. Exercise failure paths and report observed effects. Not needed for documentation or tests alone.
 ---
 
 # Verify a change

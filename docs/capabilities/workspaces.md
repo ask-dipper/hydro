@@ -28,7 +28,7 @@
 | [Update or remove a package](../concepts/kernel/package.md#updating-and-removing) | 1 | Upstream comparison and removal are not yet built in Hydro. | Keep a local edit while accepting an upstream fix. Removal must name a dependent object. |
 | [Trust an outside publisher](../concepts/kernel/package.md#open-questions) | 0 | Digests detect accidental edits, not who published the files. Package-to-package dependencies are also undecided. | Choose a publisher identity scheme, then refuse a changed package carrying the original name and version. |
 | [Move definitions to a new platform format](../concepts/kernel/workspace.md#definition-compatibility) | 1 | The [server](../../packages/server/src/index.ts) validates stored definitions at startup. No validated-release record, deprecation report or `dipper migrate` was found. | Preview a deprecated field's replacement, publish it as a draft and block an upgrade that would strand a pending run. |
-| [Export the whole workspace](../concepts/kernel/workspace.md#rules) | 1 | Definitions are already files in the business's Git repository. No export of people, records, runs, audit history or files was found. | Export to documented open formats. Read and count every permitted item without Dipper, and confirm that secrets are excluded. |
+| [Export the whole workspace](../concepts/kernel/workspace.md#rules) | 1 | Definitions are already files in the business's Git repository. No export of people, records, runs, audit history or files was found. | Export to documented open formats. Read and count every permitted item without Hydro, and confirm that secrets are excluded. |
 
 ## Production bar
 
@@ -53,7 +53,6 @@ Use a trusted checkout with Node 26, pnpm, Git and Docker, and no live credentia
 pnpm install --offline --frozen-lockfile --ignore-scripts
 node --test packages/server/test/init.test.ts packages/server/test/validate.test.ts packages/server/test/version.test.ts
 node --test test/changes.test.ts test/publication-guards.test.ts test/delegation.test.ts
-node --test packages/metrics/test/install.test.ts
 node scripts/from-empty.ts
 pnpm demo:plans
 ```

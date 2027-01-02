@@ -11,7 +11,7 @@ A reusable package that teaches the platform to communicate with one outside sys
 
 ## Standard library
 
-Dipper ships a [standard library](../../../packages/connectors/src/index.ts) of reviewed connectors. A provider is a module in the library, not a product dependency for every workspace. The catalog declares available capabilities. A [connection](connection.md) selects a provider and a host-bound account. Installing the library enables no accounts, permissions, schedules or loads.
+Hydro ships a [standard library](../../../packages/connectors/src/index.ts) of reviewed connectors. A provider is a module in the library, not a product dependency for every workspace. The catalog declares available capabilities. A [connection](connection.md) selects a provider and a host-bound account. Installing the library enables no accounts, permissions, schedules or loads.
 
 The server currently supports a bounded order reader, operational action connectors and a warehouse binding. Bulk raw ELT extractors belong in [Dipper](https://github.com/ask-dipper/dipper), not Hydro. Keep the provider's operation name, versioned contract and permission checks stable when moving code.
 
