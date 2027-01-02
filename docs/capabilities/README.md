@@ -27,7 +27,7 @@ Counts are rows by highest evidenced level. Open an area to see its spec links, 
 | [Context and learning](context.md) | 1 | 10 | 0 | 8 | 0 | 0 | 1 | Function guidance is tested. Close the correction-to-reviewed-knowledge loop. |
 | [Records and inbox](records.md) | 0 | 4 | 0 | 3 | 6 | 0 | 0 | A reviewed plan reaches a test receiver. Live erasure and automatic sync remain open. |
 | [Governance](governance.md) | 1 | 7 | 0 | 12 | 10 | 0 | 0 | Group patterns/`can_undo`, conditional policies (including MCP `caller: agent`), approvals, drift-checked undo and cumulative budgets work on Shopify. |
-| [Execution](execution.md) | 1 | 7 | 0 | 4 | 8 | 0 | 0 | Live Shopify `add_tag`, `refund`, external overlap, `eligible_when` and `action.undo` work. Isolate workspace code before multistep work. |
+| [Execution](execution.md) | 1 | 5 | 0 | 6 | 8 | 0 | 0 | Live Shopify actions, external overlap, eligibility, undo, plus `@hydro/sandbox` limits and default-deny egress verified. Wire `code` steps next. |
 | [Data and publication](data.md) | 0 | 5 | 0 | 11 | 0 | 0 | 0 | Connect local publication guarantees to the warehouse and reconcile after interruption. |
 | [Analytics](analytics.md) | 0 | 5 | 0 | 0 | 0 | 0 | 0 | Semantic modeling (Cube), dbt, and BI metrics moved to Dipper. |
 | [Integrations](integrations.md) | 0 | 9 | 0 | 3 | 4 | 0 | 0 | Bulk raw ELT loaders moved to Dipper; Hydro keeps operational connectors. |

@@ -41,5 +41,5 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: docker pull postgres:18.7
+      - run: docker pull postgres:18.7 && docker pull node:22-alpine
       - run: pnpm test --shard=${{ matrix.shard }}
