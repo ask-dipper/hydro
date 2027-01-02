@@ -14,7 +14,7 @@ import {
   type Tx,
 } from '@hydro/kernel'
 import { rowPin } from './record-contract.ts'
-import { eligibilityCheck, inputStep, validateInput, values } from './definition.ts'
+import { codeStep, eligibilityCheck, inputStep, validateInput, values } from './definition.ts'
 import { migratePublications } from '@hydro/publication'
 
 export async function migrateWork(pool: Pool) {
@@ -28,6 +28,7 @@ export async function migrateWork(pool: Pool) {
 export const intent = object({
   function: name,
   prompt: Type.Optional(inputStep),
+  code: Type.Optional(codeStep),
   row: Type.Optional(rowPin),
   eligible_when: Type.Optional(eligibilityCheck),
   action: Type.String(),
@@ -117,8 +118,17 @@ const record = object({
   last_known: Type.Union([actionState, Type.Null()]),
   first_sent: maybeInt,
 })
+export const codeStepRow = object({
+  step_id: name,
+  state: Type.Union([Type.Literal('succeeded'), Type.Literal('failed')]),
+  limit_hit: maybeText,
+  output: Type.Union([Type.Null(), values]),
+  duration_ms: Type.Integer(),
+})
+export type CodeStepRow = Static<typeof codeStepRow>
 export type Run = Static<typeof record> & {
   information?: InputRow
+  code_step?: CodeStepRow
   original_input?: Intent['input']
 }
 
@@ -141,7 +151,25 @@ export async function findRun(tx: Tx, id: string, lock = false): Promise<Run | u
     [id],
   )
   const prompt = run?.intent.prompt
-  if (!run || !prompt) return run
+  const code = run?.intent.code
+  if (!run || (!prompt && !code)) return run
+  if (code) {
+    const [step] = await rows(
+      tx,
+      codeStepRow,
+      'select step_id,state,limit_hit,output,duration_ms from code_step where run=$1',
+      [id],
+    )
+    if (!step) return run
+    const original_input = run.intent.input
+    if (step.state === 'succeeded') {
+      if (!step.output) throw new Error('Missing code step output')
+      validateInput(code.output, step.output)
+      run.intent.input = { ...original_input, ...step.output }
+    }
+    return { ...run, code_step: step, original_input }
+  }
+  if (!prompt) return run
   const [information] = await rows(tx, inputRow, inputsSQL + ' where run=$1', [id])
   if (!information) return run
   if (information.recipient !== prompt.input.from) throw new Error('Wrong input recipient')

@@ -2,6 +2,7 @@ import { text } from 'node:stream/consumers'
 import { createHmac } from 'node:crypto'
 import { serve } from '@hono/node-server'
 import { identity, endRestoredSessions } from '@hydro/identity'
+import { createDockerSandbox } from '@hydro/sandbox'
 import { conversations, models, migrateConversations } from '@hydro/conversation'
 import {
   catalog,
@@ -55,7 +56,10 @@ async function startWorkers(pool: Pool, url: string, repository: string | undefi
   const work = operations(accounts, Boolean(repository), probes, sources)
   const turns = conversations(pool, catalog(work), models(process.env['DIPPER_MODELS']))
   delete process.env['DIPPER_MODELS']
-  const jobs = await worker(pool, url, accounts, turns, sources, repository)
+  const sandbox = createDockerSandbox({
+    isolation: process.env['DIPPER_SANDBOX_MODE'] === 'development' ? 'development' : 'production',
+  })
+  const jobs = await worker(pool, url, accounts, turns, sources, repository, sandbox)
   return { probes, jobs, exposed: [...work, ...turns.operations] }
 }
 
