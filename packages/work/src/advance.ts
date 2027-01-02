@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import {
+  checked,
   currentWorkspace,
   object,
   observe,
@@ -12,6 +13,7 @@ import {
   type Pool,
   type Tx,
 } from '@hydro/kernel'
+import type { SandboxDriver, SandboxLimits } from '@hydro/sandbox'
 import {
   canPreflight,
   preflightAction,
@@ -24,6 +26,7 @@ import {
 import { recordUse } from './allowance.ts'
 import { authorizeAction, type Resources } from './action-authority.ts'
 import { checkBudgets, reconcileBudgets, reserveBudgets } from './budget.ts'
+import { validateInput, values } from './definition.ts'
 import { load, reserveBuild } from './load.ts'
 import type { Sources } from './pipeline.ts'
 import { ask, gate } from './gates.ts'
@@ -33,6 +36,7 @@ import { findRun, now, recordEvent, type Run } from './store.ts'
 type Progress = { done: true } | { done: false; wakeAt?: number }
 type Dispatch = { run: Run; attempt: number; revision: string }
 type Preflight = { kind: 'preflight'; run: Run }
+type CodeStep = { kind: 'code'; run: Run; revision: string }
 const ref = object({ run: uuid })
 const outsideRef = object({ outside_id: Type.String() })
 
@@ -117,7 +121,7 @@ async function reserve(
   trace: string,
   resources: Resources,
   preflight?: PreflightResult,
-): Promise<Progress | Dispatch | Preflight | Awaited<ReturnType<typeof reserveBuild>>> {
+): Promise<Progress | Dispatch | Preflight | CodeStep | Awaited<ReturnType<typeof reserveBuild>>> {
   const { sources } = resources
   const workspace = await currentWorkspace(tx)
   const { revision } = workspace
@@ -152,6 +156,13 @@ async function reserve(
     const wait = await awaitInformation(tx, run, trace, revision, run.intent.prompt)
     if ('reason' in wait) return stop(wait.reason)
     return { done: false, wakeAt: wait.wakeAt }
+  }
+  if (run.intent.code && !run.code_step) {
+    if (retry) return stop('step_missing')
+    return { kind: 'code', run, revision }
+  }
+  if (run.intent.code && run.code_step?.state === 'failed') {
+    return stop(run.code_step.limit_hit ? 'code_' + run.code_step.limit_hit : 'code_failed')
   }
   const [blocker] = await rows(
     tx,
@@ -263,12 +274,101 @@ async function reserve(
   return { run, attempt: run.attempts + 1, revision }
 }
 
-export function advance(pool: Pool, accounts: Accounts, sources: Sources = new Map()) {
+function sandboxLimitsFor(
+  limits: NonNullable<NonNullable<Run['intent']['code']>['limits']> | undefined,
+): SandboxLimits {
+  return {
+    ...(limits?.cpu_seconds !== undefined && { cpuSeconds: limits.cpu_seconds }),
+    ...(limits?.memory_mb !== undefined && { memoryMb: limits.memory_mb }),
+    ...(limits?.disk_mb !== undefined && { diskMb: limits.disk_mb }),
+    ...(limits?.timeout_ms !== undefined && { timeoutMs: limits.timeout_ms }),
+    ...(limits?.max_pids !== undefined && { maxPids: limits.max_pids }),
+    ...(limits?.max_output_bytes !== undefined && { maxOutputBytes: limits.max_output_bytes }),
+  }
+}
+
+async function runCodeStep(
+  pool: Pool,
+  sandbox: SandboxDriver | undefined,
+  run: Run,
+  trace: string,
+  revision: string,
+): Promise<boolean> {
+  const step = run.intent.code
+  if (!step) return false
+  const fail = (limitHit: string, durationMs: number, reason: string, detail?: string) =>
+    transaction(pool, async (tx) => {
+      const current = await findRun(tx, run.id, true)
+      if (!current || current.action_state !== 'ready' || current.code_step) return false
+      await tx.query(
+        `insert into code_step(run,step_id,state,limit_hit,duration_ms)
+        values ($1,$2,'failed',$3,$4) on conflict (run) do nothing`,
+        [run.id, step.id, limitHit, durationMs],
+      )
+      await finish(tx, current, trace, revision, { state: 'did_not_happen' }, reason, detail)
+      return false
+    })
+
+  if (!sandbox) {
+    return fail('runtime_missing', 0, 'code_runtime_missing', 'Sandbox driver is not configured.')
+  }
+  const res = await sandbox.run({
+    code: step.code,
+    input: run.intent.input,
+    limits: sandboxLimitsFor(step.limits),
+  })
+  if (!res.ok) {
+    return fail(
+      res.limit,
+      res.durationMs,
+      'code_' + res.limit,
+      res.stderr.trim().slice(0, 512) || `Code step stopped by limit: ${res.limit}`,
+    )
+  }
+  let parsed: Record<string, string | number>
+  try {
+    parsed = checked(values, JSON.parse(res.stdout.trim()))
+    validateInput(step.output, parsed)
+  } catch {
+    return fail(
+      'invalid_output',
+      res.durationMs,
+      'invalid_step_output',
+      'Code step output did not match its declared schema.',
+    )
+  }
+  return transaction(pool, async (tx) => {
+    const current = await findRun(tx, run.id, true)
+    if (!current || current.action_state !== 'ready' || current.code_step) return false
+    await tx.query(
+      `insert into code_step(run,step_id,state,output,duration_ms)
+      values ($1,$2,'succeeded',$3,$4) on conflict (run) do nothing`,
+      [run.id, step.id, parsed, res.durationMs],
+    )
+    await recordEvent(tx, current, trace, revision, 'code_succeeded', 'step/' + step.id)
+    return true
+  })
+}
+
+export function advance(
+  pool: Pool,
+  accounts: Accounts,
+  sources: Sources = new Map(),
+  sandbox?: SandboxDriver,
+) {
   return async (id: string): Promise<Progress> => {
     const trace = randomUUID()
     const report = observe(pool, trace, 'run.advance', id)
     try {
       let next = await transaction(pool, (tx) => reserve(tx, id, trace, { accounts, sources }))
+      if ('kind' in next && next.kind === 'code') {
+        const continued = await runCodeStep(pool, sandbox, next.run, trace, next.revision)
+        if (!continued) {
+          report('stopped')
+          return { done: true }
+        }
+        next = await transaction(pool, (tx) => reserve(tx, id, trace, { accounts, sources }))
+      }
       if ('kind' in next && next.kind === 'preflight') {
         const check = await preflightAction(
           accounts,

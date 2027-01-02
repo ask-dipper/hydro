@@ -12,6 +12,7 @@
     "@hydro/identity": "workspace:*",
     "@hydro/kernel": "workspace:*",
     "@hydro/mcp": "workspace:*",
+    "@hydro/sandbox": "workspace:*",
     "@hydro/work": "workspace:*",
     "hono": "5.0.6",
     "yaml": "2.9.1"

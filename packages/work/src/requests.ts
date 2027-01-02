@@ -21,6 +21,7 @@ import type { RowPin } from './record-contract.ts'
 import { invocation, plan, values } from './definition.ts'
 import {
   actionState,
+  codeStepRow,
   decisionRow,
   earlier,
   overlaps,
@@ -60,6 +61,7 @@ const view = object({
   cancel_requested: Type.Boolean(),
   decisions: Type.Array(decisionRow),
   information: Type.Optional(inputRow),
+  code_step: Type.Optional(codeStepRow),
   original_input: Type.Optional(values),
 })
 
@@ -101,6 +103,7 @@ function forActor(
     undo,
     eligible_when,
     prompt,
+    code,
   } = plan(workspace, actor, request, pin?.definition, row?.dataset, caller)
   if (pin && (connection !== 'connection/' + pin.binding.name || account !== pin.binding.account))
     throw new Refusal('blocked')
@@ -113,6 +116,7 @@ function forActor(
     account,
     ...(eligible_when && { eligible_when }),
     ...(prompt && { prompt }),
+    ...(code && { code }),
     ...(row && { row }),
   }
   return {
@@ -138,7 +142,7 @@ export async function enqueue(
   // An answer can change a payment or destination. A standing agent grant
   // for the initial input cannot cover an as yet unknown action.
   const allowance =
-    intent.prompt || intent.row ? null : await matchAllowance(call, intent, endpoint)
+    intent.prompt || intent.code || intent.row ? null : await matchAllowance(call, intent, endpoint)
   await tx.query(
     `insert into run(id,owner,work_revision,rerun_of,agent,agent_grant,allowance,routine,service,started_by)
     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
@@ -377,7 +381,9 @@ function publicRun(run: Run) {
     ...(run.access_ended && { access_ended: run.access_ended }),
     intent: run.intent,
     ...(run.information && { information: run.information }),
-    ...(run.information && !run.intent.row && { original_input: run.original_input }),
+    ...(run.code_step && { code_step: run.code_step }),
+    ...((run.information || run.code_step) &&
+      !run.intent.row && { original_input: run.original_input }),
     action: run.action_state,
     attempts: run.attempts,
     outside_id: run.outside_id,

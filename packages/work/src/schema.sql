@@ -512,3 +512,18 @@ create table if not exists budget_reservation (
 );
 create index if not exists active_budget_usage
   on budget_reservation(budget, period_key) where state in ('reserved', 'charged');
+
+-- Durable result of a sandboxed code step. Once recorded, a restart or retry
+-- never re-runs the code step and instead advances directly to the action step.
+create table if not exists code_step (
+  run uuid primary key references action_record,
+  step_id text not null,
+  state text not null check (state in ('succeeded','failed')),
+  limit_hit text,
+  output jsonb,
+  duration_ms int not null check (duration_ms >= 0),
+  finished_at timestamptz not null default clock_timestamp(),
+  check ((state='succeeded')=(output is not null))
+);
+create or replace trigger immutable_code_step before update or delete or truncate on code_step
+for each statement execute function refuse_audit_change();

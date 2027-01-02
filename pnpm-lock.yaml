@@ -351,6 +351,9 @@ importers:
       '@hydro/mcp':
         specifier: workspace:*
         version: link:../mcp
+      '@hydro/sandbox':
+        specifier: workspace:*
+        version: link:../sandbox
       '@hydro/work':
         specifier: workspace:*
         version: link:../work
@@ -375,6 +378,9 @@ importers:
       '@hydro/publication':
         specifier: workspace:*
         version: link:../publication
+      '@hydro/sandbox':
+        specifier: workspace:*
+        version: link:../sandbox
 
 packages:
 

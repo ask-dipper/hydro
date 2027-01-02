@@ -55,6 +55,21 @@ export const inputStep = object({
     schema: form,
   }),
 })
+export const codeStep = object({
+  id: name,
+  code: Type.String({ minLength: 1, maxLength: 32768, pattern: '\\S' }),
+  output: form,
+  limits: Type.Optional(
+    object({
+      cpu_seconds: Type.Optional(Type.Integer({ minimum: 1, maximum: 60 })),
+      memory_mb: Type.Optional(Type.Integer({ minimum: 32, maximum: 512 })),
+      disk_mb: Type.Optional(Type.Integer({ minimum: 1, maximum: 64 })),
+      timeout_ms: Type.Optional(Type.Integer({ minimum: 250, maximum: 30000 })),
+      max_pids: Type.Optional(Type.Integer({ minimum: 8, maximum: 64 })),
+      max_output_bytes: Type.Optional(Type.Integer({ minimum: 256, maximum: 65536 })),
+    }),
+  ),
+})
 const standardActionMap = new Map<string, (typeof standardActions)[number]>(
   standardActions.map((item) => [item.action, item]),
 )
@@ -74,7 +89,11 @@ export const fn = object({
   acts_on: Type.Optional(actsOn),
   eligible_when: Type.Optional(eligibilityCheck),
   input: form,
-  steps: Type.Union([Type.Tuple([stepSchema]), Type.Tuple([inputStep, stepSchema])]),
+  steps: Type.Union([
+    Type.Tuple([stepSchema]),
+    Type.Tuple([inputStep, stepSchema]),
+    Type.Tuple([codeStep, stepSchema]),
+  ]),
 })
 export const functionDefinition = Type.Union([fn, pipeline])
 export function actionFunction(workspace: Workspace, target: string) {
@@ -149,7 +168,10 @@ export function stepFor(definition: Static<typeof fn>) {
   return steps.length === 2 ? steps[1] : steps[0]
 }
 export function promptFor({ steps }: Static<typeof fn>) {
-  return steps.length === 2 ? steps[0] : undefined
+  return steps.length === 2 && 'input' in steps[0] ? steps[0] : undefined
+}
+export function codeFor({ steps }: Static<typeof fn>) {
+  return steps.length === 2 && 'code' in steps[0] ? steps[0] : undefined
 }
 export function lifetime(duration: string) {
   const n = Number(duration.slice(0, -1))
@@ -253,15 +275,22 @@ export function definitions(raw: unknown, observe?: Observe) {
     const step = stepFor(definition)
     const { properties, required } = definition.input
     const spec = declaredAction(workspace, step)
+    const prompt = promptFor(definition)
+    const code = codeFor(definition)
+    const combinedProperties = {
+      ...properties,
+      ...(prompt ? prompt.input.schema.properties : {}),
+      ...(code ? code.output.properties : {}),
+    }
     validateForm(definition.input)
     if (step.action === 'shopify.add_tag') {
-      const orderField = properties['order_id']
-      const tagField = properties['tag']
+      const orderField = combinedProperties['order_id']
+      const tagField = combinedProperties['tag']
       if (orderField?.type !== 'string' || tagField?.type !== 'string')
         throw new Error('Invalid standard action input')
     } else if (step.action === 'shopify.refund') {
-      const orderField = properties['order_id']
-      const amountField = properties['amount_cents']
+      const orderField = combinedProperties['order_id']
+      const amountField = combinedProperties['amount_cents']
       if (orderField?.type !== 'string' || amountField?.type !== 'integer')
         throw new Error('Invalid standard action input')
     }
@@ -276,10 +305,9 @@ export function definitions(raw: unknown, observe?: Observe) {
         definition.acts_on,
         properties,
         spec.overlap,
-        promptFor(definition)?.input.schema.required ?? [],
+        prompt?.input.schema.required ?? [],
       )
     if (spec.overlap.some((k) => !required.includes(k))) throw new Error('Invalid overlap fields')
-    const prompt = promptFor(definition)
     if (prompt) {
       const { schema, expires_in } = prompt.input
       validateForm(schema)
@@ -290,6 +318,15 @@ export function definitions(raw: unknown, observe?: Observe) {
         schema.required.some((k) => Object.hasOwn(properties, k))
       )
         throw new Error('Invalid input step')
+    }
+    if (code) {
+      validateForm(code.output)
+      if (
+        code.id === step.id ||
+        code.output.required.length + required.length > 32 ||
+        code.output.required.some((k) => Object.hasOwn(properties, k))
+      )
+        throw new Error('Invalid code step')
     }
   }
   contracts(data, observe)
@@ -354,6 +391,7 @@ export function plan(
   if (definition.acts_on?.dataset !== rowDataset) throw new Refusal('blocked')
   validateInput(definition.input, request.input)
   const prompt = promptFor(definition)
+  const code = codeFor(definition)
   const { approvals, confirm } = requirements(
     workspace,
     person,
@@ -380,6 +418,7 @@ export function plan(
     undo: declaration.undo,
     ...(definition.eligible_when && { eligible_when: definition.eligible_when }),
     ...(prompt && { prompt }),
+    ...(code && { code }),
   }
 }
 

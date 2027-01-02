@@ -2,6 +2,7 @@ import { setTimeout as pause } from 'node:timers/promises'
 import { closeRestricted, type Conversations } from '@hydro/conversation'
 import { launch, type Durable } from '@hydro/durable'
 import { checked, name, object, Type, uuid, type Pool } from '@hydro/kernel'
+import type { SandboxDriver } from '@hydro/sandbox'
 import { advance, publishNext, type Accounts, type Sources } from '@hydro/work'
 import { commitVersion } from './version.ts'
 
@@ -61,8 +62,9 @@ export async function worker(
   turns: Conversations,
   sources: Sources,
   repo?: string,
+  sandbox?: SandboxDriver,
 ) {
-  const step = advance(pool, accounts, sources)
+  const step = advance(pool, accounts, sources, sandbox)
   const engine = await launch(
     url,
     async (run) => {

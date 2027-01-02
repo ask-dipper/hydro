@@ -34,10 +34,11 @@ export async function fixture(
   files: Record<string, unknown> = workspace(),
   code?: string,
   preload?: string,
+  extra?: Record<string, string>,
 ) {
   const app = await headless(code)
   const start = (first?: { revision: string; people: ReturnType<typeof person>[] }) =>
-    app.start(accounts, preload, undefined, first)
+    app.start(accounts, preload, extra, first)
   const receiver = await shop({ deduplicate: safe })
   const accounts = {
     sandbox: {

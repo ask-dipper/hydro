@@ -50,7 +50,7 @@ steps:
 ## Rules
 
 - A function can declare [startup context, dataset reads and recent runs](../agent/agent.md#memory). These count as reads by the run, including for the rules on edited records below.
-- Inputs and outputs are typed. They supply a [generated interface](../app/component.md#generated-interfaces) even without an app. AI output that does not match its schema fails the step.
+- Inputs and outputs are typed. They supply a [generated interface](../app/component.md#generated-interfaces) even without an app. A `code` step declares its `output` schema and runs inside the [sandbox](sandbox.md); output that does not match its schema fails the step (`invalid_step_output`) before any later action step runs. AI output that does not match its schema fails the step.
 - A function declares its strongest [effect](../kernel/operation.md#effects). Validation rejects a declaration weaker than its steps, and the platform enforces it while running.
 - A code step lists every `write` or `external` call it makes in `uses`. Others are refused, even if the person has access.
 - A code step that contacts outside hosts directly lists them under `network`, and counts as an [`external` action with no undo](sandbox.md).
