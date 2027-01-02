@@ -2,6 +2,7 @@
 // `pnpm check` is exactly what CI runs on a pull request.
 import { spawn } from 'node:child_process'
 
+const noTest = process.argv.includes('--no-test')
 const TOTAL_SECONDS = 120
 const checks = [
   { name: 'format', budget: 10 },
@@ -9,7 +10,7 @@ const checks = [
   { name: 'types', budget: 20 },
   { name: 'packages', budget: 5 },
   { name: 'docs', budget: 5 },
-  { name: 'test', budget: 100 },
+  ...(noTest ? [] : [{ name: 'test', budget: 100 }]),
 ]
 
 const seconds = (since: number) => (performance.now() - since) / 1000
